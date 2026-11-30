@@ -1083,6 +1083,8 @@ function renderUsage() {
   if (empty) $("#usageAgentsHid").hidden = true;
   for (const h of $$("#view-usage .row-head:not(#quotaHead, .plugin-panel > .row-head)")) h.hidden = empty;
   $("#usageKeysHead").hidden = $("#usageKeys").hidden = empty || !u.callerKeys?.length;
+  $("#usageRoutingGroupsHead").hidden = $("#usageRoutingGroups").hidden = empty || !u.routingGroups?.length;
+  $("#usageRoutingGroupsNote").hidden = $("#usageRoutingGroupsHead").hidden;
   // each subscription account's share, by the account that answered (#557)
   $("#usageAccountsHead").hidden = $("#usageAccounts").hidden = empty || !u.accounts?.length;
   if (empty) {
@@ -1306,6 +1308,7 @@ function renderUsage() {
   });
   // a model's usage cleared (CrazyMouse_TT on X: a local model deployed
   // again, its requests, speed and cache wanted from nothing)
+  list("usageRoutingGroups", u.routingGroups || []);
   list("usageModels", usageSorted(u.models, "models"), (r, g) => {
     if (!g.model) return;
     r.classList.add("acts");

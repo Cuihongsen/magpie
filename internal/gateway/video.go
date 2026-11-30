@@ -1215,8 +1215,13 @@ func (s *Server) videosCreate(w http.ResponseWriter, r *http.Request) {
 		v       videoStart
 		code    int
 		skipped []string
+		groups  []string
 	)
 	for i, m := range tries {
+		groups = nil
+		if isGroup {
+			groups = append([]string{g.ID}, m.Groups()...)
+		}
 		model = m.Model
 		at := time.Now()
 		v, code, err = s.startVideo(ctx, memberOn(r, g, m), m.Provider, m.Model, f)
@@ -1253,7 +1258,7 @@ func (s *Server) videosCreate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	side.end(p, model, call.Status, err, Usage{})
-	appendUsage(r, usage.Record{RouteID: side.id(), Operation: "generate_content", Time: start, Agent: call.Agent, Via: call.Via, Provider: p.ID, Host: p.Where(), Model: model, Requested: call.Model, ProviderAccount: accountOf(p),
+	appendUsage(r, usage.Record{RouteID: side.id(), Operation: "generate_content", Time: start, Agent: call.Agent, Via: call.Via, Provider: p.ID, Host: p.Where(), Model: model, Requested: call.Model, RoutingGroups: groups, ProviderAccount: accountOf(p),
 		Millis: call.Millis, Status: call.Status, Session: sessionOf(r.Header)})
 	if err != nil {
 		call.Error = err.Error()

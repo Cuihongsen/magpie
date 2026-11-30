@@ -657,7 +657,7 @@ func (rs *realtimeSession) heard(kind string, b []byte) {
 		if st := gjson.GetBytes(b, "response.status").String(); st == "failed" {
 			status = http.StatusBadGateway
 		}
-		appendUsage(rs.r, usage.Record{Operation: "realtime", Time: time.Now(), Agent: who.agent, Via: who.via, Provider: c.p.ID, Host: c.p.Where(), Model: c.model, Requested: rs.asked,
+		appendUsage(rs.r, usage.Record{Operation: "realtime", Time: time.Now(), Agent: who.agent, Via: who.via, Provider: c.p.ID, Host: c.p.Where(), Model: c.model, Requested: rs.asked, RoutingGroups: c.groups,
 			ProviderKeyID: keyID, ProviderKeyName: keyName, ProviderAccount: accountOf(c.p),
 			Input: in, Output: out, CacheRead: cached, Status: status, Session: sessionOf(rs.r.Header)})
 	}

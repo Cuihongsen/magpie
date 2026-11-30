@@ -7,6 +7,16 @@ doesn't speak the agent's API, the gateway translates. When an upstream
 fails before any of the reply is sent, the gateway moves to the next
 candidate.
 
+Usage records for routed chat, realtime, embeddings, decision, image and video requests
+keep the groups on the selected candidate's actual path. A billed failed
+chat attempt keeps its own path when the request moves on. Usage summaries count
+each recorded path under its groups without increasing the overall totals;
+old records naming `group/<id>` can only be attributed to that directly
+requested group. A nested group's earlier usage cannot be reconstructed
+from today's configuration. `TestNestedRoutingGroupsRecordedForAnswer`,
+`TestRoutingGroupUsageRecordsFallbackPath` and
+`TestSummaryRoutingGroupsKeepsActualPaths` cover these cases.
+
 Combined input/output admission errors are parsed by `combinedTokenLimit`
 in `internal/gateway/maxoutput.go`. The reported input, output and total
 must be consistent and exceed a positive window. If at least 8192 tokens

@@ -56,11 +56,12 @@ type Group struct {
 
 type Usage struct {
 	usage.Summary
-	Agents     []Group `json:"agents"`
-	Models     []Group `json:"models"`
-	Accounts   []Group `json:"accounts"`
-	CallerKeys []Group `json:"callerKeys"`
-	Path       string  `json:"path"`
+	Agents        []Group `json:"agents"`
+	Models        []Group `json:"models"`
+	RoutingGroups []Group `json:"routingGroups"`
+	Accounts      []Group `json:"accounts"`
+	CallerKeys    []Group `json:"callerKeys"`
+	Path          string  `json:"path"`
 }
 
 // State is the Usage page's summary of a period: what /api/usage and the
@@ -116,6 +117,26 @@ func stateOf(s usage.Summary) Usage {
 			ug.Sub += " · " + g.Host
 		}
 		out.Models = append(out.Models, ug)
+	}
+	groupNames := map[string]string{}
+	groups := provider.Groups()
+	for _, g := range groups {
+		groupNames[g.ID] = g.Name
+	}
+	out.RoutingGroups = []Group{}
+	seenGroups := map[string]bool{}
+	for _, g := range s.RoutingGroups {
+		name := groupNames[g.ID]
+		if name == "" {
+			name = g.ID
+		}
+		seenGroups[g.ID] = true
+		out.RoutingGroups = append(out.RoutingGroups, Group{Group: g, Name: name})
+	}
+	for _, g := range groups {
+		if !seenGroups[g.ID] {
+			out.RoutingGroups = append(out.RoutingGroups, Group{Group: usage.Group{ID: g.ID}, Name: g.Name})
+		}
 	}
 	// each subscription account's share, by the account that answered
 	// (#557), named as the user named it now (provider.AccountShownOf,

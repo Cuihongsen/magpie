@@ -839,8 +839,13 @@ func (s *Server) images(edit bool) http.HandlerFunc {
 			code    int
 			capBack time.Time
 			skipped []string
+			groups  []string
 		)
 		for i, m := range tries {
+			groups = nil
+			if isGroup {
+				groups = append([]string{g.ID}, m.Groups()...)
+			}
 			call.Provider, model = m.Provider.ID, m.Model
 			drew, out, code, capBack, err = s.drawOnAccounts(ctx, memberOn(r, g, m), m.Provider, m.Model, d)
 			// a group's next member is asked as a chat's would be: while
@@ -864,7 +869,7 @@ func (s *Server) images(edit bool) http.HandlerFunc {
 			providerKeyID, providerKeyName = provider.KeyID(p.Key), p.KeyName
 		}
 		side.end(p, model, call.Status, err, Usage{Input: out.Input, Output: out.Output})
-		appendUsage(r, usage.Record{RouteID: side.id(), Operation: "generate_content", Time: start, Agent: call.Agent, Via: call.Via, Provider: p.ID, Host: p.Where(), Model: model, Requested: call.Model, ProviderKeyID: providerKeyID, ProviderKeyName: providerKeyName, ProviderAccount: accountOf(p),
+		appendUsage(r, usage.Record{RouteID: side.id(), Operation: "generate_content", Time: start, Agent: call.Agent, Via: call.Via, Provider: p.ID, Host: p.Where(), Model: model, Requested: call.Model, RoutingGroups: groups, ProviderKeyID: providerKeyID, ProviderKeyName: providerKeyName, ProviderAccount: accountOf(p),
 			Input: out.Input, Output: out.Output, Millis: call.Millis, Status: call.Status, Session: sessionOf(r.Header)})
 		if err != nil {
 			call.Error = err.Error()

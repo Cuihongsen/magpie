@@ -300,13 +300,14 @@ type rowChunk struct {
 // rowMsg is the Text of a row's Claude message id, after rowText's, and
 // rowError its error's
 const (
-	rowMsg   = 37
-	rowError = 9
+	rowMsg           = 37
+	rowError         = 9
+	rowRoutingGroups = 38
 	// rowClient is the Text of the client's own name, when the user counts
 	// it as another agent (Row.Client, #1958)
 	rowClient = 33
 	// rowTexts is how many strings a row has: rowText's and the message id
-	rowTexts = 38
+	rowTexts = 39
 )
 
 // rowVaried are the strings that differ call by call: the error, the
@@ -397,6 +398,9 @@ func (c *rowChunk) add(r Row, msg string, order int64, failed bool) {
 		t[i] = intern(*s)
 	}
 	t[rowMsg] = intern(msg)
+	if len(r.RoutingGroups) > 0 {
+		t[rowRoutingGroups] = intern(strings.Join(r.RoutingGroups, "\x00"))
+	}
 	c.setTexts(&p, t)
 	if r.Priced {
 		p.Flags |= 1
@@ -504,6 +508,7 @@ func (c *rowChunk) row(i int) Row {
 	for i, s := range rowText(&r) {
 		*s = c.Strings[t[i]]
 	}
+	r.RoutingGroups = decodeRoutingGroups(c.Strings[t[rowRoutingGroups]])
 	if r.Swapped && p.Flags&swapKnown == 0 && (SameSpelled(r.Model, r.Served) || ServingName(r.Model, r.Served) || RelayRenamed(r.Model, r.Served) || VendorAlias(r.Model, r.Served)) {
 		r.Swapped = false // kept before a name spelled otherwise, a vendor's serving name, a relay's rename or the vendor's own alias was the same
 	} else if r.Swapped && (RegionTail(r.Model, r.Served) || ListedAs(r.Provider, r.Model, r.Served)) {
@@ -524,6 +529,13 @@ func (c *rowChunk) row(i int) Row {
 		r = codexIdentityRow(r, c.codexActors.at(i), c.codexIdentities)
 	}
 	return r
+}
+
+func decodeRoutingGroups(value string) []string {
+	if value == "" {
+		return nil
+	}
+	return strings.Split(value, "\x00")
 }
 
 func (c *rowChunk) setCodexCompaction(index int, compacted *bool) {

@@ -13,6 +13,28 @@ import (
 
 func TestMain(m *testing.M) { testenv.Main(m) }
 
+func TestRoutingGroupSummaryNamesRecordedGroups(t *testing.T) {
+	home := t.TempDir()
+	testenv.SetHome(t, home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	if err := provider.SaveGroup(provider.Group{ID: "outer", Name: "Main route", Members: []string{"relay/m"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := provider.SaveGroup(provider.Group{ID: "idle", Name: "Idle route", Members: []string{"relay/m"}}); err != nil {
+		t.Fatal(err)
+	}
+	usage.Append(usage.Record{Time: time.Now(), Provider: "relay", Model: "m", Requested: "group/outer", RoutingGroups: []string{"outer", "removed"}, Input: 12, Status: 200})
+	state := State(usage.All)
+	names := map[string]string{}
+	for _, group := range state.RoutingGroups {
+		names[group.ID] = group.Name
+	}
+	if names["outer"] != "Main route" || names["removed"] != "removed" || names["idle"] != "Idle route" || len(names) != 3 {
+		t.Fatalf("routing group names: %+v", names)
+	}
+}
+
 // A provider the usage log names but that isn't set up now is still named
 // as magpie knows it (@ByronVon1 on X): the Claude Code subscription,
 // signed out of since, showed as "claude" in the Requests page's Provider

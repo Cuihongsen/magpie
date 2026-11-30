@@ -2,6 +2,7 @@
 // kernel adds them to i18n.js's (magpie.strings).
 magpie.strings({
   zh: {
+    "Usage follows recorded routing paths. Older records only identify the group requested directly.": "用量按记录的实际路由路径归属。较早的记录只能识别直接请求的路由组。",
     "Other model": "其他模型",
     "Check…": "检查…",
     "Tries that failed, those handed on to another provider too": "失败的尝试，包括转交给其他供应商的",
@@ -302,6 +303,7 @@ magpie.strings({
     "Sent upstream as {to}, as the agent spoke it": "以 {to} 协议发往上游，与 agent 所用协议相同",
   },
   "zh-TW": {
+    "Usage follows recorded routing paths. Older records only identify the group requested directly.": "用量按記錄的實際路由路徑歸屬。較早的紀錄只能識別直接請求的路由組。",
     "Other model": "其他模型",
     "Check…": "檢查…",
     "Tries that failed, those handed on to another provider too": "失敗的嘗試，包括轉交給其他供應商的",
@@ -602,6 +604,7 @@ magpie.strings({
     "Sent upstream as {to}, as the agent spoke it": "以 {to} 協議發往上游，與 agent 所用協議相同",
   },
   ja: {
+    "Usage follows recorded routing paths. Older records only identify the group requested directly.": "使用量は記録された経路に従います。古い記録では直接指定したグループだけを識別できます。",
     "Other model": "別のモデル",
     "Check…": "チェック…",
     "Tries that failed, those handed on to another provider too": "失敗した試行（別のプロバイダに回したものも含む）",
@@ -902,6 +905,7 @@ magpie.strings({
     "Sent upstream as {to}, as the agent spoke it": "エージェントと同じ {to} で上流へ送信",
   },
   de: {
+    "Usage follows recorded routing paths. Older records only identify the group requested directly.": "Die Nutzung folgt den aufgezeichneten Weiterleitungswegen. Ältere Einträge zeigen nur die direkt angefragte Gruppe.",
     "Other model": "Anderes Modell",
     "Check…": "Prüfen…",
     "Tries that failed, those handed on to another provider too": "Fehlgeschlagene Versuche, auch an einen anderen Anbieter weitergegebene",

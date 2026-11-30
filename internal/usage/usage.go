@@ -60,8 +60,9 @@ type Record struct {
 	// routing group, provider/model…), and Served the model the vendor's
 	// reply says answered, when it named one: a ledger to set beside the
 	// vendor's own bill. Neither is in a record written before they were.
-	Requested string `json:"req,omitempty"`
-	Served    string `json:"served,omitempty"`
+	Requested     string   `json:"req,omitempty"`
+	Served        string   `json:"served,omitempty"`
+	RoutingGroups []string `json:"routing_groups,omitempty"`
 	// Wire is the model id the request went out to the vendor under, when
 	// it is another than Model: a name the user gave the model upstream
 	// (ModelWires), or the variant a plugin picked for the effort, which
@@ -1149,11 +1150,12 @@ type Summary struct {
 	Period Period    `json:"period"`
 	Since  time.Time `json:"since"`
 	Totals
-	Bucket       string  `json:"bucket"` // hour | day | week
-	Series       []Point `json:"series"`
-	Agents       []Group `json:"agents"`
-	Models       []Group `json:"models"`
-	ProviderKeys []Group `json:"providerKeys"`
+	Bucket        string  `json:"bucket"` // hour | day | week
+	Series        []Point `json:"series"`
+	Agents        []Group `json:"agents"`
+	Models        []Group `json:"models"`
+	RoutingGroups []Group `json:"routingGroups"`
+	ProviderKeys  []Group `json:"providerKeys"`
 	// Accounts are the subscription accounts' calls, by provider and the
 	// account that answered (#557)
 	Accounts   []Group `json:"accounts"`

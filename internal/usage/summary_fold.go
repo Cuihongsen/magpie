@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/yetone/magpie/internal/catalog"
@@ -195,9 +196,9 @@ func (g *groupSet) freeze() {
 
 // summaryCounts is the second pass's sums.
 type summaryCounts struct {
-	totals                                               Totals
-	series                                               []Point
-	agents, models, keys, accounts, callerKeys, sessions groupSet
+	totals                                                              Totals
+	series                                                              []Point
+	agents, models, routingGroups, keys, accounts, callerKeys, sessions groupSet
 }
 
 func (u *summaryRun) newCounts() summaryCounts {
@@ -205,7 +206,7 @@ func (u *summaryRun) newCounts() summaryCounts {
 }
 
 func (c *summaryCounts) sets() []*groupSet {
-	return []*groupSet{&c.agents, &c.models, &c.keys, &c.accounts, &c.callerKeys, &c.sessions}
+	return []*groupSet{&c.agents, &c.models, &c.routingGroups, &c.keys, &c.accounts, &c.callerKeys, &c.sessions}
 }
 
 // carried is a copy of c to count on in, which leaves c as it is: c's
@@ -254,6 +255,20 @@ func (c *summaryCounts) add(u *summaryRun, k *summaryKeying, r Record) {
 	m := c.models.at(key, func() Group { return Group{ID: key, Provider: r.Provider, Model: model, Host: host} })
 	m.add(r, pr)
 	m.addOwn(r, pr)
+	groups := r.RoutingGroups
+	if len(groups) == 0 && strings.HasPrefix(r.Requested, "group/") {
+		groups = []string{strings.TrimPrefix(r.Requested, "group/")}
+	}
+	seenGroups := map[string]bool{}
+	for _, id := range groups {
+		if id == "" || seenGroups[id] {
+			continue
+		}
+		seenGroups[id] = true
+		g := c.routingGroups.at(id, func() Group { return Group{ID: id} })
+		g.add(r, pr)
+		g.addOwn(r, pr)
+	}
 	if r.CallerKeyID != "" {
 		g := c.callerKeys.at(r.CallerKeyID, func() Group { return Group{ID: r.CallerKeyID, CallerKeyID: r.CallerKeyID} })
 		g.CallerKeyName = r.CallerKeyName
@@ -294,6 +309,7 @@ func (c *summaryCounts) summary(u *summaryRun) Summary {
 	}
 	s.Agents = byTokens(c.agents.list())
 	s.Models = byTokens(c.models.list())
+	s.RoutingGroups = byTokens(c.routingGroups.list())
 	s.ProviderKeys = byTokens(c.keys.list())
 	s.Accounts = byTokens(c.accounts.list())
 	s.CallerKeys = byTokens(c.callerKeys.list())

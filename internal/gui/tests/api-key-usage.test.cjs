@@ -69,7 +69,7 @@ function fixture(lang, theme, posts, requests) {
       return json(providers);
     }
     if (url.pathname === "/api/usage/quotas") return json([]);
-    if (url.pathname === "/api/usage") return json({ ...totals(rows), callerKeys: callerKeys(), agents: [], models: [], series: [], bucket: "day", path: "~/.config/magpie/usage.jsonl" });
+    if (url.pathname === "/api/usage") return json({ ...totals(rows), callerKeys: callerKeys(), routingGroups: [{ id: "primary", name: "Primary", ...totals(rows.slice(0, 1)) }], agents: [], models: [], series: [], bucket: "day", path: "~/.config/magpie/usage.jsonl" });
     if (url.pathname === "/api/usage/requests") { requests.push(url.searchParams); return json(ledger(url.searchParams)); }
     if (url.pathname === "/api/usage/requests/export") {
       requests.push(Object.assign(url.searchParams, { method: req.method() }));
@@ -82,6 +82,21 @@ function fixture(lang, theme, posts, requests) {
 }
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
+  for (const lang of ["en", "zh", "zh-TW", "ja", "de"]) {
+    test(`${engine} ${lang}: show routing group usage`, async (t) => {
+      const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
+      t.after(() => browser.close());
+      const page = await (await browser.newContext({ viewport: { width: 1000, height: 740 }, reducedMotion: "reduce" })).newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.route("**/*", fixture(lang, "light", [], []));
+      await page.goto("http://magpie.test/?view=usage");
+      await page.locator("#usageRoutingGroups .row").first().waitFor();
+      assert.deepEqual(await page.locator("#usageRoutingGroups .name").allTextContents(), ["Primary"]);
+      assert.equal(await page.locator("#usageRoutingGroups .row").count(), 1);
+      assert.deepEqual(errors, []);
+    });
+  }
   for (const lang of ["en", "zh"]) {
     test(`${engine} ${lang}: manage keys and inspect their separate usage`, async (t) => {
       const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
@@ -130,6 +145,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await page.locator("#modal").getByRole("button", { name: lang === "zh" ? "取消" : "Cancel", exact: true }).click();
       await page.locator("#modal").waitFor({ state: "hidden" });
       await page.locator('nav [data-view="usage"]').click();
+      await page.locator("#usageRoutingGroups .row").first().waitFor();
+      assert.deepEqual(await page.locator("#usageRoutingGroups .name").allTextContents(), ["Primary"]);
       await page.locator("#usageKeys .row").first().waitFor();
       assert.deepEqual(await page.locator("#usageKeys .name").allTextContents(), ["Server", "Laptop"]);
       assert.deepEqual(await page.locator("#usageKeys .num b").allTextContents(), ["2.2K", "1.1K"]);

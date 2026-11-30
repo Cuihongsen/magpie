@@ -49,9 +49,10 @@ const fallbackCooldown = time.Minute
 var groupBudget = 540 * time.Second
 
 type candidate struct {
-	p     provider.Provider
-	model string
-	rest  string // what rests after a failure: the provider, or one of its keys
+	p      provider.Provider
+	model  string
+	rest   string // what rests after a failure: the provider, or one of its keys
+	groups []string
 	// effort is the reasoning the group's member it is of is fixed at
 	// ("provider/model:low"); "" for one that follows the agent or the group
 	effort string
@@ -674,6 +675,9 @@ func planFallbackGroup(g provider.Group, ms []provider.Member, from provider.Pro
 		pl.order = append(pl.order[:at], order...)
 	}
 	out, pl.order = append(out, asides...), append(pl.order, wAsides...)
+	for i := range out {
+		out[i].groups = append([]string{g.ID}, out[i].groups...)
+	}
 	via := func(ws []Weighed) {
 		for i := range ws {
 			ws[i].Fallback = true
@@ -712,6 +716,9 @@ func (s *Server) planGroup(g provider.Group, ms []provider.Member, from provider
 		out, pl.order = sinkPlanned(out, pl.order)
 	}
 	out, pl.order = append(out, asides...), append(pl.order, wAsides...)
+	for i := range out {
+		out[i].groups = append([]string{g.ID}, out[i].groups...)
+	}
 	if len(out) == 0 {
 		return nil, pl
 	}
@@ -793,6 +800,7 @@ func planLevel(g provider.Group, ms []provider.Member, depth int, from provider.
 				l[i].firstToken = innerFirstToken(m)
 				l[i].redact = m.Masking()
 				l[i].patience = innerPatience(m)
+				l[i].groups = m.Groups()
 				if len(m.Path) > 0 {
 					l[i].member = m.Path[0]
 				}

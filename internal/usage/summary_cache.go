@@ -121,6 +121,7 @@ func cloneSummary(s Summary) Summary {
 	s.Series = slices.Clone(s.Series)
 	s.Agents = slices.Clone(s.Agents)
 	s.Models = slices.Clone(s.Models)
+	s.RoutingGroups = slices.Clone(s.RoutingGroups)
 	s.ProviderKeys = slices.Clone(s.ProviderKeys)
 	s.Accounts = slices.Clone(s.Accounts)
 	s.CallerKeys = slices.Clone(s.CallerKeys)
