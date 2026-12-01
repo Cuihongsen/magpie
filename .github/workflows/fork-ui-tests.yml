@@ -67,8 +67,14 @@ jobs:
           set -uo pipefail
           files=()
           if [ -n "${ONLY:-}" ]; then
-            read -r -a files <<< "$ONLY"
-            echo "restricted to ${#files[@]} files"
+            read -r -a all <<< "$ONLY"
+            files=()
+            i=0
+            for f in "${all[@]}"; do
+              i=$((i + 1))
+              if [ $(( (i - 1) % SHARDS + 1 )) -eq "$SHARD" ]; then files+=("$f"); fi
+            done
+            echo "restricted to ${#all[@]} files, shard $SHARD gets ${#files[@]}"
           else
             files=()
             i=0
