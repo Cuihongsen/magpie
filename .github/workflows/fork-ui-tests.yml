@@ -1,0 +1,42 @@
+name: Fork UI tests
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'internal/gui/**'
+      - '.github/workflows/fork-ui-tests.yml'
+
+concurrency:
+  group: fork-ui-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test-ui:
+    name: test-ui (macOS arm64)
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      NODE_PATH: ${{ github.workspace }}/.github/ui-preview/node_modules
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Playwright
+        working-directory: .github/ui-preview
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium webkit
+
+      - name: Run the full GUI suite
+        run: make test-ui UI_TEST_CONCURRENCY=2

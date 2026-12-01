@@ -62,6 +62,11 @@ magpie.plugin("usage", (ctx) => {
     <p class="usage-clear"><button class="text" id="usageClear" type="button" hidden><span data-t>Clear all usage…</span></button></p>
     <div class="plugin-slot" data-slot="usage" hidden></div>
   </div>
+  <div class="usage-pane" id="groupsPane" hidden>
+    <div class="row-head"><span class="label" data-t>Routing group usage</span><span class="grow"></span><span id="usageGroupsSort"></span></div>
+    <p class="usage-note" data-t>Usage follows recorded routing paths. Older records only identify the group requested directly.</p>
+    <div class="list" id="usageGroupList"></div>
+  </div>
   <div class="usage-pane" id="ledgerPane" hidden>
     <div class="sess-tools">
       <button class="sess-pick" id="ledComputer" type="button" hidden></button>

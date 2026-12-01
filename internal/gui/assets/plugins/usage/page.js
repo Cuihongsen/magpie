@@ -203,9 +203,9 @@ async function loadUsage(asked) {
   if (!asked) loadQuotas();
   const p = period, k = usageKey(), read = ++usageRead;
   const next = await api("usage?period=" + encodeURIComponent(p) + usageZoneQ());
-  if (read !== usageRead || view !== "usage" || usageTab !== "usage" || period !== p) return;
+  if (read !== usageRead || view !== "usage" || (usageTab !== "usage" && usageTab !== "groups") || period !== p) return;
   usage = next; usageFor = k;
-  renderUsage();
+  if (usageTab === "groups") renderGroupUsage(); else renderUsage();
 }
 // usageFor: the period and zone the figures on hand (usage) were read for
 let usageFor = "";
@@ -600,6 +600,12 @@ function renderUsageLoading() {
   }
   $("#chart").hidden = true;
   for (const id of ["usageAgents", "usageAgentsHid", "usageModels", "usageKeys"]) $("#" + id).hidden = true;
+  if (usageTab === "groups") {
+    const list = $("#usageGroupList");
+    if (list) list.replaceChildren();
+    const sort = $("#usageGroupsSort");
+    if (sort) sort.replaceChildren();
+  }
   // the allowances' head is renderQuotas' alone: the quotas it heads are
   // still there while the period loads (#809, Hu9956: 用量界面红框这行会延迟几秒才会出现)
   for (const h of $$("#view-usage .row-head:not(#quotaHead, .plugin-panel > .row-head)")) h.hidden = true;
@@ -629,7 +635,9 @@ const unpricedCallsWhy = (n) => n ? t(n === 1 ? "{n} call had no known price and
 // currency changes — the numbers alone, not the page around them, so a
 // click on the setting never moves anything it isn't showing (#212)
 function renderCosts() {
-  if (usage) renderUsage();
+  if (usage) {
+    if (usageTab === "groups") renderGroupUsage(); else renderUsage();
+  }
   if (ledger && usageTab === "requests") renderLedger();
   if (sessions) renderSessions();
   document.dispatchEvent(new Event("magpie-costs-changed"));
@@ -896,7 +904,7 @@ function usageSorted(groups, id) {
     return key(b) - key(a) || usageTokens(b) - usageTokens(a) || (b.calls || 0) - (a.calls || 0);
   });
 }
-function usageSortPick(id) {
+function usageSortPick(id, redraw) {
   const b = el("button", "us-sort");
   b.type = "button";
   b.dataset.sort = id;
@@ -914,7 +922,7 @@ function usageSortPick(id) {
       if (v === "tokens") delete usageSort[id]; else usageSort[id] = v;
       try { localStorage.setItem("magpie.usageSort", JSON.stringify(usageSort)); } catch {}
       paint();
-      if (usage) renderUsage();
+      if (usage) (redraw || renderUsage)();
     }, "Order by", "sess-menu", "right");
   };
   return b;
@@ -1066,6 +1074,62 @@ function usageSum(groups) {
   return groups.reduce(add, {});
 }
 
+// usageRow is one row of a Usage list: the logo, the name and its
+// measures, the share of the period's tokens and the cost. The Overview
+// draws its Agents, Models, Accounts, Keys and Routing groups with it and
+// the Routing group usage tab draws its own list with it (the id names the
+// list and picks the badges it gets).
+function usageRow(id, g, total, act) {
+  const r = el("div", "row stat");
+  r.dataset.id = g.id || "";
+  r.append(icon(g.icon || "generic"));
+  const who = el("div", "who");
+  who.append(el("div", "name" + (g.name ? "" : " faint"), g.name || t("account not recorded")));
+  const sub = [];
+  if (g.sub) sub.push(g.sub);
+  sub.push(t(g.calls === 1 ? "{n} call" : "{n} calls", { n: g.calls }));
+  // what the calls cost in their plan's credits, as the replies said
+  // (WorkBuddy's 积分): an account's, a model's, an agent's (lcyksp
+  // on Discord), not only their tokens
+  if (g.credited) sub.push(ledCredits(g).textContent);
+  // magpie's own calls apart from the agents' (#1839): magpie's row
+  // says it is, and a model's, a key's or an account's how many of
+  // its calls were
+  if (id === "usageAgents" && g.id === "magpie") who.firstChild.append(ownBadge());
+  else if (g.own?.calls) sub.push(ownCalls(g.own.calls));
+  if (g.errors) sub.push(t("{n} failed", { n: g.errors }));
+  // of those, the replies magpie ended stuck in a loop (#1858)
+  if (g.loops) sub.push(t("{n} looped", { n: g.loops }));
+  if (g.retried) sub.push(t("{n} answered on a retry", { n: g.retried }));
+  // how long the streamed replies took to begin, and how fast they
+  // wrote after (#196)
+  if (g.timed) {
+    sub.push(t("TTFT {ms}", { ms: ledTook(Math.round(g.ttft_ms / g.timed)) }));
+  }
+  const gs = ledGroupSpeed(g);
+  if (gs) sub.push(gs.text);
+  const subLine = el("div", "sub", sub.join(" · "));
+  if (g.own?.calls) subLine.title = ownWhy();
+  who.append(subLine);
+  r.append(who);
+  const share = el("div", "share");
+  const fill = el("i");
+  fill.style.width = Math.max(1.5, 100 * usageTokens(g) / total).toFixed(1) + "%";
+  share.append(fill);
+  share.title = t("{n}% of tokens", { n: Math.round(100 * usageTokens(g) / total) });
+  r.append(share);
+  const num = el("div", "num");
+  // how much of its prompt came from the cache, counted as the cache
+  // read tile counts it (#925)
+  const hitRate = cacheHitOf(g);
+  const hit = g.cache_read && hitRate !== null ? " · " + t("hit rate {p}", { p: hitPct(hitRate) }) : "";
+  num.append(el("b", "", fmtN(usageTokens(g))), Object.assign(el("small", "", t("{a} in · {b} out", { a: fmtN(g.input), b: fmtN(g.output) }) + (g.cache_read ? " · " + t("{n} cached", { n: fmtN(g.cache_read) }) : "") + hit), { title: hit && cacheHitTip(g) }));
+  r.append(num);
+  r.append(el("div", "cost", fmtCost(g, g.provider) || ""));
+  if (act) act(r, g);
+  return r;
+}
+
 function renderUsage() {
   const u = usage;
   const view = $("#view-usage");
@@ -1157,60 +1221,10 @@ function renderUsage() {
     const box = typeof id === "string" ? $("#" + id) : id;
     keepIcons(box); // a logo made again blinks (keepIcons)
     box.replaceChildren();
-    for (const g of groups) box.append(row(id, g, act));
+    for (const g of groups) box.append(usageRow(id, g, total, act));
     if (more) more(box);
     keptIcons = null;
     return box;
-  };
-  const row = (id, g, act) => {
-    const r = el("div", "row stat");
-    r.dataset.id = g.id || "";
-    r.append(icon(g.icon || "generic"));
-    const who = el("div", "who");
-    who.append(el("div", "name" + (g.name ? "" : " faint"), g.name || t("account not recorded")));
-    const sub = [];
-    if (g.sub) sub.push(g.sub);
-    sub.push(t(g.calls === 1 ? "{n} call" : "{n} calls", { n: g.calls }));
-    // what the calls cost in their plan's credits, as the replies said
-    // (WorkBuddy's 积分): an account's, a model's, an agent's (lcyksp
-    // on Discord), not only their tokens
-    if (g.credited) sub.push(ledCredits(g).textContent);
-    // magpie's own calls apart from the agents' (#1839): magpie's row
-    // says it is, and a model's, a key's or an account's how many of
-    // its calls were
-    if (id === "usageAgents" && g.id === "magpie") who.firstChild.append(ownBadge());
-    else if (g.own?.calls) sub.push(ownCalls(g.own.calls));
-    if (g.errors) sub.push(t("{n} failed", { n: g.errors }));
-    // of those, the replies magpie ended stuck in a loop (#1858)
-    if (g.loops) sub.push(t("{n} looped", { n: g.loops }));
-    if (g.retried) sub.push(t("{n} answered on a retry", { n: g.retried }));
-    // how long the streamed replies took to begin, and how fast they
-    // wrote after (#196)
-    if (g.timed) {
-      sub.push(t("TTFT {ms}", { ms: ledTook(Math.round(g.ttft_ms / g.timed)) }));
-    }
-    const gs = ledGroupSpeed(g);
-    if (gs) sub.push(gs.text);
-    const subLine = el("div", "sub", sub.join(" · "));
-    if (g.own?.calls) subLine.title = ownWhy();
-    who.append(subLine);
-    r.append(who);
-    const share = el("div", "share");
-    const fill = el("i");
-    fill.style.width = Math.max(1.5, 100 * usageTokens(g) / total).toFixed(1) + "%";
-    share.append(fill);
-    share.title = t("{n}% of tokens", { n: Math.round(100 * usageTokens(g) / total) });
-    r.append(share);
-    const num = el("div", "num");
-    // how much of its prompt came from the cache, counted as the cache
-    // read tile counts it (#925)
-    const hitRate = cacheHitOf(g);
-    const hit = g.cache_read && hitRate !== null ? " · " + t("hit rate {p}", { p: hitPct(hitRate) }) : "";
-    num.append(el("b", "", fmtN(usageTokens(g))), Object.assign(el("small", "", t("{a} in · {b} out", { a: fmtN(g.input), b: fmtN(g.output) }) + (g.cache_read ? " · " + t("{n} cached", { n: fmtN(g.cache_read) }) : "") + hit), { title: hit && cacheHitTip(g) }));
-    r.append(num);
-    r.append(el("div", "cost", fmtCost(g, g.provider) || ""));
-    if (act) act(r, g);
-    return r;
   };
   // a client hidden from the Agents list (ikunbots on X: curl,
   // Go-http-client, python-httpx beside the agents in use) is left out of
@@ -1262,7 +1276,7 @@ function renderUsage() {
     if (usageOtherOpen) {
       const shown = folded.slice(0, usageOtherShown);
       inner = el("div", "us-folded");
-      for (const g of shown) inner.append(row("usageAgents", g, agentAct));
+      for (const g of shown) inner.append(usageRow("usageAgents", g, total, agentAct));
       if (folded.length > shown.length) {
         const more = el("button", "text us-folded-more", t("Show {n} more", { n: folded.length - shown.length }));
         more.type = "button";
@@ -1270,7 +1284,7 @@ function renderUsage() {
         inner.append(more);
       }
     }
-    const other = row("usageAgents", { ...usageSum(folded), id: "", name: t("Other"), sub: t(folded.length === 1 ? "{n} client" : "{n} clients", { n: folded.length }), icon: "generic" });
+    const other = usageRow("usageAgents", { ...usageSum(folded), id: "", name: t("Other"), sub: t(folded.length === 1 ? "{n} client" : "{n} clients", { n: folded.length }), icon: "generic" }, total);
     other.classList.add("us-other");
     const chev = el("span", "us-other-chev");
     chev.append(svg(CHEV_R, 11, 1.6));
@@ -1336,6 +1350,30 @@ function renderUsage() {
   // the account cards say how many of this period's requests were
   // magpie's own (ownLine), which they could only once the summary came
   if (quotas && (u.accounts?.some((g) => g.own?.calls) || $("#subscriptionUsage .quota-own"))) renderQuotas();
+}
+
+// renderGroupUsage is the Routing group usage tab: the same usage read as
+// the Overview's, but only its routing groups' tokens, calls and cost, each
+// group one row, sorted by the pick in the pane's head.
+function renderGroupUsage() {
+  const u = usage;
+  const view = $("#view-usage");
+  view.classList.remove("loading");
+  view.removeAttribute("aria-busy");
+  renderPeriod();
+  costHead(fmtCost(u), u.unpriced ? unpricedCalls(u.unpriced) : "", unpricedCallsWhy(u.unpriced));
+  const sort = $("#usageGroupsSort");
+  if (sort) sort.replaceChildren(usageSortPick("groups", () => renderGroupUsage()));
+  const box = $("#usageGroupList");
+  if (!box) return;
+  const total = Math.max(1, usageTokens(u));
+  const groups = usageSorted(u.routingGroups || [], "groups");
+  box.replaceChildren();
+  if (!groups.length) {
+    box.append(el("div", "none", t("No routing groups used in this period.")));
+    return;
+  }
+  for (const g of groups) box.append(usageRow("usageGroupList", g, total));
 }
 
 // clearUsage clears the Usage page's figures, after the reader confirms:
@@ -4224,7 +4262,7 @@ function ledSaid(p, model) {
   return part;
 }
 
-const USAGE_TABS = [["usage", "Overview"], ["requests", "Requests"], ["sessions", "Sessions"], ["context", "Context"]];
+const USAGE_TABS = [["usage", "Overview"], ["requests", "Requests"], ["sessions", "Sessions"], ["context", "Context"], ["groups", "Routing group usage"]];
 let usageTab = "usage";
 try { const k = localStorage.getItem("magpie.usageTab"); if (USAGE_TABS.some(([id]) => id === k)) usageTab = k; } catch {}
 let sessAgent = "all";
@@ -4300,6 +4338,7 @@ function renderUsageTab() {
   $("#sessRange").hidden = !on;
   $("#ctxRange").hidden = usageTab !== "context";
   $("#usagePane").hidden = usageTab !== "usage";
+  $("#groupsPane").hidden = usageTab !== "groups";
   $("#ledgerPane").hidden = usageTab !== "requests";
   $("#sessionsPane").hidden = !on;
   ledReqShown();
@@ -5653,12 +5692,12 @@ function refreshUsage(now = false) {
         if (usage) {
           const p = period, k = usageKey(), read = ++usageRead;
           const u = await api("usage?period=" + encodeURIComponent(p) + usageZoneQ());
-          if (read === usageRead && view === "usage" && usageTab === "usage" && p === period) {
+          if (read === usageRead && view === "usage" && (usageTab === "usage" || usageTab === "groups") && p === period) {
             usageFor = k;
-            if (JSON.stringify(u) !== JSON.stringify(usage)) { usage = u; renderUsage(); }
+            if (JSON.stringify(u) !== JSON.stringify(usage)) { usage = u; if (usageTab === "groups") renderGroupUsage(); else renderUsage(); }
             // this read claimed the newest one: a pick it superseded had put the
             // skeleton up, and the figures on hand are what ends it
-            else if ($("#view-usage").classList.contains("loading")) renderUsage();
+            else if ($("#view-usage").classList.contains("loading")) { if (usageTab === "groups") renderGroupUsage(); else renderUsage(); }
           }
         }
         await q;
