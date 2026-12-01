@@ -1,5 +1,12 @@
 name: Fork UI tests
 
+# The browser regressions under internal/gui/tests, in shards. One job runs
+# the whole suite in well over GitHub's two-hour cap on a macOS runner, so
+# four jobs each take every fourth file. A red shard still writes the names of
+# its failing tests (ui-failures-shard-N.txt), so two refs' runs can be
+# compared: a branch is only as good as main here when its reds are a subset
+# of main's, because many of these tests measure font metrics and layout on a
+# runner whose fonts differ from a developer's Mac.
 on:
   workflow_dispatch:
   pull_request:
@@ -16,11 +23,16 @@ permissions:
 
 jobs:
   test-ui:
-    name: test-ui (macOS arm64)
+    name: test-ui (macOS arm64, shard ${{ matrix.shard }}/4)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1', '2', '3', '4']
     runs-on: macos-latest
     timeout-minutes: 120
     env:
       NODE_PATH: ${{ github.workspace }}/.github/ui-preview/node_modules
+      SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@v4
 
@@ -38,5 +50,33 @@ jobs:
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium webkit
 
-      - name: Run the full GUI suite
-        run: make test-ui UI_TEST_CONCURRENCY=2
+      - name: Run this shard of the GUI suite
+        shell: bash
+        run: |
+          set -uo pipefail
+          files=()
+          i=0
+          for f in internal/gui/tests/*.test.cjs; do
+            i=$((i + 1))
+            if [ $(( (i - 1) % 4 + 1 )) -eq "$SHARD" ]; then files+=("$f"); fi
+          done
+          echo "shard $SHARD/4: ${#files[@]} of $i files"
+          set +e
+          node --test --test-concurrency=2 "${files[@]}" 2>&1 | tee "ui-shard-$SHARD.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          sed -nE 's/^[^ ]*Z +not ok [0-9]+ - (.*)$/\1/p' "ui-shard-$SHARD.log" \
+            | sort -u > "ui-failures-shard-$SHARD.txt"
+          echo "failing tests: $(wc -l < "ui-failures-shard-$SHARD.txt" | tr -d ' ')"
+          exit "$status"
+
+      - name: Keep the failures, and the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-shard-${{ matrix.shard }}-${{ github.sha }}
+          path: |
+            ui-failures-shard-*.txt
+            ui-shard-*.log
+          if-no-files-found: ignore
+          retention-days: 30
