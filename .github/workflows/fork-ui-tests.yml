@@ -1,14 +1,27 @@
 name: Fork UI tests
 
 # The browser regressions under internal/gui/tests, in shards. The whole
-# suite is far past GitHub's two-hour cap on a macOS runner, so sixteen jobs
-# each take every sixteenth file. A red shard still writes the names of its
-# failing tests (ui-failures-shard-N.txt), so two refs' runs can be compared:
-# a branch is only as good as the baseline when its reds are a subset of the
-# baseline's, because many of these tests measure font metrics and layout on
-# a runner whose fonts differ from a developer's Mac.
+# suite is far past GitHub's two-hour cap on one runner, so each job takes
+# every Nth file. A red shard still writes the names of its failing tests
+# (ui-failures-shard-N.txt), so two refs' runs can be compared: a branch is
+# only as good as the baseline when its reds are a subset of the baseline's,
+# because many of these tests measure font metrics and layout on a runner
+# whose fonts differ from a developer's Mac.
 on:
   workflow_dispatch:
+    inputs:
+      os:
+        description: Runner label
+        default: macos-latest
+        type: string
+      shards:
+        description: Number of shards
+        default: '16'
+        type: string
+      only:
+        description: Restrict to these test files (space separated)
+        default: ''
+        type: string
   pull_request:
     paths:
       - 'internal/gui/**'
@@ -19,16 +32,18 @@ permissions:
 
 jobs:
   test-ui:
-    name: test-ui (macOS arm64, shard ${{ matrix.shard }}/16)
+    name: test-ui (${{ inputs.os || 'macos-latest' }}, shard ${{ matrix.shard }}/${{ inputs.shards || 16 }})
     strategy:
       fail-fast: false
       matrix:
         shard: ['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16']
-    runs-on: macos-latest
+    runs-on: ${{ inputs.os || 'macos-latest' }}
     timeout-minutes: 120
     env:
       NODE_PATH: ${{ github.workspace }}/.github/ui-preview/node_modules
       SHARD: ${{ matrix.shard }}
+      SHARDS: ${{ inputs.shards || 16 }}
+      ONLY: ${{ inputs.only }}
     steps:
       - uses: actions/checkout@v4
 
@@ -51,12 +66,19 @@ jobs:
         run: |
           set -uo pipefail
           files=()
-          i=0
-          for f in internal/gui/tests/*.test.cjs; do
-            i=$((i + 1))
-            if [ $(( (i - 1) % 16 + 1 )) -eq "$SHARD" ]; then files+=("$f"); fi
-          done
-          echo "shard $SHARD/16: ${#files[@]} of $i files"
+          if [ -n "${ONLY:-}" ]; then
+            read -r -a files <<< "$ONLY"
+            echo "restricted to ${#files[@]} files"
+          else
+            files=()
+            i=0
+            for f in internal/gui/tests/*.test.cjs; do
+              i=$((i + 1))
+              if [ $(( (i - 1) % SHARDS + 1 )) -eq "$SHARD" ]; then files+=("$f"); fi
+            done
+            echo "shard $SHARD/$SHARDS: ${#files[@]} of $i files"
+          fi
+          if [ "${#files[@]}" -eq 0 ]; then echo "nothing to run"; exit 0; fi
           set +e
           node --test --test-concurrency=3 "${files[@]}" 2>&1 | tee "ui-shard-$SHARD.log"
           status=${PIPESTATUS[0]}
