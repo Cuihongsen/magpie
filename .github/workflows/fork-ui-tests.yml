@@ -1,8 +1,8 @@
 name: Fork UI tests
 
 # The browser regressions under internal/gui/tests, in shards. The whole
-# suite is far past GitHub's two-hour cap on a macOS runner, so eight jobs
-# each take every eighth file. A red shard still writes the names of its
+# suite is far past GitHub's two-hour cap on a macOS runner, so sixteen jobs
+# each take every sixteenth file. A red shard still writes the names of its
 # failing tests (ui-failures-shard-N.txt), so two refs' runs can be compared:
 # a branch is only as good as the baseline when its reds are a subset of the
 # baseline's, because many of these tests measure font metrics and layout on
@@ -19,11 +19,11 @@ permissions:
 
 jobs:
   test-ui:
-    name: test-ui (macOS arm64, shard ${{ matrix.shard }}/8)
+    name: test-ui (macOS arm64, shard ${{ matrix.shard }}/16)
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1', '2', '3', '4', '5', '6', '7', '8']
+        shard: ['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16']
     runs-on: macos-latest
     timeout-minutes: 120
     env:
@@ -54,11 +54,11 @@ jobs:
           i=0
           for f in internal/gui/tests/*.test.cjs; do
             i=$((i + 1))
-            if [ $(( (i - 1) % 8 + 1 )) -eq "$SHARD" ]; then files+=("$f"); fi
+            if [ $(( (i - 1) % 16 + 1 )) -eq "$SHARD" ]; then files+=("$f"); fi
           done
-          echo "shard $SHARD/8: ${#files[@]} of $i files"
+          echo "shard $SHARD/16: ${#files[@]} of $i files"
           set +e
-          node --test --test-concurrency=2 "${files[@]}" 2>&1 | tee "ui-shard-$SHARD.log"
+          node --test --test-concurrency=3 "${files[@]}" 2>&1 | tee "ui-shard-$SHARD.log"
           status=${PIPESTATUS[0]}
           set -e
           sed -nE 's/^[[:space:]]*not ok [0-9]+ - (.*)$/\1/p' "ui-shard-$SHARD.log" \
