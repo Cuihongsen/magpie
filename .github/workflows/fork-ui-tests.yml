@@ -22,6 +22,14 @@ on:
         description: Restrict to these test files (space separated)
         default: ''
         type: string
+      concurrency:
+        description: Test files run at once
+        default: '3'
+        type: string
+      test_timeout:
+        description: Per-test timeout in milliseconds
+        default: '180000'
+        type: string
   pull_request:
     paths:
       - 'internal/gui/**'
@@ -44,6 +52,8 @@ jobs:
       SHARD: ${{ matrix.shard }}
       SHARDS: ${{ inputs.shards || 16 }}
       ONLY: ${{ inputs.only }}
+      TEST_CONCURRENCY: ${{ inputs.concurrency || 3 }}
+      TEST_TIMEOUT: ${{ inputs.test_timeout || 180000 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -86,7 +96,7 @@ jobs:
           fi
           if [ "${#files[@]}" -eq 0 ]; then echo "nothing to run"; exit 0; fi
           set +e
-          node --test --test-concurrency=3 "${files[@]}" 2>&1 | tee "ui-shard-$SHARD.log"
+          node --test --test-concurrency="$TEST_CONCURRENCY" --test-timeout="$TEST_TIMEOUT" "${files[@]}" 2>&1 | tee "ui-shard-$SHARD.log"
           status=${PIPESTATUS[0]}
           set -e
           sed -nE 's/^[[:space:]]*not ok [0-9]+ - (.*)$/\1/p' "ui-shard-$SHARD.log" \
