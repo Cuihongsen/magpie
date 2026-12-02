@@ -33,7 +33,7 @@ function lift(header) {
   assert.notEqual(end, -1, `${header} is not closed at the left margin`);
   return source.slice(start, end + 2);
 }
-const loadUsageSource = lift("async function loadUsage(asked) {");
+const loadUsageSource = lift("async function loadUsage(");
 // an asked read goes through quotasOpened (#1588), which asks only once in
 // QUOTAS_OPEN_GAP; both are lifted with loadUsage, so a page() without them
 // can't stop loadUsage before it reads (#1632)
@@ -74,6 +74,7 @@ function renderUsage() { drawn.push({ period, usage: usage && usage.tag }); }
 function renderUsageTab() {}
 function renderUsageEvery() {}
 function renderUsageLoading() {}
+function ledPending() {}
 // the skeleton is up: an asked read draws as a pick does (a page already
 // drawn read again quietly is usage-quiet-refresh.test.cjs's)
 function $() { return { classList: { contains: () => true } }; }
@@ -215,6 +216,7 @@ function renderUsage() { loading = false; drawn.push({ period, usage: usage && u
 function renderUsageTab() {}
 function renderUsageEvery() {}
 function renderUsageLoading() { loading = true; }
+function ledPending() {}
 function usageReading() {} // the refresh turning: usage-quiet-refresh.test.cjs
 function loadQuotas(asked) { quotaCalls.push(asked === true); if (asked) quotasAskedAt = performance.now(); return Promise.resolve(); }
 function loadSessions() { return Promise.resolve("sessions"); }
