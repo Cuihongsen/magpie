@@ -220,16 +220,19 @@ type unroutedHold struct {
 	s *Server
 	r *http.Request
 	f *inflight
-	// agent is who it is shown as (callerFrom), read as it comes: the
-	// timers never read its headers, which withCaller and decodedBody
-	// change meanwhile
-	agent  string
-	w      *heldWriter
-	cancel context.CancelCauseFunc
-	asked  atomic.Value // string: the model it asked for, once read
-	shown  *Route       // under f.mu
-	ended  bool         // under f.mu: answered by magpie
-	over   bool         // under f.mu: its handler returned
+	// agent and the client are who it is shown as (callerFrom) and where
+	// it came from (clientOf), read as it comes: the timers never read
+	// its headers, which withCaller and decodedBody change meanwhile
+	agent      string
+	client     string
+	clientName string
+	clientFwd  string
+	w          *heldWriter
+	cancel     context.CancelCauseFunc
+	asked      atomic.Value // string: the model it asked for, once read
+	shown      *Route       // under f.mu
+	ended      bool         // under f.mu: answered by magpie
+	over       bool         // under f.mu: its handler returned
 	// saved is closed once giveUp, having answered, has written its
 	// report: a test waits for it before its temp HOME goes
 	saved chan struct{}
@@ -620,6 +623,9 @@ func (s *Server) watchUnrouted(w http.ResponseWriter, r *http.Request, f *inflig
 	}
 	ctx, cancel := context.WithCancelCause(r.Context())
 	u := &unroutedHold{s: s, f: f, w: newHeldWriter(w), cancel: cancel, agent: callerFrom(r).agent, saved: make(chan struct{}), gid: goroutineID()}
+	// read as it comes, before withCaller takes magpie's headers off: the
+	// timers must not read them (agent).
+	u.client, u.clientName, u.clientFwd = clientOf(r)
 	// The timers and the context reach u through held alone, let go as
 	// the handler returns. A stopped timer is not gone: the runtime keeps
 	// it, and its func, in the timer heap of the P that set it until its
@@ -709,7 +715,7 @@ func (u *unroutedHold) showLocked() {
 		rt.Phase = phaseRedact
 	}
 	rt.CallerKey, rt.CallerKeyName = callerKeyOf(u.r.Context())
-	rt.Client, rt.ClientName, rt.ClientFwd = clientOf(u.r)
+	rt.Client, rt.ClientName, rt.ClientFwd = u.client, u.clientName, u.clientFwd
 	u.shown = u.s.trace.begin(rt)
 }
 
