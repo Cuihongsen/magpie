@@ -105,6 +105,9 @@ type modelJSON struct {
 	// Upstream is the provider at OpenRouter the user sends the model to
 	// (provider.SetModelUpstream), "" for OpenRouter's own choice
 	Upstream string `json:"upstream,omitempty"`
+	// Proxy is the model's own way out (provider.SetModelProxy), "" for
+	// the provider's
+	Proxy string `json:"proxy,omitempty"`
 	// Listed is the reasoning levels the vendor's list gives a model the
 	// user said takes others (Override, provider.ModelEffortOverrides,
 	// #8107), which Efforts are then. FastOffered is the user's word that
@@ -377,6 +380,10 @@ type providerJSON struct {
 	// a key can carry its own account's balance query, where the
 	// provider's token is another account's (provider.KeyBalanceAuth)
 	KeyBalanceAuth bool `json:"keyBalanceAuth,omitempty"`
+	// a key can carry its own account's Volcengine access key, which its
+	// plan's windows are read with where the provider's is another
+	// account's (provider.KeyAccessKeys)
+	KeyAccessKey bool `json:"keyAccessKey,omitempty"`
 	// a StepFun provider's Step Plan windows, told to its key or to a
 	// platform sign-in: which site's, whether one is kept, and whether the
 	// key is told them
@@ -730,6 +737,9 @@ type accountJSON struct {
 	// (provider.UsageWithheld), so each row says why, not "No allowance
 	// reported" (KorwinTeo on X)
 	NoUsage bool `json:"noUsage,omitempty"`
+	// AskedUsage: read only when the user refreshes it, the account agy
+	// is on alone (provider.UsageReadWhenAsked): its row has the refresh
+	AskedUsage bool `json:"askedUsage,omitempty"`
 	// agy-cli's: the account agy and the Antigravity app are really
 	// signed in to, which its row is marked by (provider.MarkAgyOn, #1762)
 	provider.AgySignIn
@@ -1202,6 +1212,7 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 	}
 	out.BalanceToken.Takes, out.BalanceToken.Set = provider.TakesBalanceToken(p), p.BalanceToken != ""
 	out.KeyBalanceAuth = provider.TakesKeyBalanceAuth(p)
+	out.KeyAccessKey = provider.TakesKeyAccessKey(p)
 	if provider.TakesZhipuTeam(p) {
 		out.ZhipuTeam = &provider.ZhipuTeam{}
 		if p.ZhipuTeam != nil {
@@ -1347,7 +1358,8 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		if pp, ok := provider.PluginOf(p.ID); ok && p.IsPlugin() {
 			// a plugin's sign-in: the page follows it by the provider's id
 			out.Account.Agent, out.Account.Builtin = p.ID, pp.ID
-			out.Account.NoUsage = provider.UsageWithheld(pp.ID)
+			out.Account.AskedUsage = provider.UsageReadWhenAsked(p.ID)
+			out.Account.NoUsage = provider.UsageWithheld(pp.ID) && !out.Account.AskedUsage
 			out.Account.Logins = provider.Logins(p.ID)
 			if pp.ID == provider.AgyCLIID {
 				out.Account.AgySignIn = markAgyOn(out.Account.Logins)
@@ -1480,6 +1492,7 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		}
 		j.System = held.ModelSystemPrompts[ref]
 		j.Upstream = held.ModelUpstreams[ref]
+		j.Proxy = held.ModelProxies[ref]
 		if j.CanFast = provider.CanFast(p, m.ID); j.CanFast {
 			j.Tier = held.ModelTiers[ref]
 			j.CanUltra = provider.UltraOn(p, m.ID, ultraModels())
@@ -1927,7 +1940,9 @@ func providersState() providersJSON {
 	s.CodexApp = provider.CodexAppStale()
 	s.CodexProjects = provider.CodexAppProjectsShort()
 	s.Plugins = pluginSubs()
-	s.Fetching = provider.FetchingNew()
+	// and a plugin's, listed again after a sign-in (#8562): it may wait
+	// its turn longer than FetchNewBehind waits for it
+	s.Fetching = provider.FetchingNew() || provider.PluginListsComing()
 	return s
 }
 
@@ -3076,6 +3091,7 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 					in.KeySpendCaps = old.KeySpendCaps     // with keyspendcap
 					in.KeyOwnBalances = old.KeyOwnBalances // with keyownbalance
 					in.KeyBalanceAuth = old.KeyBalanceAuth // with keys/balance
+					in.KeyAccessKeys = old.KeyAccessKeys   // with keys/accesskey
 				}
 				// the image models unticked in its editor likewise: []
 				// shows them all (321sssrt on X)
@@ -3927,7 +3943,12 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			forgetSelectedLogins(rw, r)
 			return
 		}
-		var in struct{ Agent, User string }
+		var in struct {
+			Agent, User string
+			// Hours is how long an account turned off stays off, 0 for
+			// until it is turned on again (infiniter on Discord)
+			Hours float64
+		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			fail(rw, err)
 			return
@@ -3948,7 +3969,12 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 		case "forget":
 			change = func() error { return provider.ForgetLogin(in.Agent, in.User) }
 		case "on", "off":
-			change = func() error { return provider.SetLoginOn(in.Agent, in.User, r.PathValue("action") == "on") }
+			change = func() error {
+				if r.PathValue("action") == "off" && in.Hours > 0 {
+					return provider.SetLoginOffFor(in.Agent, in.User, time.Now().Add(time.Duration(in.Hours*float64(time.Hour))))
+				}
+				return provider.SetLoginOn(in.Agent, in.User, r.PathValue("action") == "on")
+			}
 		case "access-only", "renewed":
 			// kept access token only, never renewed (EastonXvii on X), or
 			// renewed by magpie again
@@ -4055,6 +4081,9 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			// a blank token keeps the saved one, Clear drops both
 			Token, User string
 			Clear       bool
+			// a key's own account's access key (action accesskey): a
+			// blank Secret keeps the saved one for the same ID
+			AccessKeyID, Secret string
 		}
 		var added, had, removed int
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
@@ -4099,6 +4128,11 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			// the access token and user id of the account the key is
 			// of, where it isn't the provider's (key_balance_auth.go)
 			err = provider.SetKeyBalanceAuth(in.ID, in.Ref, in.Token, in.User, in.Clear)
+		case "accesskey":
+			// the AccessKey ID and Secret of the account the key is of,
+			// which its plan is read with where the provider's is another
+			// account's (key_access_key.go)
+			err = provider.SetKeyAccessKey(in.ID, in.Ref, in.AccessKeyID, in.Secret, in.Clear)
 		case "on", "off":
 			moved, err = agent.Reseat(func() error { return provider.SetKeyOn(in.ID, in.Ref, r.PathValue("action") == "on") })
 		default:

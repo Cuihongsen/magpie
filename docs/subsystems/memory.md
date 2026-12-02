@@ -69,6 +69,12 @@ memory saved earlier, stored as UTC, reads the same way.
 `Save` keeps one memory per scope and text (`TestSaveKeepsOneOfTheSameText`)
 and refuses empty or over-long text, an unknown kind and a bad scope
 (`TestSaveRefusesWhatIsntAMemory`).
+A new memory given no scope goes where `DefaultScope` says: everywhere for
+`GlobalKinds` (profile, preference, rule), else the project it is saved in,
+and everywhere when there is none (`TestDefaultScopeByKind`). `memory_save`
+(where a save naming no kind holds everywhere), memdistill (a finding that
+says neither global nor project, `TestUnsaidScopeFollowsKind`) and the
+Memory tab's Add all default this way (nonamelane, #8188).
 `Forget` archives; `Remove` deletes.
 
 ## Runtime paths
@@ -210,7 +216,7 @@ the memory, its file and the tab (`TestDigestOmitWhy`,
 
 | Route | Does |
 | --- | --- |
-| `GET /api/memory` | `{memories, projects, digest, agents}` |
+| `GET /api/memory` | `{memories, projects, digest, agents, suggestions, globalKinds}`; `globalKinds` is `memory.GlobalKinds`, so Add takes the server's rule (`TestMemoryRouteNamesGlobalKinds`) |
 | `POST /api/memory` | `{id?, …Input}`: `Edit` with an id, else `Save` as the user's |
 | `POST /api/memory/remove` | `{ids}` |
 | `POST /api/memory/status` | `{ids, status}`: `SetStatus`, in one write, as `Edit` by the user per memory (`TestSetStatusOfSome`, `TestMemoryStatusRouteActsOnSome`) |
@@ -220,6 +226,12 @@ the memory, its file and the tab (`TestDigestOmitWhy`,
 A reply after a change carries `problem` when publishing the digest
 failed. The tab is in [plugins/library/client.js](../../internal/gui/assets/plugins/library/client.js)
 (`renderMemory`), tested by `internal/gui/tests/library-memory.test.cjs`.
+Add's "Where it applies" starts where `DefaultScope` would put the kind:
+everywhere for `globalKinds`, else the project the list is narrowed to, or
+everywhere when it is narrowed to none or to an agent. The list's filter
+finds memories and doesn't place them. Changing the kind moves the place
+along until the user picks one, and a place picked stays; a memory edited
+keeps its own (`memNewScope`, `library-memory-scope.test.cjs`).
 The search input stays connected while typing or an asynchronous read or
 semantic-ranking reply redraws the tab, so an IME commits its text once
 (`library-memory-ime.test.cjs`; Chromium uses CDP composition commands,
@@ -235,6 +247,13 @@ restores (Archived) the ones picked through `/api/memory/status`, and
 deletes them on a second click through `/api/memory/remove`; a search or
 filter unpicks what it hides (RealZeroP27 on X,
 `library-memory-select.test.cjs`).
+The list draws its first 100 (`MEM_PAGE`) and Show more ({n} left) adds
+100 more under them; a search, a filter or another status starts again
+from 100, and ↓ past the last one drawn draws the next. Select's All and
+Shift-click count every memory listed, drawn or not. Drawn whole, 18,750
+imported memories took seconds on every key typed in the search
+(ApocalypseYun on X, `library-memory-paged.test.cjs`). A search looks in a
+memory's words made once a memory and language (`memWords`).
 
 ### Distillation
 
@@ -384,6 +403,11 @@ off until switched on under Memory → Tidy up every night.
   by it. A stale memory is archived with the model's reason.
 - An inferred candidate left unreviewed for 30 days (`Unreviewed`) is
   archived as well, with no request needed.
+- An import the user hasn't changed (`memory.Untouched`: origin imported,
+  no `edited`) isn't shown to the model: an import can be thousands of
+  memories, a hundred and more requests a night. Kept, edited or set
+  aside by the user, it is tidied like any other
+  (`TestDreamLeavesUntouchedImports`).
 - Retention (`memory.Prune`, [prune.go](../../internal/memory/prune.go))
   runs on every hourly tick of `Keep`, with distilling and tidying on or
   off. A candidate unchanged for 30 days (`memory.Keep`) is archived; an
@@ -392,9 +416,11 @@ off until switched on under Memory → Tidy up every night.
   holds it doesn't bring it back, and a distilled one's text is dismissed
   so it isn't proposed again. What the user wrote or pinned
   (`memory.Fixed`) is never archived or removed by it
-  (`TestPruneKeepsTheUsersAndTheRecent`). Undo keeps a merged memory
-  whose member was removed since: it is all that is left of it
-  (`TestUntidyKeepsAMergeWhoseMemberWasPruned`).
+  (`TestPruneKeepsTheUsersAndTheRecent`), nor is an import an older magpie
+  left under To review (`memory.Waiting`, `TestPruneLeavesImportsWaiting`):
+  it keeps claude-mem's dates, so it would be archived unseen. Undo keeps
+  a merged memory whose member was removed since: it is all that is left
+  of it (`TestUntidyKeepsAMergeWhoseMemberWasPruned`).
 - A failed request changes nothing and is kept to show
   (`TestDreamFailureChangesNothing`).
 - What the last tidy did is kept in `distill.json` (`changes`). Undo puts
@@ -564,7 +590,12 @@ over the In use list, unsearched and not narrowed to a scope
   memory with the same text already is the one kept. It is the user's
   change, so a sync keeps it (`TestPromoteKeepsTheUsersOwn`,
   `TestPromoteIntoTheGlobalOne`, `TestSuggestGlobalAcrossProjects`,
-  `TestSuggestGlobalBySourceFolder`).
+  `TestSuggestGlobalBySourceFolder`). Only pairs that share one of each
+  side's rarest words (`prefixLen` of them) are compared, which finds
+  every pair `sameWords` would: every pair compared took minutes on
+  each read of the tab with 18,750 imported memories in use
+  (`TestSuggestJoinsWhatEveryPairWould`). The groups are kept until a
+  project memory in use changes (`alikeMemo`).
 - To be a skill (`ToSkill`): an active procedure that searches returned
   five times or more (`skillUses`). Taken (`library.MemorySkill`,
   `POST /api/memory/skill`), it becomes a skill of the library's own: a
@@ -579,13 +610,80 @@ over the In use list, unsearched and not narrowed to a scope
   on another computer either. A global suggestion's key is its memories'
   ids, so another project joining it is a new suggestion.
 
+### Import from claude-mem
+
+claude-mem (the Claude Code memory plugin, github.com/thedotmack/claude-mem)
+keeps its memories in one SQLite database, `claude-mem.db`, in its data
+folder: `CLAUDE_MEM_DATA_DIR`, else the one `~/.claude-mem/settings.json`
+names (at its root, or under `env` when `env` holds its keys), else
+`~/.claude-mem` ([internal/claudemem](../../internal/claudemem/claudemem.go),
+`TestDirIsClaudeMems`). The Memory tab imports them (ApocalypseYun, #8642):
+
+- Read only: nothing in claude-mem's folder is written or added. A
+  read-only SQLite connection still makes a WAL database's `-wal` and
+  `-shm`, so with no WAL (claude-mem stopped) it is opened `immutable`;
+  with a WAL and its index (claude-mem running) read-only, through the
+  index as any reader of it; with a WAL and no index (stopped mid-write)
+  the database and WAL are copied to a temp folder and the copy is read.
+  It is read again when that changed while it was read
+  (`TestReadLeavesTheStoreAsItWas`).
+- Columns came in over claude-mem's migrations, so each is read only when
+  its table has it: rows from before v21 hold `text`, later ones `title`,
+  `subtitle`, `narrative` and `facts` (`TestMemoriesOfAnOldStore`,
+  `TestMemoriesOfACurrentStore`). Rows of a session in
+  `deleted_memory_sessions` are left out.
+- Each observation and session summary is one memory, origin imported,
+  in use (active): the user picked the store and clicked Import, so it
+  is their call, not one per memory (18,750 of them waited under To
+  review for ApocalypseYun on X). Its text is its title, then its
+  narrative (else its facts, else its subtitle), cut at `MaxText`; a
+  summary's request, learned, completed and notes. Its kind follows the observation's type: decision, bugfix,
+  feature, change and refactor are episodes (what was decided or done,
+  the tab's "Decision"), the rest facts. Tags are `claude-mem` and the
+  type (`summary` for a summary). It keeps claude-mem's time as created
+  and updated.
+- Its project is the repository of the folder its sessions ran in
+  (`sdk_sessions.cwd`, newest first, `memory.ProjectOf`), else the one
+  project magpie knows by that name, else it holds everywhere with the
+  project's name as a tag. `merged_into_project` wins over `project`.
+- Its id is made from the row (table, project, time) and its text, so the
+  same row imported again is the same memory. `memory.Import` adds only
+  what isn't here: not an id here or deleted (`removed`), not a text
+  already in its scope in any state, not one repeated in the import, not
+  one whose file is broken (`TestImportAddsOnlyWhatIsNew`). It adds 500
+  at a time, each a change of its own, so a search waits for one chunk
+  and not the whole import; one cut off is finished by importing again
+  (`TestImportInChunks`). A change's files are written as one
+  `edit.Batch`, which reaps stale temp files once per folder at the end:
+  reaping after each file listed the folder each time, and 18,000
+  memories took 3m26s on mica, 1m08s after (`TestImportReapsStaleTemps`).
+- What an import from cab9c8ae2 on left To review (`memory.Waiting`) is
+  put in use when a backend starts (`memory.KeepImports` in
+  `keepMemory`), 500 at a time like an import, as magpie and not the
+  user, so it stays untouched for the tidy and keeps its dates
+  (`TestKeepImports`, `TestWebBackendKeepsMemory`). A computer still on
+  an older magpie can sync one back To review (the same `updated`, and
+  the tie goes to it); the next start puts it in use again.
+- A database that can't be read is an error, never "nothing to import";
+  no database is nothing (`TestUnreadableStoreIsAnError`).
+
+| Route | Does |
+| --- | --- |
+| `GET /api/memory/claudemem` | `{found, new, error?}`: how many `Import` would add; `error` when it couldn't be told |
+| `POST /api/memory/claudemem` | imports them; the memory view with `imported` |
+
+The tab's memory card shows a claude-mem row while some aren't here yet
+(or why it couldn't read them). Import says Importing… until it is done,
+then opens In use on what came in (`claudeMemRow`, `TestClaudeMemImportRoutes`,
+`library-memory-claudemem.test.cjs`).
+
 ## Verification
 
 ```sh
-mote-run go test ./internal/memory ./internal/backup ./internal/davsync ./internal/memdistill ./internal/memembed ./internal/library
+mote-run go test ./internal/memory ./internal/backup ./internal/davsync ./internal/memdistill ./internal/memembed ./internal/library ./internal/claudemem ./internal/edit ./internal/steady
 mote-run sh -c 'MAGPIE_EMBED_DIR=$HOME/models/pml go test -run Embedder ./internal/pii/guard'
-mote-run go test -run 'Distill|Dream|MemoryStats' ./internal/gui
+mote-run go test -run 'Distill|Dream|MemoryStats|ClaudeMem' ./internal/gui
 mote-run go test -tags nogui -run 'MemoryMCP|OwnMCP' ./internal/gateway
 mote-run go test ./internal/browsermcp ./internal/cli
-mote-run node --test internal/gui/tests/library-memory.test.cjs internal/gui/tests/library-memory-select.test.cjs internal/gui/tests/library-memory-suggest.test.cjs internal/gui/tests/library-memory-stats.test.cjs
+mote-run node --test internal/gui/tests/library-memory.test.cjs internal/gui/tests/library-memory-select.test.cjs internal/gui/tests/library-memory-suggest.test.cjs internal/gui/tests/library-memory-stats.test.cjs internal/gui/tests/library-memory-claudemem.test.cjs
 ```

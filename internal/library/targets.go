@@ -324,6 +324,19 @@ func targetOf(a *agent.Agent) *Target {
 		t.Override = filepath.Join(d, "AGENTS.override.md")
 		t.MCP = &mcpFile{Path: filepath.Join(d, "mcp.json"), Format: fmtPiNative}
 		t.Skills = filepath.Join(d, "skills")
+	case "feynman":
+		// Feynman runs its bundled Pi 1.7.0 on its own agent folder
+		// (agent.feynmanDir; Companion-Inc/feynman src/pi/runtime.ts).
+		// Its --system-prompt replaces Pi's preamble only: Pi still adds
+		// AGENTS.override.md, else the first there is of AGENTS.md,
+		// AGENTS.MD, CLAUDE.md and CLAUDE.MD (dist/core/resource-loader.js,
+		// system-prompt.js), and reads its mcp.json (extensions/mcp/
+		// config.js) and its skills
+		d := a.Dir
+		t.Instructions = firstThere(d, "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD")
+		t.Override = filepath.Join(d, "AGENTS.override.md")
+		t.MCP = &mcpFile{Path: filepath.Join(d, "mcp.json"), Format: fmtPiNative}
+		t.Skills = filepath.Join(d, "skills")
 	case "goose":
 		t.Instructions = filepath.Join(filepath.Dir(a.Path), ".goosehints")
 		t.MCP = &mcpFile{Path: a.Path, Format: fmtGoose}
@@ -771,6 +784,13 @@ func targetOf(a *agent.Agent) *Target {
 		t.MCP = &mcpFile{Path: filepath.Join(a.Dir, liveAgentMCP), Format: fmtLiveAgent}
 		t.Skills = filepath.Join(a.Dir, "skills")
 		t.Copy = true
+	case "claude-science":
+		// Claude Science's daemon finds its skills in its org's folder
+		// and runs the servers of local-mcp.json, both where its
+		// config.toml puts them (science.go); it skips a skill that is a
+		// link, so it gets copies, and a config it can't read is one
+		// magpie writes nothing by
+		scienceTarget(t, h, filepath.Join(h, ".claude-science"), nil)
 	case "pi-desktop":
 		// PI-Desktop's host reads its user-wide MCP servers, a file each,
 		// from servers and its skills from skills in $PI_DESKTOP_AGENTS_DIR,
@@ -847,6 +867,21 @@ func setOmpTarget(t *Target, a *agent.Agent) {
 	t.MCP = &mcpFile{Path: filepath.Join(d, "mcp.json"), Format: fmtOmp}
 	t.Skills = filepath.Join(d, "skills")
 	t.SharedToo = since(ompVersionFor(a), ompSharedSince)
+}
+
+// scienceTarget gives t Claude Science's skills and servers for the home
+// folder h, as the daemon there finds them (sciencePlaces). While where
+// they are can't be told, nothing is written and each sync says why, at
+// the places it has with no config.toml, for the agent to be listed.
+func scienceTarget(t *Target, h, dir string, linux func(string) string) {
+	skills, mcp, err := sciencePlaces(h, dir, linux)
+	if err != nil {
+		t.Unreached = err
+		skills, mcp = filepath.Join(dir, "skills"), filepath.Join(dir, "mcp", scienceMCP)
+	}
+	t.MCP = &mcpFile{Path: mcp, Format: fmtScience}
+	t.Skills = skills
+	t.Copy = true
 }
 
 // firstThere is the first of names in dir that is there, as an agent that
@@ -997,6 +1032,12 @@ func wslTargetOf(a *agent.Agent) *Target {
 		t.Override = filepath.Join(d, "AGENTS.override.md")
 		t.MCP = &mcpFile{Path: filepath.Join(d, "mcp.json"), Format: fmtPiNative}
 		t.Skills = filepath.Join(d, "skills")
+	case "feynman":
+		d := j(h, ".feynman", "agent")
+		t.Instructions = firstThere(d, "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD")
+		t.Override = filepath.Join(d, "AGENTS.override.md")
+		t.MCP = &mcpFile{Path: filepath.Join(d, "mcp.json"), Format: fmtPiNative}
+		t.Skills = filepath.Join(d, "skills")
 	case "gemini":
 		// as targetOf's, under the distro's home
 		d := j(h, ".gemini")
@@ -1033,6 +1074,16 @@ func wslTargetOf(a *agent.Agent) *Target {
 		if filepath.Base(a.Dir) == ".kimi-code" {
 			t.Instructions = filepath.Join(a.Dir, "AGENTS.md")
 		}
+	case "claude-science":
+		// its folder is the distro's ~/.claude-science (agent.scienceInWSL);
+		// a path its config.toml names is the distro's
+		scienceTarget(t, h, j(h, ".claude-science"), func(p string) string {
+			o, err := agent.WSLLocal(a, p)
+			if err != nil && t.Unreached == nil {
+				t.Unreached = err
+			}
+			return o
+		})
 	case "goose":
 		// its config.yaml is the distro's ~/.config/goose's; the skills it
 		// reads first are the distro's ~/.agents/skills, which aren't
@@ -1356,10 +1407,11 @@ func takesCopies(id string) bool { return id == "trae-cn" }
 // Pi from after Pi 0.54 (its oldest on npm is 0.74.0), reads it as Pi
 // does (core/package-manager.js, userAgentsSkillsDir, @code-yeongyu/senpi
 // 2026.5.13). ZCode reads it beside ~/.zcode/skills (#4987). mu is Pi
-// 1.4.0 (core/package-manager.ts, qybaihe/mu b71cd18). oi reads it
+// 1.4.0 (core/package-manager.ts, qybaihe/mu b71cd18), Feynman's bundled
+// Pi 1.7.0 too (core/package-manager.js). oi reads it
 // before its own folder, a skill there by a name in both giving way
 // (src/skills.zig, egoist/oi 83bb6e91).
-var readsShared = []string{"codex", "gemini", "opencode", "deveco", "crush", "dsh", "ds-bot", "commandcode", "devin", "droid", "cline", "grok", "kigi", "grok-app", "fx", "alma", "kimi", "omo", "zcode", "mu", "oi"}
+var readsShared = []string{"codex", "gemini", "opencode", "deveco", "crush", "dsh", "ds-bot", "commandcode", "devin", "droid", "cline", "grok", "kigi", "grok-app", "fx", "alma", "kimi", "omo", "zcode", "mu", "feynman", "oi"}
 
 // ownFolderToo are the readers of ~/.agents/skills that are read by
 // something else too that reads their own folder alone, so each library
