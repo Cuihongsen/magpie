@@ -29,18 +29,33 @@ import (
 // proxy on this computer (a tunnel to loopback) has its own address said
 // too, so the client it passed on isn't drawn as this computer's.
 func clientOf(req *http.Request) (addr, name, fwd string) {
+	return clientSeenOf(req).shown()
+}
+
+type clientSeen struct {
+	addr netip.Addr
+	fwd  string
+}
+
+func clientSeenOf(req *http.Request) clientSeen {
 	a, ok := peerAddr(req)
 	if !ok || !a.IsValid() {
+		return clientSeen{}
+	}
+	return clientSeen{addr: a, fwd: forwardedFor(req, a)}
+}
+
+func (c clientSeen) shown() (addr, name, fwd string) {
+	if !c.addr.IsValid() {
 		return "", "", ""
 	}
-	fwd = forwardedFor(req, a)
-	if a.IsLoopback() || a.IsUnspecified() || ownAddr(a) {
-		if fwd == "" {
+	if c.addr.IsLoopback() || c.addr.IsUnspecified() || ownAddr(c.addr) {
+		if c.fwd == "" {
 			return "", "", ""
 		}
-		return a.String(), "", fwd
+		return c.addr.String(), "", c.fwd
 	}
-	return a.String(), clientNames.of(a), fwd
+	return c.addr.String(), clientNames.of(c.addr), c.fwd
 }
 
 // clientNames are the names of the computers on this network that called

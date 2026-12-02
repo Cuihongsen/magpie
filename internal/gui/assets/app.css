@@ -1625,14 +1625,22 @@ body.masked :hover > .acct-eye, body.masked .pq-card:hover .acct-eye, body.maske
 .usage-pane[hidden] { display: none; }
 /* the routing-group tab: its totals, one bar of every group's share, and
    the colour each row carries from that bar */
-#groupsPane .stats { margin-bottom: 8px; }
+#groupsPane { gap: 10px; min-width: 0; container-type: inline-size; }
+.grp-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.grp-toolbar h2 { margin: 0; font-size: 15px; font-weight: 600; }
+#groupsPane .stats { grid-template-columns: minmax(0, 1.35fr) repeat(3, minmax(0, 1fr)); }
 #groupsPane .stats[hidden] { display: none; }
-.grp-dot { flex: none; width: 9px; height: 9px; margin: 5px 10px 0 4px; border-radius: 3px; }
-.grp-mix { padding: 11px 14px 12px; margin-bottom: 2px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; flex: none; }
+#groupsPane .kpi { justify-content: center; min-height: 80px; padding: 14px; }
+#groupsPane .kpi:first-child { background: color-mix(in srgb, var(--accent) 7%, var(--card)); }
+#groupsPane .kpi:first-child b { font-size: 28px; color: var(--fg); }
+.grp-row.row { display: grid; grid-template-columns: auto minmax(0, 1.2fr) minmax(24px, .55fr) minmax(0, 1fr) minmax(48px, .35fr); gap: 12px; padding: 11px 14px; }
+.grp-row.row.stat .num { min-width: 0; text-align: right; }
+.grp-row.row.stat .num small { white-space: normal; overflow-wrap: anywhere; }
+.grp-row.row.stat .cost { min-width: 0; overflow-wrap: anywhere; }
+.grp-dot { width: 8px; height: 8px; align-self: start; margin-top: 5px; border-radius: 50%; }
+.grp-mix { padding: 13px 14px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; flex: none; }
 .grp-mix[hidden] { display: none; }
-.grp-mix-head { display: flex; align-items: baseline; gap: 8px; }
-.grp-mix-head b { font-size: 13px; font-weight: 600; }
-.grp-mix-head span { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.grp-mix-head b { font-size: 12px; font-weight: 600; }
 .grp-mix-bar { display: flex; gap: 2px; height: 10px; margin-top: 9px; border-radius: 5px; overflow: hidden; background: var(--pill); }
 .grp-mix-bar i { display: block; min-width: 2px; flex-basis: 0; }
 .grp-mix-bar i:hover { filter: brightness(1.15); }
@@ -1642,6 +1650,14 @@ body.masked :hover > .acct-eye, body.masked .pq-card:hover .acct-eye, body.maske
 .grp-mix-key .nm { overflow: hidden; text-overflow: ellipsis; }
 .grp-mix-key b { font-weight: 600; }
 .grp-mix-key .pc { color: var(--muted); }
+#groupsPane .usage-note { margin: 0; padding: 0 4px; line-height: 1.45; }
+@container (max-width: 480px) {
+  #groupsPane .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grp-row.row { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 6px 8px; }
+  .grp-row.row.stat .share { grid-column: 2; grid-row: 2; margin: 0; }
+  .grp-row .num { grid-column: 3; grid-row: 1; }
+  .grp-row .cost { grid-column: 3; grid-row: 2; }
+}
 
 /* ---- requests, a segment of usage: the ledger ------------------------------ */
 #ledgerPane { min-width: 0; }

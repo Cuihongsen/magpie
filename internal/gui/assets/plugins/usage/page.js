@@ -599,6 +599,7 @@ function renderUsageLoading() {
   if (usageTab === "groups") {
     const list = $("#usageGroupList");
     if (list) list.replaceChildren();
+    $("#usageGroupStats").hidden = $("#usageGroupMix").hidden = true;
     const sort = $("#usageGroupsSort");
     if (sort) sort.replaceChildren();
   }
@@ -959,7 +960,7 @@ function usageTokensPick() {
       try { localStorage.setItem("magpie.usageWithCache", usageWithCache ? "1" : "0"); } catch {}
       // the tab it was picked on follows; the pick lives on the Overview's
       // and the Sessions tab's tokens tiles (#2591)
-      (usageTab === "sessions" ? renderSessions : renderUsage)();
+      (usageTab === "sessions" ? renderSessions : usageTab === "groups" ? renderGroupUsage : renderUsage)();
       // and the account cards' whole-window estimates (holdsLine)
       if (usageTab !== "sessions" && quotas) renderQuotas();
     }, "Token totals", "sess-menu");
@@ -1319,7 +1320,7 @@ function renderUsage() {
   });
   // a model's usage cleared (CrazyMouse_TT on X: a local model deployed
   // again, its requests, speed and cache wanted from nothing)
-  drawGroupUsageRows($("#usageRoutingGroups"), u.routingGroups || [], total);
+  list("usageRoutingGroups", u.routingGroups || []);
   list("usageModels", usageSorted(u.models, "models"), (r, g) => {
     if (!g.model) return;
     r.classList.add("acts");
@@ -1363,7 +1364,7 @@ function groupColors(groups) {
 // groupUsageRow is a routing group's row: the Overview's row for a group,
 // with the colour it has in the share bar where the icon would be.
 function groupUsageRow(g, total, color) {
-  const r = el("div", "row stat");
+  const r = el("div", "row stat grp-row");
   r.dataset.id = g.id || "";
   const dot = el("i", "grp-dot");
   dot.style.background = color;
@@ -1383,7 +1384,7 @@ function groupUsageRow(g, total, color) {
   const share = el("div", "share");
   const fill = el("i");
   const pct = 100 * usageTokens(g) / total;
-  fill.style.width = Math.max(1.5, pct).toFixed(1) + "%";
+  fill.style.width = pct.toFixed(1) + "%";
   fill.style.background = color;
   share.append(fill);
   share.title = t("{n}% of tokens", { n: Math.round(pct) });
@@ -1391,7 +1392,7 @@ function groupUsageRow(g, total, color) {
   const num = el("div", "num");
   const hitRate = cacheHitOf(g);
   const hit = g.cache_read && hitRate !== null ? " · " + t("hit rate {p}", { p: hitPct(hitRate) }) : "";
-  num.append(el("b", "", fmtN(usageTokens(g))), Object.assign(el("small", "", t("{a} in · {b} out", { a: fmtN(g.input), b: fmtN(g.output) }) + (g.cache_read ? " · " + t("{n} cached", { n: fmtN(g.cache_read) }) : "") + hit), { title: hit && cacheHitTip(g) }));
+  num.append(Object.assign(el("b", "", fmtN(usageTokens(g))), { title: ledNum(usageTokens(g)) }), Object.assign(el("small", "", t("{a} in · {b} out", { a: fmtN(g.input), b: fmtN(g.output) }) + (g.cache_read ? " · " + t("{n} cached", { n: fmtN(g.cache_read) }) : "") + hit), { title: hit && cacheHitTip(g) }));
   r.append(num);
   r.append(el("div", "cost", fmtCost(g, g.provider) || ""));
   return r;
@@ -1406,7 +1407,7 @@ function drawGroupUsageRows(box, groups, total) {
 
 // drawGroupStats is the tab's strip of totals: the tokens, calls and cost
 // of every group, and the one that took the most tokens.
-function drawGroupStats(u, groups, total) {
+function drawGroupStats(totals, groups, total) {
   const stats = $("#usageGroupStats");
   if (!stats) return;
   stats.replaceChildren();
@@ -1425,9 +1426,9 @@ function drawGroupStats(u, groups, total) {
   };
   const top = [...groups].sort((a, b) => usageTokens(b) - usageTokens(a))[0];
   const share = top ? Math.round(100 * usageTokens(top) / total) : 0;
-  tile(fmtN(usageTokens(u)), t("tokens"), [t("{a} in · {b} out", { a: fmtN(u.input), b: fmtN(u.output) })]);
-  tile(String(u.calls || 0), t(u.calls === 1 ? "call" : "calls"), t(groups.length === 1 ? "{n} routing group" : "{n} routing groups", { n: groups.length }));
-  tile(fmtCost(u) || "—", t("cost"), u.unpriced ? unpricedCalls(u.unpriced) : "");
+  tile(fmtN(usageTokens(totals)), usageTokensPick(), [t("{a} in · {b} out", { a: fmtN(totals.input), b: fmtN(totals.output) })], ledNum(usageTokens(totals)));
+  tile(ledNum(totals.calls), t(totals.calls === 1 ? "call" : "calls"), t(groups.length === 1 ? "{n} routing group" : "{n} routing groups", { n: groups.length }));
+  tile(fmtCost(totals) || "—", t("cost"), totals.unpriced ? unpricedCalls(totals.unpriced) : "");
   tile(top ? (top.name || top.id) : "—", t("Most tokens"), top ? t("{n}% of tokens", { n: share }) : "", top ? fmtN(usageTokens(top)) + " · " + t("{n}% of tokens", { n: share }) : "");
 }
 
@@ -1442,7 +1443,7 @@ function drawGroupMix(groups, total) {
   box.hidden = ranked.length < 2;
   if (box.hidden) return;
   const head = el("div", "grp-mix-head");
-  head.append(el("b", "", t("Share of tokens")), el("span", "grow"), el("span", "", t(groups.length === 1 ? "{n} routing group" : "{n} routing groups", { n: groups.length })));
+  head.append(el("b", "", t("Share of tokens")));
   const bar = el("div", "grp-mix-bar");
   bar.setAttribute("role", "img");
   const legend = el("div", "grp-mix-legend");
@@ -1479,12 +1480,16 @@ function renderGroupUsage() {
   view.classList.remove("loading");
   view.removeAttribute("aria-busy");
   renderPeriod();
-  costHead(fmtCost(u), u.unpriced ? unpricedCalls(u.unpriced) : "", unpricedCallsWhy(u.unpriced));
+  costHead("");
   const sort = $("#usageGroupsSort");
   if (sort) sort.replaceChildren(usageSortPick("groups", () => renderGroupUsage()));
-  const total = Math.max(1, usageTokens(u));
   const groups = usageSorted(u.routingGroups || [], "groups");
-  drawGroupStats(u, groups, total);
+  const totals = { input: 0, output: 0, cache_read: 0, cache_write: 0, calls: 0, cost: 0, unpriced: 0 };
+  for (const group of groups) {
+    for (const field of Object.keys(totals)) totals[field] += group[field] || 0;
+  }
+  const total = Math.max(1, usageTokens(totals));
+  drawGroupStats(totals, groups, total);
   drawGroupMix(groups, total);
   const box = $("#usageGroupList");
   if (!box) return;
