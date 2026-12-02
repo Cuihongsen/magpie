@@ -101,6 +101,18 @@ type GatewayContext struct {
 	// passed it on (gwmw.Caller, chat.headers' input.caller); nil, and
 	// absent from ctx, when no agent is known. Agent stays agentOf's.
 	Caller *gwmw.Caller `json:"caller,omitempty"`
+	// Key is the gateway key the request authenticated with, as Gateway
+	// keys lists it: its id and its name, never its secret. nil, and
+	// absent from ctx, for a request with no key (plugins#1772: a plugin
+	// that leaves one key's requests alone).
+	Key *GatewayKey `json:"key,omitempty"`
+}
+
+// GatewayKey names a gateway key to a hook: its id and its name, never its
+// secret.
+type GatewayKey struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // GatewayState is aggregate diagnostics for this host's lifetime. Outcomes
@@ -266,12 +278,23 @@ func GatewayBegin(ctx context.Context, body []byte, info GatewayContext) *Gatewa
 		return nil
 	}
 	var out struct {
-		ID    string          `json:"id"`
-		Token string          `json:"token"`
-		Body  json.RawMessage `json:"body"`
+		ID        string          `json:"id"`
+		Token     string          `json:"token"`
+		Unchanged bool            `json:"unchanged"`
+		Body      json.RawMessage `json:"body"`
 	}
 	err = h.call(total, "gatewayRequest", map[string]any{"operation": "begin", "body": json.RawMessage(body), "context": info}, &out)
-	if err != nil || out.ID == "" || out.Token == "" || len(out.Body) == 0 || out.Body[0] != '{' || !json.Valid(out.Body) {
+	if err != nil || out.ID == "" || out.Token == "" {
+		return nil
+	}
+	if out.Unchanged {
+		// every hook left the request as it came, so the host sent back the
+		// run's identity only (#5699): the body is the caller's own bytes, as
+		// with no hook at all, and a request too big for one line of the
+		// host's no longer kills the host every plugin shares
+		return &GatewayRun{Body: body, h: h, id: out.ID, token: out.Token}
+	}
+	if len(out.Body) == 0 || out.Body[0] != '{' || !json.Valid(out.Body) {
 		return nil
 	}
 	// the run ends when its owner finishes or closes it, never when the

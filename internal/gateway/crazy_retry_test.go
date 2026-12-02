@@ -385,15 +385,17 @@ func TestCrazyRetryStoppedLastPreservesFailure(t *testing.T) {
 				t.Errorf("error code %q, want insufficient_quota", response.Error.Code)
 			}
 			records := usage.Load(time.Time{})
-			if len(records) != 1 {
-				t.Fatalf("usage records %d, want one terminal failure", len(records))
+			if len(records) != test.wantCalls {
+				t.Fatalf("usage records %d, want %d (one per attempt)", len(records), test.wantCalls)
 			}
-			record := records[0]
-			if record.Status != http.StatusTooManyRequests || record.Provider != "first" || record.Model != "big" || record.HandedOn || !record.Failed() {
-				t.Errorf("terminal usage record: %+v", record)
+			for index, record := range records {
+				if record.Status != http.StatusTooManyRequests || record.Provider != "first" || record.Model != "big" ||
+					record.HandedOn != (index < len(records)-1) || !record.Failed() {
+					t.Errorf("usage record %d: %+v", index, record)
+				}
 			}
-			if test.wantCalls > 1 && record.Tries != test.wantCalls {
-				t.Errorf("recorded tries %d, want %d", record.Tries, test.wantCalls)
+			if last := records[len(records)-1]; last.Tries != test.wantCalls {
+				t.Errorf("recorded tries %d, want %d", last.Tries, test.wantCalls)
 			}
 			_, totals, _ := usage.Ledger(usage.All, usage.Filter{})
 			if totals.Calls != 1 || totals.Errors != 1 {

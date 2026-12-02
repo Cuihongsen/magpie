@@ -29,11 +29,15 @@ func (p Provider) Via(ctx context.Context) context.Context {
 	if p.InsecureTLS && p.TakesInsecureTLS() {
 		ctx = netproxy.WithUncheckedTLS(ctx, p.UncheckedHosts()...)
 	}
-	if p.HTTP1 && p.TakesInsecureTLS() {
+	if p.HTTP1 && p.TakesHTTP1() {
 		ctx = netproxy.WithHTTP1(ctx, p.UncheckedHosts()...)
 	}
 	if len(p.Resolve) > 0 && p.TakesResolve() {
 		ctx = netproxy.WithResolve(ctx, p.Resolve)
+	}
+	if roots := p.failoverRoots(); len(roots) > 1 {
+		ctx = netproxy.WithFailover(ctx, roots...)
+		ctx = netproxy.WithVouch(ctx, p.vouch())
 	}
 	cert, key, ca := p.ClientCert, p.ClientKey, p.ServerCA
 	if !p.TakesClientCert() {

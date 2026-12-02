@@ -49,14 +49,15 @@ func TestRoutingGroupUsageRecordsFallbackPath(t *testing.T) {
 		t.Fatalf("status %d: %s", code, body)
 	}
 	records := usage.Load(time.Time{})
-	if len(records) != 1 || !slices.Equal(records[0].RoutingGroups, []string{"outer", "fallback"}) {
+	if len(records) != 2 || !slices.Equal(records[0].RoutingGroups, []string{"outer", "first"}) || !records[0].HandedOn ||
+		!slices.Equal(records[1].RoutingGroups, []string{"outer", "fallback"}) || records[1].HandedOn {
 		t.Fatalf("usage records: %+v", records)
 	}
 	groups := map[string]int{}
 	for _, group := range usage.Summarize(usage.All).RoutingGroups {
 		groups[group.ID] = group.Input
 	}
-	if groups["outer"] != 30 || groups["fallback"] != 30 || len(groups) != 2 {
+	if groups["outer"] != 30 || groups["fallback"] != 30 || groups["first"] != 0 || len(groups) != 3 {
 		t.Fatalf("routing group totals: %+v", groups)
 	}
 }

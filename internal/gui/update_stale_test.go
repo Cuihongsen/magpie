@@ -31,7 +31,10 @@ func TestStaleLatestIsNotUpToDate(t *testing.T) {
 	oldV := Version
 	Version = "0.1.1402"
 	defer func() { Version = oldV }()
-	u := &updater{} // nothing it may replace: a newer one is "available"
+	// nothing it may replace: a newer one is "available"; the language the
+	// reads below ask for, so that reading them starts no relang ask of its
+	// own and the asks counted here are the checks'
+	u := &updater{lang: "zh"}
 	oldU := updates
 	updates = u
 	defer func() { updates = oldU }()
