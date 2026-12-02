@@ -3,6 +3,7 @@
 magpie.strings({
   zh: {
     "Routing group usage": "路由组用量",
+    "Route groups": "路由组",
     "Each group counts the requests that passed through it. A request through nested groups counts in each of them.": "每组统计经它处理的请求。请求经过多层路由时，会计入沿途的每个组。",
     "Share of tokens": "Token 占比",
     "Most tokens": "用量最高",
@@ -317,6 +318,7 @@ magpie.strings({
   },
   "zh-TW": {
     "Routing group usage": "路由組用量",
+    "Route groups": "路由組",
     "Each group counts the requests that passed through it. A request through nested groups counts in each of them.": "每組統計經它處理的請求。請求經過多層路由時，會計入沿途的每個組。",
     "Share of tokens": "Token 佔比",
     "Most tokens": "用量最高",
@@ -631,6 +633,7 @@ magpie.strings({
   },
   ja: {
     "Routing group usage": "ルーティンググループ使用量",
+    "Route groups": "ルート",
     "Each group counts the requests that passed through it. A request through nested groups counts in each of them.": "各グループを通ったリクエストが集計されます。複数のグループを経由したリクエストは、それぞれに計上されます。",
     "Share of tokens": "トークンの割合",
     "Most tokens": "最多トークン",
@@ -945,6 +948,7 @@ magpie.strings({
   },
   de: {
     "Routing group usage": "Nutzung der Routing-Gruppen",
+    "Route groups": "Routen",
     "Each group counts the requests that passed through it. A request through nested groups counts in each of them.": "Jede Gruppe zählt die Anfragen, die sie durchlaufen haben. Eine Anfrage über verschachtelte Gruppen zählt in jeder dieser Gruppen.",
     "Share of tokens": "Anteil der Token",
     "Most tokens": "Meiste Token",

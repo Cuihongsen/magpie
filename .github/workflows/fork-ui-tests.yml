@@ -12,7 +12,11 @@ on:
     inputs:
       os:
         description: Runner label
-        default: macos-latest
+        default: ubuntu-latest
+        type: string
+      checkout_ref:
+        description: Reference to compare (defaults to the triggering commit)
+        default: ''
         type: string
       shards:
         description: Number of shards
@@ -24,7 +28,7 @@ on:
         type: string
       concurrency:
         description: Test files run at once
-        default: '3'
+        default: '2'
         type: string
       test_timeout:
         description: Per-test timeout in milliseconds
@@ -40,22 +44,25 @@ permissions:
 
 jobs:
   test-ui:
-    name: test-ui (${{ inputs.os || 'macos-latest' }}, shard ${{ matrix.shard }}/${{ inputs.shards || 16 }})
+    name: test-ui (${{ inputs.os || 'ubuntu-latest' }}, shard ${{ matrix.shard }}/${{ inputs.shards || 16 }})
     strategy:
       fail-fast: false
       matrix:
         shard: ['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16']
-    runs-on: ${{ inputs.os || 'macos-latest' }}
+    runs-on: ${{ inputs.os || 'ubuntu-latest' }}
     timeout-minutes: 120
     env:
       NODE_PATH: ${{ github.workspace }}/.github/ui-preview/node_modules
       SHARD: ${{ matrix.shard }}
       SHARDS: ${{ inputs.shards || 16 }}
       ONLY: ${{ inputs.only }}
-      TEST_CONCURRENCY: ${{ inputs.concurrency || 3 }}
+      TEST_CONCURRENCY: ${{ inputs.concurrency || 2 }}
       TEST_TIMEOUT: ${{ inputs.test_timeout || 180000 }}
     steps:
       - uses: actions/checkout@v4
+        id: checkout
+        with:
+          ref: ${{ inputs.checkout_ref || github.sha }}
 
       - uses: actions/setup-go@v5
         with:
@@ -108,7 +115,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ui-shard-${{ matrix.shard }}-${{ github.sha }}
+          name: ui-shard-${{ matrix.shard }}-${{ steps.checkout.outputs.commit }}
           path: |
             ui-failures-shard-*.txt
             ui-shard-*.log

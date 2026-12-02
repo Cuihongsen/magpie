@@ -4655,7 +4655,12 @@ function renderUsageTab() {
   const seg = $("#usageTab");
   seg.replaceChildren();
   for (const [id, name] of USAGE_TABS) {
-    const b = el("button", "opt" + (id === usageTab ? " on" : ""), t(name));
+    const label = t(name);
+    const b = el("button", "opt" + (id === usageTab ? " on" : ""));
+    b.append(el("span", "usage-tab-label", label));
+    if (id === "groups") b.dataset.short = t("Route groups");
+    b.setAttribute("aria-label", label);
+    b.title = label;
     b.dataset.seg = id;
     b.onclick = () => {
       if (id === usageTab) return;

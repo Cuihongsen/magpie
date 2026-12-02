@@ -5252,8 +5252,12 @@ body.panel .modal { padding: 16px 12px; }
   /* the head on a phone: the tabs across it, and under them one line, the
      days as a menu, the sum, and the refresh as a dot and its figure */
   body.web .usage-head { row-gap: 6px; column-gap: 4px; }
-  body.web .usage-head > #usageTab { flex: 1 1 100%; }
-  body.web .usage-head > #usageTab .opt { flex: 1 1 auto; padding: 0 4px; }
+  body.web .usage-head > #usageTab { flex: 1 1 100%; flex-wrap: nowrap; }
+  body.web .usage-head > #usageTab .opt { flex: 1 1 auto; min-width: 0; padding: 0 4px; }
+  body.web #usageTab .opt > span,
+  body.web #usageTab .opt[data-short]::before { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body.web #usageTab [data-seg="groups"] .usage-tab-label { display: none; }
+  body.web #usageTab .opt[data-short]::before { content: attr(data-short); }
   body.web .usage-head > :is(#period, #sessRange, #ctxRange) { display: none; }
   body.web .usage-range-menu:not([hidden]) { display: inline-flex; }
   body.web .usage-head > .usage-cost { order: 1; margin-left: auto; }
