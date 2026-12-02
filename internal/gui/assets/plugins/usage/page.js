@@ -1426,7 +1426,7 @@ function drawGroupStats(u, groups, total) {
   const top = [...groups].sort((a, b) => usageTokens(b) - usageTokens(a))[0];
   const share = top ? Math.round(100 * usageTokens(top) / total) : 0;
   tile(fmtN(usageTokens(u)), t("tokens"), [t("{a} in · {b} out", { a: fmtN(u.input), b: fmtN(u.output) })]);
-  tile(String(u.calls || 0), t(u.calls === 1 ? "call" : "calls"), t(groups.length === 1 ? "{n} group" : "{n} groups", { n: groups.length }));
+  tile(String(u.calls || 0), t(u.calls === 1 ? "call" : "calls"), t(groups.length === 1 ? "{n} routing group" : "{n} routing groups", { n: groups.length }));
   tile(fmtCost(u) || "—", t("cost"), u.unpriced ? unpricedCalls(u.unpriced) : "");
   tile(top ? (top.name || top.id) : "—", t("Most tokens"), top ? t("{n}% of tokens", { n: share }) : "", top ? fmtN(usageTokens(top)) + " · " + t("{n}% of tokens", { n: share }) : "");
 }
@@ -1442,7 +1442,7 @@ function drawGroupMix(groups, total) {
   box.hidden = ranked.length < 2;
   if (box.hidden) return;
   const head = el("div", "grp-mix-head");
-  head.append(el("b", "", t("Share of tokens")), el("span", "grow"), el("span", "", t(groups.length === 1 ? "{n} group" : "{n} groups", { n: groups.length })));
+  head.append(el("b", "", t("Share of tokens")), el("span", "grow"), el("span", "", t(groups.length === 1 ? "{n} routing group" : "{n} routing groups", { n: groups.length })));
   const bar = el("div", "grp-mix-bar");
   bar.setAttribute("role", "img");
   const legend = el("div", "grp-mix-legend");

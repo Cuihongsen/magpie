@@ -1623,8 +1623,8 @@ body.masked :hover > .acct-eye, body.masked .pq-card:hover .acct-eye, body.maske
 .usage-clear button { font-size: 11px; }
 .usage-pane { display: flex; flex-direction: column; flex: none; }
 .usage-pane[hidden] { display: none; }
-/* the Routing group usage tab: its totals, one bar of every group's share,
-   and the colour each row carries from that bar */
+/* the routing-group tab: its totals, one bar of every group's share, and
+   the colour each row carries from that bar */
 #groupsPane .stats { margin-bottom: 8px; }
 #groupsPane .stats[hidden] { display: none; }
 .grp-dot { flex: none; width: 9px; height: 9px; margin: 5px 10px 0 4px; border-radius: 3px; }
