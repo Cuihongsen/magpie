@@ -4,7 +4,6 @@ package gui
 
 import (
 	"bytes"
-	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -73,9 +72,9 @@ func TestTrayIconPerOS(t *testing.T) {
 // was gone. GNOME draws the 16px pixmap (32 at 2x); scaled down from the
 // Mac's 44px bird the ring was a quarter of a pixel and drew as a faint
 // grey. The Linux tray has a bird hinted for each size a bar draws, in
-// which the ring is a pixel at least and solid; the Mac's 44px bird has it
-// too, at 22pt.
-func TestTrayBellyRingSolid(t *testing.T) {
+// which the ring is a pixel at least and solid. The fork's Mac tray uses
+// its own artwork, exercised by TestTrayIconSize.
+func TestLinuxTrayBellyRingSolid(t *testing.T) {
 	birds := linuxTrayBirds(trayGlyphLight)
 	var sizes []int
 	for _, b := range birds {
@@ -89,17 +88,9 @@ func TestTrayBellyRingSolid(t *testing.T) {
 	if !slices.IsSorted(sizes) {
 		t.Errorf("Linux tray birds %v: want the smallest first", sizes)
 	}
-	mac, err := png.Decode(bytes.NewReader(trayIcon))
-	if err != nil {
-		t.Fatal(err)
-	}
-	imgs := map[string]image.Image{"tray.png": mac}
-	for _, b := range birds {
-		imgs[fmt.Sprintf("linux %dpx", b.Bounds().Dx())] = b
-	}
-	for name, img := range imgs {
+	for _, img := range birds {
 		if n := bellyRing(img); n < 3 {
-			t.Errorf("%s: the belly's ring is solid in %d columns, want it a solid pixel along its bottom", name, n)
+			t.Errorf("Linux tray at %dpx: the belly's ring is solid in %d columns, want it a solid pixel along its bottom", img.Bounds().Dx(), n)
 		}
 	}
 }
