@@ -3,6 +3,11 @@
 magpie.strings({
   zh: {
     "Routing group usage": "路由组用量",
+    "Share of tokens": "Token 占比",
+    "Most tokens": "用量最高",
+    "{n} group": "{n} 个路由组",
+    "{n} groups": "{n} 个路由组",
+    "Other ({n} groups)": "其他（{n} 个路由组）",
     "No routing groups used in this period.": "该时段没有使用路由组。",
     "Usage follows recorded routing paths. Older records only identify the group requested directly.": "用量按记录的实际路由路径归属。较早的记录只能识别直接请求的路由组。",
     "Main agent": "主代理",
@@ -311,6 +316,11 @@ magpie.strings({
   },
   "zh-TW": {
     "Routing group usage": "路由組用量",
+    "Share of tokens": "Token 佔比",
+    "Most tokens": "用量最高",
+    "{n} group": "{n} 個路由組",
+    "{n} groups": "{n} 個路由組",
+    "Other ({n} groups)": "其他（{n} 個路由組）",
     "No routing groups used in this period.": "這段期間沒有使用路由組。",
     "Usage follows recorded routing paths. Older records only identify the group requested directly.": "用量按記錄的實際路由路徑歸屬。較早的紀錄只能識別直接請求的路由組。",
     "Main agent": "主代理",
@@ -619,6 +629,11 @@ magpie.strings({
   },
   ja: {
     "Routing group usage": "ルーティンググループ使用量",
+    "Share of tokens": "トークンの割合",
+    "Most tokens": "最多トークン",
+    "{n} group": "{n} グループ",
+    "{n} groups": "{n} グループ",
+    "Other ({n} groups)": "その他（{n} グループ）",
     "No routing groups used in this period.": "この期間はルーティンググループが使われていません。",
     "Usage follows recorded routing paths. Older records only identify the group requested directly.": "使用量は記録された経路に従います。古い記録では直接指定したグループだけを識別できます。",
     "Main agent": "メインエージェント",
@@ -927,6 +942,11 @@ magpie.strings({
   },
   de: {
     "Routing group usage": "Nutzung der Routing-Gruppen",
+    "Share of tokens": "Anteil der Token",
+    "Most tokens": "Meiste Token",
+    "{n} group": "{n} Gruppe",
+    "{n} groups": "{n} Gruppen",
+    "Other ({n} groups)": "Andere ({n} Gruppen)",
     "No routing groups used in this period.": "In diesem Zeitraum wurden keine Routing-Gruppen verwendet.",
     "Usage follows recorded routing paths. Older records only identify the group requested directly.": "Die Nutzung folgt den aufgezeichneten Weiterleitungswegen. Ältere Einträge zeigen nur die direkt angefragte Gruppe.",
     "Main agent": "Hauptagent",

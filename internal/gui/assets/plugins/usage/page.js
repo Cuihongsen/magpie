@@ -1319,7 +1319,7 @@ function renderUsage() {
   });
   // a model's usage cleared (CrazyMouse_TT on X: a local model deployed
   // again, its requests, speed and cache wanted from nothing)
-  list("usageRoutingGroups", u.routingGroups || []);
+  drawGroupUsageRows($("#usageRoutingGroups"), u.routingGroups || [], total);
   list("usageModels", usageSorted(u.models, "models"), (r, g) => {
     if (!g.model) return;
     r.classList.add("acts");
@@ -1349,9 +1349,130 @@ function renderUsage() {
   if (quotas && (u.accounts?.some((g) => g.own?.calls) || $("#subscriptionUsage .quota-own"))) renderQuotas();
 }
 
+// a routing group's colour, in the share bar and beside its row: the six
+// groups that took the most tokens take the chart's colours, and the rest
+// one grey, so a bar with many groups stays readable. By tokens, whatever
+// order the list is read in.
+function groupColors(groups) {
+  const ranked = [...groups].sort((a, b) => usageTokens(b) - usageTokens(a));
+  const at = new Map();
+  ranked.forEach((g, i) => at.set(g.id || g.name, i < 6 ? "var(--c" + (i + 1) + ")" : "var(--c7)"));
+  return (g) => at.get(g.id || g.name) || "var(--c7)";
+}
+
+// groupUsageRow is a routing group's row: the Overview's row for a group,
+// with the colour it has in the share bar where the icon would be.
+function groupUsageRow(g, total, color) {
+  const r = el("div", "row stat");
+  r.dataset.id = g.id || "";
+  const dot = el("i", "grp-dot");
+  dot.style.background = color;
+  r.append(dot);
+  const who = el("div", "who");
+  who.append(el("div", "name" + (g.name ? "" : " faint"), g.name || g.id || t("account not recorded")));
+  const sub = [];
+  sub.push(t(g.calls === 1 ? "{n} call" : "{n} calls", { n: g.calls }));
+  if (g.credited) sub.push(ledCredits(g).textContent);
+  if (g.errors) sub.push(t("{n} failed", { n: g.errors }));
+  if (g.loops) sub.push(t("{n} looped", { n: g.loops }));
+  if (g.retried) sub.push(t("{n} answered on a retry", { n: g.retried }));
+  const gs = ledGroupSpeed(g);
+  if (gs) sub.push(gs.text);
+  who.append(el("div", "sub", sub.join(" · ")));
+  r.append(who);
+  const share = el("div", "share");
+  const fill = el("i");
+  const pct = 100 * usageTokens(g) / total;
+  fill.style.width = Math.max(1.5, pct).toFixed(1) + "%";
+  fill.style.background = color;
+  share.append(fill);
+  share.title = t("{n}% of tokens", { n: Math.round(pct) });
+  r.append(share);
+  const num = el("div", "num");
+  const hitRate = cacheHitOf(g);
+  const hit = g.cache_read && hitRate !== null ? " · " + t("hit rate {p}", { p: hitPct(hitRate) }) : "";
+  num.append(el("b", "", fmtN(usageTokens(g))), Object.assign(el("small", "", t("{a} in · {b} out", { a: fmtN(g.input), b: fmtN(g.output) }) + (g.cache_read ? " · " + t("{n} cached", { n: fmtN(g.cache_read) }) : "") + hit), { title: hit && cacheHitTip(g) }));
+  r.append(num);
+  r.append(el("div", "cost", fmtCost(g, g.provider) || ""));
+  return r;
+}
+
+// drawGroupUsageRows draws groups' rows, each with its colour.
+function drawGroupUsageRows(box, groups, total) {
+  const color = groupColors(groups);
+  box.replaceChildren();
+  for (const g of groups) box.append(groupUsageRow(g, total, color(g)));
+}
+
+// drawGroupStats is the tab's strip of totals: the tokens, calls and cost
+// of every group, and the one that took the most tokens.
+function drawGroupStats(u, groups, total) {
+  const stats = $("#usageGroupStats");
+  if (!stats) return;
+  stats.replaceChildren();
+  stats.hidden = !groups.length;
+  if (!groups.length) return;
+  const tile = (n, label, sub, title) => {
+    const t = el("div", "kpi");
+    if (title) t.title = title;
+    t.append(el("b", "", n), typeof label === "string" ? el("span", "", label) : label);
+    if (Array.isArray(sub)) {
+      const s = el("small", "parts");
+      s.append(...usageParts(sub));
+      t.append(s);
+    } else if (sub) t.append(el("small", "", sub));
+    stats.append(t);
+  };
+  const top = [...groups].sort((a, b) => usageTokens(b) - usageTokens(a))[0];
+  const share = top ? Math.round(100 * usageTokens(top) / total) : 0;
+  tile(fmtN(usageTokens(u)), t("tokens"), [t("{a} in · {b} out", { a: fmtN(u.input), b: fmtN(u.output) })]);
+  tile(String(u.calls || 0), t(u.calls === 1 ? "call" : "calls"), t(groups.length === 1 ? "{n} group" : "{n} groups", { n: groups.length }));
+  tile(fmtCost(u) || "—", t("cost"), u.unpriced ? unpricedCalls(u.unpriced) : "");
+  tile(top ? (top.name || top.id) : "—", t("Most tokens"), top ? t("{n}% of tokens", { n: share }) : "", top ? fmtN(usageTokens(top)) + " · " + t("{n}% of tokens", { n: share }) : "");
+}
+
+// drawGroupMix is one bar of every group's share of the tokens, the first
+// six by name and colour and the rest as Other, under a legend that names
+// each: the same colours the rows carry.
+function drawGroupMix(groups, total) {
+  const box = $("#usageGroupMix");
+  if (!box) return;
+  box.replaceChildren();
+  const ranked = groups.filter((g) => usageTokens(g) > 0).sort((a, b) => usageTokens(b) - usageTokens(a));
+  box.hidden = ranked.length < 2;
+  if (box.hidden) return;
+  const head = el("div", "grp-mix-head");
+  head.append(el("b", "", t("Share of tokens")), el("span", "grow"), el("span", "", t(groups.length === 1 ? "{n} group" : "{n} groups", { n: groups.length })));
+  const bar = el("div", "grp-mix-bar");
+  bar.setAttribute("role", "img");
+  const legend = el("div", "grp-mix-legend");
+  const said = [];
+  const part = (name, n, color) => {
+    const share = n / total, pc = (100 * share < 1 ? "<1" : String(Math.round(100 * share))) + "%";
+    const seg = el("i");
+    seg.style.flexGrow = String(share);
+    seg.style.background = color;
+    seg.title = name + ": " + fmtN(n) + " (" + pc + ")";
+    bar.append(seg);
+    const item = el("span", "grp-mix-key");
+    const dot = el("i", "dot");
+    dot.style.background = color;
+    item.append(dot, el("span", "nm", name), el("b", "", fmtN(n)), el("span", "pc", pc));
+    legend.append(item);
+    said.push(name + " " + fmtN(n));
+  };
+  ranked.slice(0, 6).forEach((g, i) => part(g.name || g.id, usageTokens(g), "var(--c" + (i + 1) + ")"));
+  const rest = ranked.slice(6);
+  if (rest.length) part(t("Other ({n} groups)", { n: rest.length }), rest.reduce((n, g) => n + usageTokens(g), 0), "var(--c7)");
+  bar.setAttribute("aria-label", said.join(", "));
+  box.append(head, bar, legend);
+}
+
 // renderGroupUsage is the Routing group usage tab: the same usage read as
-// the Overview's, but only its routing groups' tokens, calls and cost, each
-// group one row, sorted by the pick in the pane's head.
+// the Overview's, but only its routing groups' tokens, calls and cost. A
+// strip of totals and one bar of every group's share stand over the rows,
+// each row carrying its group's colour from that bar, so where the tokens
+// went is read at a glance; the rows follow the pick in the head.
 function renderGroupUsage() {
   const u = usage;
   const view = $("#view-usage");
@@ -1361,16 +1482,18 @@ function renderGroupUsage() {
   costHead(fmtCost(u), u.unpriced ? unpricedCalls(u.unpriced) : "", unpricedCallsWhy(u.unpriced));
   const sort = $("#usageGroupsSort");
   if (sort) sort.replaceChildren(usageSortPick("groups", () => renderGroupUsage()));
-  const box = $("#usageGroupList");
-  if (!box) return;
   const total = Math.max(1, usageTokens(u));
   const groups = usageSorted(u.routingGroups || [], "groups");
+  drawGroupStats(u, groups, total);
+  drawGroupMix(groups, total);
+  const box = $("#usageGroupList");
+  if (!box) return;
   box.replaceChildren();
   if (!groups.length) {
     box.append(el("div", "none", t("No routing groups used in this period.")));
     return;
   }
-  for (const g of groups) box.append(usageRow("usageGroupList", g, total));
+  drawGroupUsageRows(box, groups, total);
 }
 
 // clearUsage clears the Usage page's figures, after the reader confirms:

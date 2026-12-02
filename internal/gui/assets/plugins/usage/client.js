@@ -64,6 +64,8 @@ magpie.plugin("usage", (ctx) => {
   </div>
   <div class="usage-pane" id="groupsPane" hidden>
     <div class="row-head"><span class="label" data-t>Routing group usage</span><span class="grow"></span><span id="usageGroupsSort"></span></div>
+    <section class="stats" id="usageGroupStats" hidden></section>
+    <section class="grp-mix" id="usageGroupMix" hidden></section>
     <p class="usage-note" data-t>Usage follows recorded routing paths. Older records only identify the group requested directly.</p>
     <div class="list" id="usageGroupList"></div>
   </div>

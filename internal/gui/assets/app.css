@@ -1623,6 +1623,25 @@ body.masked :hover > .acct-eye, body.masked .pq-card:hover .acct-eye, body.maske
 .usage-clear button { font-size: 11px; }
 .usage-pane { display: flex; flex-direction: column; flex: none; }
 .usage-pane[hidden] { display: none; }
+/* the Routing group usage tab: its totals, one bar of every group's share,
+   and the colour each row carries from that bar */
+#groupsPane .stats { margin-bottom: 8px; }
+#groupsPane .stats[hidden] { display: none; }
+.grp-dot { flex: none; width: 9px; height: 9px; margin: 5px 10px 0 4px; border-radius: 3px; }
+.grp-mix { padding: 11px 14px 12px; margin-bottom: 2px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; flex: none; }
+.grp-mix[hidden] { display: none; }
+.grp-mix-head { display: flex; align-items: baseline; gap: 8px; }
+.grp-mix-head b { font-size: 13px; font-weight: 600; }
+.grp-mix-head span { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.grp-mix-bar { display: flex; gap: 2px; height: 10px; margin-top: 9px; border-radius: 5px; overflow: hidden; background: var(--pill); }
+.grp-mix-bar i { display: block; min-width: 2px; flex-basis: 0; }
+.grp-mix-bar i:hover { filter: brightness(1.15); }
+.grp-mix-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 9px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.grp-mix-key { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; white-space: nowrap; }
+.grp-mix-key .dot { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+.grp-mix-key .nm { overflow: hidden; text-overflow: ellipsis; }
+.grp-mix-key b { font-weight: 600; }
+.grp-mix-key .pc { color: var(--muted); }
 
 /* ---- requests, a segment of usage: the ledger ------------------------------ */
 #ledgerPane { min-width: 0; }
