@@ -80,7 +80,20 @@ jobs:
       # module cache holds only what this one built before.
       - name: Modules
         timeout-minutes: 10
-        run: go mod download
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/magpie-mod-download.log"
+          for attempt in 1 2 3; do
+            if go mod download > "$log" 2>&1; then
+              cat "$log"
+              exit 0
+            fi
+            cat "$log"
+            if [ "$attempt" -eq 3 ] || ! grep -Eqi 'stream error|connection reset|TLS handshake timeout|unexpected EOF|[ :]50[234] (Bad Gateway|Service Unavailable|Gateway Timeout)' "$log"; then
+              exit 1
+            fi
+            sleep "$((attempt * 3))"
+          done
 
       # The GUI links GTK 3 and WebKitGTK 4.1 through cgo on Linux (see the
       # Makefile), so vet and test need their headers and the gtk3 tag.
