@@ -6133,7 +6133,7 @@ body .row.agent .ag-prefs .row.pref .who { display: block; }
 /* the name and its control on the first line, its line under both: a line
    that grows (a check-in's outcome, a longer state) never moves the
    control just pressed, which the editor can't scroll back as a view does */
-.editor .prov-prefs .row.pref { display: grid; grid-template-columns: minmax(min(40%, 9em), 1fr) auto; align-items: start; min-height: 0; padding: 0; gap: 2px 12px; border: 0; }
+.editor .prov-prefs .row.pref { display: grid; grid-template-columns: minmax(min(40%, 9em), 1fr) minmax(0, auto); align-items: start; min-height: 0; padding: 0; gap: 2px 12px; border: 0; }
 .editor .prov-prefs .row.pref[hidden] { display: none; }
 .editor .prov-prefs .row.pref > .who { display: contents; }
 /* so the row holds the line kept out of sight (.who has no box to): held
@@ -6163,6 +6163,7 @@ body .row.agent .ag-prefs .row.pref .who { display: block; }
 /* and an option too wide for the column by itself ("Weekly and 5-hour",
    Warm up on reset's last, at 420 wide) wraps its words: kept on one line,
    the switch ran past its column and over its name */
+.editor .prov-prefs .segs { min-width: 0; max-width: 100%; flex-wrap: wrap; }
 .editor .prov-prefs .segs .opt { white-space: normal; height: auto; min-height: 22px; }
 /* the editor's Claude Code runs as row switches it; magpie web as a
    gateway has that row's switch off, so this one shows there */

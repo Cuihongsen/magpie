@@ -111,12 +111,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.waitForTimeout(150);
         assert.equal(posts.length, 0, "saved with no key");
 
-        const scrolled = () => page.locator("#view-settings").evaluate((v) => v.scrollTop);
         await page.locator("#barkBox .bark-server-input").fill("https://bark.example.com");
         await keyField.fill(KEY);
         await reach(page, page.locator("#barkBox .bark-save"));
         await settled(page);
-        const top = await scrolled();
+        const barkRow = page.locator("#barkRow");
+        const before = await barkRow.boundingBox();
+        const pageTop = await page.evaluate(() => window.scrollY);
         await page.locator("#barkBox .bark-save").click();
         const first = await posted(1);
         assert.deepEqual(first, { path: "bark", server: "https://bark.example.com", key: KEY });
@@ -128,7 +129,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const all = await page.evaluate(() => document.documentElement.outerHTML + JSON.stringify([...document.querySelectorAll("input")].map((i) => i.value)));
         assert.ok(!all.includes(KEY), "the key is in the page");
         await settled(page);
-        assert.equal(await scrolled(), top, "the click moved the page");
+        const after = await barkRow.boundingBox();
+        assert.equal(await page.evaluate(() => window.scrollY), pageTop, "the click moved the page");
+        assert(Math.abs(after.y - before.y) <= 2, `saving moved the row from ${before.y} to ${after.y}`);
         assert.equal((await page.locator("#barkBox .bark-server").textContent()).trim(), "bark.example.com");
         assert.deepEqual(await page.locator("#barkBox button").allTextContents(), [w.test, w.remove]);
 
