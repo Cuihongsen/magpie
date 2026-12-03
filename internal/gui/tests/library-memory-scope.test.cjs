@@ -115,8 +115,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             return r.top >= 0 && r.bottom <= bottom;
           }, [i, bottom]);
         };
-        const pickKind = async (name) => { await reach(0); await kindPick.click(); await item(name).click(); };
-        const pickScope = async (name) => { await reach(1); await scopePick.click(); await item(name).click(); };
+        const pickKind = async (name) => { await reach(0); await kindPick.press("Enter"); await item(name).press("Enter"); };
+        const pickScope = async (name) => { await reach(1); await scopePick.press("Enter"); await item(name).press("Enter"); };
         const add = async () => {
           await page.locator(`${view} .lib-memadd`).click();
           await page.locator(`${view} textarea[data-lib="mem:new"]`).waitFor();

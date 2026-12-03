@@ -184,7 +184,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // in the line, inside the window
         const box = await go.boundingBox();
         assert.ok(box.x + box.width <= width, "past the window");
-        await go.click();
+        await go.press("Enter");
         await page.waitForFunction((r) => document.querySelectorAll(r + " .ag-stale-copy").length === 1, row);
         assert.deepEqual(asked, ["POST"]);
         assert.equal(await page.locator("#status").textContent(), restarted[lang]);

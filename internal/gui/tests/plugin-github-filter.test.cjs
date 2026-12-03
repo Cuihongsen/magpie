@@ -96,10 +96,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.deepEqual((await overflow()).map((x) => Math.max(0, x)), [0, 0, 0], JSON.stringify(await overflow()));
           const pops = bar.locator(".pm-pop");
           const choose = async (i, name) => {
-            await pops.nth(i).click();
-            await page.locator(".proto-menu .pm-item", { hasText: await tr(name) }).first().click();
-            if (await page.locator(".proto-menu").isVisible().catch(() => false)) await page.keyboard.press("Escape");
-            await page.locator(".proto-menu").waitFor({ state: "hidden" }).catch(() => {});
+            const menu = page.locator(i === 0 ? ".pm-srcmenu" : ".pm-sortmenu");
+            await pops.nth(i).press("Enter");
+            await menu.waitFor();
+            await menu.locator(".pm-item", { hasText: await tr(name) }).first().press("Enter");
+            if (await menu.isVisible()) await page.keyboard.press("Escape");
+            await menu.waitFor({ state: "hidden" });
           };
 
           // Origin GitHub: the kinds count the 31 alone
