@@ -41,7 +41,7 @@ function controlClashes(root) {
   for (const e of root.querySelectorAll(SEL)) {
     const r = e.getBoundingClientRect();
     if (r.width < 4 || r.height < 4) continue;
-    if (e.closest("[inert], [aria-hidden=true]") || e.disabled) continue;
+    if (e.closest("[inert], [aria-hidden=true], details:not([open]) > :not(summary)") || e.disabled) continue;
     const cs = getComputedStyle(e);
     if (cs.pointerEvents === "none" || cs.visibility !== "visible") continue;
     let gone = false;
