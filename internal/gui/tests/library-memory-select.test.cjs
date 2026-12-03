@@ -138,7 +138,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await fits();
 
         // kept, the three in one request
-        await page.locator(`${view} .lib-mempickbar .lib-memto`).click();
+        await page.locator(`${view} .lib-mempickbar .lib-memto`).press("Enter");
         await count(2);
         assert.deepEqual(sent.filter((x) => x.path === "/api/memory/status").map((x) => x.body), [{ ids: ["c1", "c2", "c3"], status: "active" }]);
         assert.equal(await page.locator(`${view} .lib-mems .lib-pickbox`).count(), 2, "Select ended with memories left");
@@ -164,7 +164,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.locator(`${view} .lib-mempickbar`).waitFor();
         await page.locator(`${view} .lib-mems .lib-mem[data-id="a1"]`).click();
         await page.locator(`${view} .lib-mems .lib-mem[data-id="a2"]`).click();
-        await page.locator(`${view} .lib-mempickbar .lib-memto`).click();
+        assert.deepEqual(await picked(), ["a1", "a2"]);
+        await page.locator(`${view} .lib-mempickbar .lib-memto`).press("Enter");
         await count(3);
         assert.deepEqual(sent.findLast((x) => x.path === "/api/memory/status").body, { ids: ["a1", "a2"], status: "archived" });
         await rows.first().click();

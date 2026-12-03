@@ -47,6 +47,7 @@ async function open(t, engine, lang, width) {
   const page = await browser.newPage({ viewport: { width, height: 640 }, reducedMotion: "reduce" });
   page.setDefaultTimeout(5000);
   page.setDefaultNavigationTimeout(60000);
+  await page.clock.setFixedTime(new Date());
   let release;
   const data = { quotas: fixtures(), gets: 0, states: 0, history: new Promise(r => { release = r; }) };
   const errors = [];
@@ -66,7 +67,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.locator(card).waitFor();
         assert.equal(await page.locator("#panelQuota .skeleton").count(), 0, "no skeleton left once the allowances came");
         release();
-        await page.evaluate(() => quotasLoading);
+        await page.waitForFunction(() => load.done && quotaHistV > 0 && !quotasLoading);
 
         // the Usage page is never drawn in the panel
         assert.equal(await page.locator("#subscriptionUsage > *").count(), 0, "the panel draws no Usage page cards");
