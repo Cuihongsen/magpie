@@ -18,6 +18,10 @@ on:
         description: Reference to compare (defaults to the triggering commit)
         default: ''
         type: string
+      baseline_sha:
+        description: Optional commit SHA for the desktop screenshot baseline
+        default: ''
+        type: string
       shards:
         description: Number of shards
         default: '32'
@@ -76,6 +80,7 @@ jobs:
       SHARD: ${{ matrix.shard }}
       SHARDS: ${{ inputs.shards || 32 }}
       ONLY: ${{ inputs.only }}
+      BASE_REF: ${{ inputs.baseline_sha || 'origin/main' }}
       TEST_CONCURRENCY: ${{ inputs.concurrency || 2 }}
       TEST_TIMEOUT: ${{ inputs.test_timeout || 1200000 }}
     steps:
@@ -127,7 +132,14 @@ jobs:
           fi
           if [ "${#files[@]}" -eq 0 ]; then echo "nothing to run"; exit 0; fi
           if [[ " ${files[*]} " == *" internal/gui/tests/mobile-web.test.cjs "* ]]; then
-            git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main || exit 1
+            if [ "$BASE_REF" = origin/main ]; then
+              git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main || exit 1
+            elif [[ "$BASE_REF" =~ ^[0-9a-fA-F]{40}$ ]]; then
+              git fetch --no-tags --depth=1 origin "$BASE_REF" || exit 1
+            else
+              echo "::error::baseline_sha must be a full commit SHA"
+              exit 1
+            fi
             if [ "${#files[@]}" -eq 1 ]; then
               export ARTIFACT_DIR="$RUNNER_TEMP/mobile-visual"
             fi
