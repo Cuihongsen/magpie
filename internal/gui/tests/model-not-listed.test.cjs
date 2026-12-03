@@ -11,6 +11,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { inEditor } = require("./reader.cjs");
 
 const assets = path.resolve(process.env.MAGPIE_ASSETS || path.resolve(__dirname, "../assets"));
 const relay = {
@@ -99,13 +100,19 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const [r, f] = [await row("gpt-6.2-astra").boundingBox(), await fold("gpt-6.2-astra").boundingBox()];
         assert.ok(f.x >= r.x - 0.5 && f.x + f.width <= r.x + r.width + 0.5, `the fold fits its row (${JSON.stringify([r, f])})`);
 
-        const scrolled = await page.evaluate(() => [...document.querySelectorAll("*")].map((e) => e.scrollTop).join());
+        await inEditor(page, fold("gpt-6.2-astra"));
+        const scrollPosition = () => fold("gpt-6.2-astra").evaluate((section) => ({
+          top: section.getBoundingClientRect().top,
+          body: section.closest(".ebody").scrollTop,
+          names: section.closest(".mnames").scrollTop,
+        }));
+        const scrolled = await scrollPosition();
         // none ticked is the list's: unticking its one level alone gives it back
         await box("gpt-6.2-astra", "none").click();
         assert.deepEqual(await ticked("gpt-6.2-astra"), ["none"]);
         for (const l of ["low", "medium", "high", "none"]) await box("gpt-6.2-astra", l).click();
         await fast("gpt-6.2-astra").click();
-        assert.equal(await page.evaluate(() => [...document.querySelectorAll("*")].map((e) => e.scrollTop).join()), scrolled, "a tick moves nothing");
+        assert.deepEqual(await scrollPosition(), scrolled, "a tick moves nothing");
         assert.deepEqual(await ticked("gpt-6.2-astra"), ["low", "medium", "high"]);
         assert.ok(await row("gpt-6.2-astra").locator(".munsaved").isVisible(), "the row says unsaved");
         assert.ok(await row("gpt-6.2-astra").getByRole("button", { name: L["Restore default"], exact: true }).isVisible());

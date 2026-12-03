@@ -119,14 +119,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await page.waitForTimeout(300);
       const top = await view.evaluate((v) => v.scrollTop);
       await bar.locator("button").click();
-      await page.waitForTimeout(200);
-      assert.match(await bar.locator(".ag-updates-say").textContent(), /^Updating Codex… \(1 of 3\)$/);
+      const progress = bar.locator(".ag-updates-say");
+      await progress.filter({ hasText: /^Updating Codex… \(1 of 3\)$/ }).waitFor();
       assert.equal(await page.locator(`${row("codex")} .ag-up.busy`).count(), 1, "the row's pill is busy in its turn");
       assert.equal(await page.locator(`${row("gemini")} .ag-up.busy`).count(), 0);
       // clicked again while it runs: nothing more is asked
+      const gemini = progress.filter({ hasText: /^Updating Gemini CLI… \(2 of 3\)$/ }).waitFor();
       await bar.locator("button").click({ force: true });
-      await page.waitForTimeout(500);
-      assert.match(await bar.locator(".ag-updates-say").textContent(), /Updating Gemini CLI… \(2 of 3\)/);
+      await gemini;
       await page.waitForFunction(() => /didn't/.test(document.querySelector("#agentsUpdates .ag-updates-say")?.textContent || ""), null, { timeout: 4000 });
       assert.deepEqual(log.posts, ["codex", "gemini", "crush"]);
       assert.equal(log.most, 1, "two updates ran at once");
