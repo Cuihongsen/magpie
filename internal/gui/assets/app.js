@@ -9126,6 +9126,8 @@ function modalMark(a) {
 // saying the same (standIn)
 function modalStandIn(d) {
   const a = modalHold.at, said = a?.textContent.trim();
+  const exact = a?.id && d.querySelector("#" + CSS.escape(a.id));
+  if (exact && exact.tagName === a.tagName) return exact;
   for (const [id, p] of modalHold.ways || []) {
     const top = id ? d.querySelector("#" + CSS.escape(id)) : d;
     const s = top && p.reduce((n, i) => n?.children[i], top);
@@ -15232,6 +15234,7 @@ function renderKeyAccounts(p) {
     // provider's own switch is for. An off key's Switch on always shows
     if (!k.on || several) {
       const sw = el("button", "text key-switch" + (k.on ? " quiet" : ""), k.on ? t("Switch off") : t("Switch on"));
+      sw.id = "key-switch-" + k.id;
       sw.title = k.on ? t("Stop using this key") : t("Use this key too");
       sw.onclick = () => { sw.classList.add("busy"); accountAction("keys/" + (k.on ? "off" : "on"), { id: p.id, ref: k.id }); };
       acts.append(sw);
