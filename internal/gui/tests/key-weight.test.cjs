@@ -93,11 +93,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(await chip("cccccccccc").count(), 0, "a key that's off has no share");
 
       // a click edits it in place, Enter saves it
-      await chip("bbbbbbbbbb").click();
+      const weight = chip("bbbbbbbbbb");
+      await weight.scrollIntoViewIfNeeded();
+      const beforeWeight = await scrolled();
+      await weight.click();
       const box = page.locator('.acc[data-account-id="bbbbbbbbbb"] .key-weight-in');
       await box.waitFor();
       assert.equal(await box.getAttribute("aria-label"), lang === "zh" ? "密钥权重" : "Key weight");
-      assert.equal(await scrolled(), sc, "a click scrolled");
+      assert.equal(await scrolled(), beforeWeight, "a click scrolled");
       await box.fill("2");
       await box.press("Enter");
       for (let i = 0; i < 60 && !posts.length; i++) await new Promise((r) => setTimeout(r, 50));
