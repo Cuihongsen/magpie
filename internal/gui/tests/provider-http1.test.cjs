@@ -135,7 +135,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await adv(page).evaluate((d) => d.open), true, "Advanced opens when it holds a setting");
         assert.equal(await box(page, w).isChecked(), true);
         await box(page, w).scrollIntoViewIfNeeded();
-        await box(page, w).uncheck();
+        await box(page, w).press("Space");
+        assert.equal(await box(page, w).isChecked(), false);
         const saved = await save(page, posts, w);
         assert.equal(saved.body.id, "kept");
         assert.equal(saved.body.http1, false);
