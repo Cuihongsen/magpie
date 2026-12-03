@@ -113,6 +113,7 @@ window.NAV_SUB_IC = {
     requests: "M3 5.5h9.5 M10.5 3.5l2 2-2 2 M13 10.5H3.5 M5.5 8.5l-2 2 2 2",
     sessions: "M3 3.25h10v7H7l-3 2.5v-2.5H3z",
     context: "M8 2.25l5.5 3L8 8.25l-5.5-3z M2.5 8.25 8 11.25l5.5-3 M2.5 10.75 8 13.75l5.5-3",
+    groups: "M8 2.5v4m-4 4v-4h8v4 M2.5 10.5h3v3h-3z M10.5 10.5h3v3h-3z",
   },
   plugins: {
     builtin: "M8 2.5l5 2.5v6L8 13.5 3 11V5z M3 5l5 2.5L13 5 M8 7.5v6",

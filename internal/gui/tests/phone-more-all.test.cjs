@@ -118,7 +118,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.deepEqual(rows.slice(at + 1, at + 1 + subs[v].length).map((r) => r.v), subs[v].map((s) => v + ":" + s.id), v + "'s tabs under it");
       }
       assert.equal(subs.library.length, 12, "the Library's dozen with an agent");
-      assert.equal(subs.usage.length, 4);
+      assert.deepEqual(subs.usage.map((tab) => tab.id), ["usage", "requests", "sessions", "context", "groups"]);
       assert.equal(subs.plugins.length, 3);
       assert.ok(subs.settings.length >= 6, "Settings' tabs");
       assert.deepEqual(subs.settings, await stripTabs(page, "settings"), "Settings' tabs as its strip has them");
@@ -137,7 +137,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await page.keyboard.press("Escape");
       await page.waitForSelector(".nav-more-menu", { state: "detached" });
       // a pick opens that page on that tab, each as the page then draws it
-      for (const key of ["library:skills", "usage:sessions", "plugins:discover", "settings:network", "library:hooks"]) {
+      for (const key of ["library:skills", "usage:sessions", "usage:groups", "plugins:discover", "settings:network", "library:hooks"]) {
         await pick(page, key);
         const [v] = key.split(":");
         assert.deepEqual(await stripTabs(page, v), subs[v], v + "'s tabs as More listed them");

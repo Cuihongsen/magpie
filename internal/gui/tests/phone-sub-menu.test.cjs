@@ -5,7 +5,7 @@
 // a second bar over the tab bar at the foot. Past the five an iPhone's
 // segmented control holds, a page's own tabs are now one menu at its top,
 // "Instructions ⌄", as Usage's days are: one line, every tab in its list, a
-// pick opening that tab. Usage's four tabs and Plugins' three stay a
+// pick opening that tab. Usage's five tabs and Plugins' three stay a
 // segmented control, and a desktop browser keeps every strip as it was. In
 // every language, at 390px and at 320px.
 const assert = require("node:assert/strict");

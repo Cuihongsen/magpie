@@ -44,7 +44,7 @@ function serve(lang) {
 }
 
 // how many rows each page's list has here: Library with Pi has its Pi tab
-const pages = { library: 10, usage: 4, plugins: 3, settings: 8 };
+const pages = { library: 10, usage: 5, plugins: 3, settings: 8 };
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   test(`${engine}: every row of the sidebar's tab lists has its own mark`, async (t) => {
