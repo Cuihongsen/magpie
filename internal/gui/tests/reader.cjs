@@ -92,8 +92,8 @@ async function viewOf(page, locator) {
 // scrolls under it: one under the pointer takes the wheel first, as
 // Routing's steps did once they scrolled in 200px (ca9b5048e), and the
 // view never moved.
-async function wheeled(page, id, dy) {
-  const { was, x, y } = await page.locator("#" + id).evaluate((v) => {
+function viewWheelPoint(view) {
+  return view.evaluate((v) => {
     const r = v.getBoundingClientRect();
     const scrolls = (e) => e.scrollHeight > e.clientHeight && /auto|scroll/.test(getComputedStyle(e).overflowY);
     for (let fy = 0.5; fy < 1; fy += 0.1) for (const fx of [0.5, 0.15, 0.85, 0.02]) for (const s of [1, -1]) {
@@ -105,6 +105,9 @@ async function wheeled(page, id, dy) {
     }
     return { was: v.scrollTop, x: r.left + r.width / 2, y: r.top + r.height / 2 };
   });
+}
+async function wheeled(page, id, dy) {
+  const { was, x, y } = await viewWheelPoint(page.locator("#" + id));
   await page.mouse.move(x, y);
   await page.mouse.wheel(0, dy);
   return page.waitForFunction(([id, was]) => document.getElementById(id).scrollTop !== was, [id, was], { timeout: 1000 }).then(() => true, () => false);
@@ -431,4 +434,4 @@ function recordNavigationErrors(page, engine, errors) {
   });
 }
 
-module.exports = { openPage, openRequest, closeRequest, provPrefsProviders, openProvPrefs, inEditor, settled, inView, reach, wheelTo, click, openPart, openLibTab, watchSettingsReads, settingsDrawn, agentRow, openAgentSettings, pickItem, recordNavigationErrors, watchViewScroll };
+module.exports = { openPage, openRequest, closeRequest, provPrefsProviders, openProvPrefs, inEditor, settled, inView, reach, wheelTo, click, openPart, openLibTab, watchSettingsReads, settingsDrawn, agentRow, openAgentSettings, pickItem, recordNavigationErrors, watchViewScroll, viewWheelPoint };

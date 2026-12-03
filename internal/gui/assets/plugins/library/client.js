@@ -10505,22 +10505,26 @@ magpie.plugin("library", (ctx) => {
     const list = el("div", "list lib-list");
     // two or fewer hidden aren't worth a click
     const folds = !whole && rows.length > FOUND_SHOWN + 2;
-    const open = !folds || foundOpen.has(kind);
-    list.append(...(open ? rows : rows.slice(0, FOUND_SHOWN)));
-    if (!folds) return list;
+    if (!folds) { list.append(...rows); return list; }
     const more = el("button", "lib-foundmore");
     more.type = "button";
     more.dataset.unrolls = "";
+    const label = el("span");
     const chev = el("span", "chev");
     chev.append(svg(CHEV, 10, 1.8));
-    more.append(el("span", "", open ? t("Show less") : t("Show {n} more", { n: rows.length - FOUND_SHOWN })), chev);
-    more.classList.toggle("open", open);
-    more.setAttribute("aria-expanded", String(open));
-    more.onclick = () => {
-      if (open) foundOpen.delete(kind); else foundOpen.add(kind);
-      render();
+    more.append(label, chev);
+    const draw = () => {
+      const open = foundOpen.has(kind);
+      label.textContent = open ? t("Show less") : t("Show {n} more", { n: rows.length - FOUND_SHOWN });
+      more.classList.toggle("open", open);
+      more.setAttribute("aria-expanded", String(open));
+      replaceKeeping(list, [...(open ? rows : rows.slice(0, FOUND_SHOWN)), more]);
     };
-    list.append(more);
+    more.onclick = () => {
+      if (foundOpen.has(kind)) foundOpen.delete(kind); else foundOpen.add(kind);
+      draw();
+    };
+    draw();
     return list;
   }
 

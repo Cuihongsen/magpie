@@ -6,6 +6,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { viewWheelPoint } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const now = new Date();
@@ -298,12 +299,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await reset();
       await page.locator(view).evaluate((v) => { const s = document.createElement("div"); s.style.cssText = "flex:none;height:1600px"; v.append(s); });
       await page.evaluate(() => { window.__lateWheel = true; });
-      const box = await page.locator(view).boundingBox();
-      await page.mouse.move(box.x + box.width / 2, box.y + 60);
       const scrollTop = () => page.locator(view).evaluate((v) => v.scrollTop);
       // the wheel, looked at once the page has heard it and the reader's
       // moment it opened is over: what the view shows then stays
       const wheel = async (dy) => {
+        const { x, y } = await viewWheelPoint(page.locator(view));
+        await page.mouse.move(x, y);
         const n = await page.evaluate(() => window.__wheelsHeard);
         await page.mouse.wheel(0, dy);
         await page.waitForFunction((n) => window.__wheelsHeard > n, n);
@@ -316,7 +317,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         if (click) await dayButtons.nth(1).click();
         const was = await scrollTop();
         await wheel(300);
-        assert((await scrollTop()) > was + 100, `the late-heard wheel must scroll the view${click ? " after a click" : ""}`);
+        const now = await scrollTop();
+        assert(now > was + 100, `the late-heard wheel must scroll the view${click ? " after a click" : ""}: ${was} to ${now}`);
       }
       // a scroll by code is still put back, the wheel that follows it not
       // giving it to the reader
