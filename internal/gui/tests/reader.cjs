@@ -391,8 +391,7 @@ async function openPage(page, view) {
   if (await tab.isVisible()) await tab.click();
   else {
     await page.locator("#nav .nav-more").click();
-    const name = (await tab.textContent()).trim();
-    await page.locator(".nav-more-menu .pm-item", { hasText: name }).first().click();
+    await page.locator(`.nav-more-menu .pm-item[data-v="${view}"]`).click();
   }
   await page.locator(`#view-${view}`).waitFor();
 }

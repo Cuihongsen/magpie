@@ -49,7 +49,7 @@ async function openBili(page) {
   // the sidebar's list is drawn again in sections once its marks are loaded
   await page.waitForFunction(() => !document.querySelector(".nav-sub .nav-s") || window.navSections);
   const names = await tabs.allTextContents();
-  await tabs.filter({ hasText: /^billion-context$/ }).click();
+  await tabs.filter({ hasText: /^billion-context$/ }).press("Enter");
   return names;
 }
 

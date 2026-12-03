@@ -14,6 +14,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { settled } = require("./reader.cjs");
 
 const assets = path.resolve(process.env.ASSET_DIR || path.resolve(__dirname, "../assets"));
 const key = (id, name, on, active) => ({ id, name, masked: "sk-…" + id.slice(0, 3), on, ...(active ? { active: true } : {}) });
@@ -101,6 +102,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await row(id).hover({ position: { x: 4, y: 4 } });
           assert.equal((await b.textContent()).trim(), label, `${id}'s switch`);
           await b.scrollIntoViewIfNeeded();
+          await settled(page);
           const box = await b.boundingBox();
           assert.ok(box && box.x >= 0 && box.x + box.width <= width, `${id}'s switch off the row: ${JSON.stringify(box)}`);
           const pageTop = await page.evaluate(() => window.scrollY);
@@ -109,6 +111,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           // the post is counted, not waited for by time
           while (posted.length === n) await page.waitForTimeout(20);
           await row(id).locator("button.key-switch", { hasText: label === off ? on : off }).waitFor();
+          await settled(page);
           const after = await b.boundingBox();
           assert.equal(await page.evaluate(() => window.scrollY), pageTop, "the click scrolled the page");
           assert(Math.abs(after.y - box.y) <= 2, `${id}'s switch moved from ${box.y} to ${after.y}`);
