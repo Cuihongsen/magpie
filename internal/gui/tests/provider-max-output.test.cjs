@@ -91,9 +91,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.match(hint, /Anthropic/, hint);
         if (lang !== "en") assert.doesNotMatch(hint, /sent as max_tokens/, "translated: " + hint);
         if (await label.evaluate((h) => getComputedStyle(h).getPropertyValue("--hint").trim() === "1")) {
-          await box.hover();
+          const name = page.locator(`label[for="${await box.getAttribute("id")}"]`);
+          await name.scrollIntoViewIfNeeded();
+          await page.mouse.move(1, 1);
+          await name.hover();
           label = page.locator(".set-hint.on");
           await label.waitFor();
+          assert.ok((await label.textContent()).includes(hint.trim()));
         }
         const fits = await label.evaluate((h) => {
           const box = h.getBoundingClientRect(), width = document.documentElement.clientWidth;
