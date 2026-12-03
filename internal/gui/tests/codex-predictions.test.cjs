@@ -14,7 +14,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { watchSettingsReads, agentRow, openAgentSettings, wheelTo, watchViewScroll } = require("./reader.cjs");
+const { watchSettingsReads, agentRow, openAgentSettings, wheelTo, watchViewScroll, pickItem: clickVisible } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 
@@ -125,13 +125,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.evaluate(() => { window.viewScrollTrace.length = 0; });
         assert(before > 0, "the agents list must scroll to the row");
         const pickItem = async (s) => {
-          await pick.click();
+          await clickVisible(page, pick);
           await page.locator("#pop:not([hidden]) #list li").first().waitFor();
-          await page.locator("#list li:not(.group)").filter({ hasText: s }).first().click();
+          await clickVisible(page, page.locator("#list li:not(.group)").filter({ hasText: s }).first());
         };
 
         // the app's menu: the session's, Off and magpie's models
-        await pick.click();
+        await clickVisible(page, pick);
         await page.locator("#pop:not([hidden]) #list li").first().waitFor();
         const items = (await page.locator("#list li:not(.group)").allTextContents()).join("|");
         for (const s of [want[lang].own, want[lang].off, "DeepSeek V4 Flash", "cheap"]) assert(items.includes(s), `${s} in ${items}`);
