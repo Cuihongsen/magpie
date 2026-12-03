@@ -7809,8 +7809,36 @@ function routingPage(part) {
     gList.classList.toggle("rt-noplans", gPlansHid);
     const was = filterOnly ? null : slotsOf();
     replaceKeeping(gList, rows);
+    fitGroupLogos();
     if (!filterOnly) { morphSlots(was); renderPools(); }
   }
+  let groupLogoFrame = 0, groupInk;
+  function fitGroupLogos() {
+    if (groupLogoFrame || !gList.offsetWidth) return;
+    groupLogoFrame = requestAnimationFrame(() => {
+      groupLogoFrame = 0;
+      groupInk ||= document.createElement("canvas").getContext("2d");
+      if (!groupInk || !gList.offsetWidth) return;
+      const offsets = [];
+      for (const row of gList.querySelectorAll(":scope > .rt-group")) {
+        const baseline = row.querySelector(".rt-name-baseline");
+        const name = baseline?.parentElement;
+        const handle = row.querySelector(".rt-ghandle");
+        const logo = handle?.querySelector(".disc, .ic");
+        if (!name || !logo) continue;
+        const font = getComputedStyle(name);
+        groupInk.font = `${font.fontStyle} ${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
+        const ascent = groupInk.measureText(name.textContent).actualBoundingBoxAscent;
+        if (!Number.isFinite(ascent) || ascent <= 0) continue;
+        const offset = baseline.getBoundingClientRect().top - ascent - logo.getBoundingClientRect().top;
+        offsets.push([handle, offset + (parseFloat(handle.style.top) || 0)]);
+      }
+      for (const [handle, offset] of offsets) handle.style.top = `${Math.round(offset * 4) / 4}px`;
+    });
+  }
+  new ResizeObserver(fitGroupLogos).observe(gList);
+  document.fonts?.addEventListener?.("loadingdone", fitGroupLogos);
+  new MutationObserver(fitGroupLogos).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
   // A group's row opens into its editor and folds back into it, as a cell
   // does on iOS (the owner, 10-23): its slot goes from the height it had to
   // its new one, on a spring as it opens and on iOS's ease as it folds, the
@@ -9210,7 +9238,11 @@ function routingPage(part) {
     const ics = groupHandle(g, row);
     const main = el("div", "main");
     const nm = el("div", "nm");
-    nm.append(el("b", "", g.name), el("code", "mdl", g.ref || "group/" + g.id));
+    const name = el("b", "", g.name);
+    const baseline = el("span", "rt-name-baseline");
+    baseline.setAttribute("aria-hidden", "true");
+    name.append(baseline);
+    nm.append(name, el("code", "mdl", g.ref || "group/" + g.id));
     if (g.auto) nm.append(el("small", "auto", t("found by magpie")));
     else if (g.template) nm.append(pickedTag());
     main.append(nm);

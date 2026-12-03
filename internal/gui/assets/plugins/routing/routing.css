@@ -697,6 +697,7 @@ button.rt-session { cursor: pointer; }
    lines (the owner, 11-22: 这个排版布局是正确的吗？) */
 .rt-group > .ics { align-self: flex-start; align-items: flex-start; width: 68px; justify-content: flex-start; margin-top: 4px; }
 .rt-group > .rt-ghandle.ag-handle { width: 74px; padding-top: 2px; align-items: flex-start; justify-content: flex-start; margin-top: 2px; }
+.rt-name-baseline { display: inline-block; width: 0; height: 0; vertical-align: baseline; }
 /* a group magpie found has no switch: its tags and Edit keep the place
    they have in a row with one (the switch's 32px and the gap before it) */
 .rt-group > button.text:last-child { margin-right: 44px; }
