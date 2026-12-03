@@ -17,9 +17,9 @@ const { chromium, webkit } = require("playwright");
 
 const assets = path.resolve(__dirname, "../assets");
 const AA = "opencode-aa-auth", NEW = "opencode-new-auth", THIRD = "opencode-third-auth", FOURTH = "opencode-fourth-auth";
+const entry = (spec, provider) => ({ spec, providers: [provider], named: true, version: "1.0.0", latest: "1.0.0", moved: [] });
 
 function server(lang, ctl) {
-  const entry = (spec, prov) => ({ spec, providers: [prov], version: "1.0.0", latest: "1.0.0", moved: [] });
   ctl.installed = [entry(AA, "AA One")];
   for (let i = 0; i < 20; i++) ctl.installed.push(entry("opencode-filler-" + String(i).padStart(2, "0"), "F" + i));
   // AA serves three subscriptions, none signed in
@@ -94,7 +94,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert(top > 0, "the view must have scrolled");
 
         // installed from a terminal, and signed in elsewhere, meanwhile
-        ctl.installed.push({ spec: NEW, providers: ["New"], version: "1.0.0", latest: "1.0.0", moved: [] });
+        ctl.installed.push(entry(NEW, "New"));
         ctl.subs[0].signedIn = true;
         const was = ctl.seen.plugins, npmWas = ctl.seen.npm.length;
         await later();
@@ -113,7 +113,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(ctl.seen.plugins, was + 1, "at most every 15 s");
 
         // a field being typed in is left alone
-        ctl.installed.push({ spec: THIRD, providers: ["Third"], version: "1.0.0", latest: "1.0.0", moved: [] });
+        ctl.installed.push(entry(THIRD, "Third"));
         await later();
         const find = view.locator(".pm-find input");
         await find.focus();
@@ -128,7 +128,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(ctl.seen.plugins, was + 2);
 
         // an open menu stays open, nothing read under it
-        ctl.installed.push({ spec: FOURTH, providers: ["Fourth"], version: "1.0.0", latest: "1.0.0", moved: [] });
+        ctl.installed.push(entry(FOURTH, "Fourth"));
         await later();
         await row(AA).locator('button[aria-haspopup="menu"]').click();
         const menu = page.locator(".pop.proto-menu:not([hidden])");
