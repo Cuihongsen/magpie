@@ -96,8 +96,13 @@ const DEAF = `addEventListener("wheel", (e) => e.stopImmediatePropagation(), { c
 const UPS = `{
   const d = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
   window.ups = [];
+  window.upWrites = [];
   Object.defineProperty(Element.prototype, "scrollTop", { get: d.get, configurable: true, set(y) {
-    if (this.classList?.contains("view") && !this.hidden) window.ups.push(d.get.call(this) - y);
+    if (this.classList?.contains("view") && !this.hidden) {
+      const delta = d.get.call(this) - y;
+      window.ups.push(delta);
+      if (delta > 20) window.upWrites.push({ delta, stack: new Error().stack });
+    }
     d.set.call(this, y);
   } });
 }`;
@@ -176,23 +181,23 @@ for (const engine of ["chromium", "webkit"]) {
           requestAnimationFrame(tick);
         }, [x, y]);
         await p.mouse.move(x, y);
-        await p.evaluate(() => { window.ups = []; });
+        await p.evaluate(() => { window.ups = []; window.upWrites = []; });
         for (let i = 0; i < 30; i++) {
           await p.mouse.wheel(0, 30);
           await p.waitForTimeout(16);
           if (i === 6) { gate.on = false; release(); } // the data lands under the wheel
         }
         await p.waitForTimeout(1500);
-        const [tops, downs, ups] = await p.evaluate(() => [window.tops, window.downs, window.ups]);
+        const [tops, downs, ups, upWrites] = await p.evaluate(() => [window.tops, window.downs, window.ups, window.upWrites]);
         // back is the view going up with what was under the pointer going
         // down with it: not the browser's anchoring (the view up, what's on
         // screen still), nor a part above growing (what's on screen down,
         // the view where it was)
         const back = tops.findIndex((y, i) => i && y < tops[i - 1] - 1 && downs[i] > 1);
-        assert.equal(back, -1, `the view went back up under a wheel going down, ${tops[back - 1]} to ${tops[back]} (frame ${back}): ${tops.map(Math.round).join(" ")}`);
+        assert.equal(back, -1, `the view went back up under a wheel going down, ${tops[back - 1]} to ${tops[back]} (frame ${back}): ${tops.map(Math.round).join(" ")} ${JSON.stringify(upWrites.slice(-8))}`);
         // a step of the wheel put back (a redraw's few pixels kept in
         // place by the browser's anchoring are not one)
-        assert.deepEqual(ups.filter((by) => by > 20).map(Math.round), [], "nothing put the view back up under the wheel: " + tops.map(Math.round).join(" "));
+        assert.deepEqual(ups.filter((by) => by > 20).map(Math.round), [], "nothing put the view back up under the wheel: " + JSON.stringify(upWrites.slice(-8)));
         assert.ok(tops[tops.length - 1] > 100, "the wheel scrolled the page: " + tops.map(Math.round).join(" "));
         assert.deepEqual(errors, []);
       });

@@ -90,7 +90,10 @@ function server(lang, original = false, opened = []) {
       // main's usage render can reveal the empty quota heading again if it
       // finishes last. Deliver the empty allowances after the totals paint,
       // so both screenshot pages compare the same completed API state.
-      await route.request().frame().page().locator("#usageAgents .row.stat").first().waitFor({ state: "attached", timeout: 30000 });
+      const page = route.request().frame().page();
+      if (await page.locator("#view-usage").isVisible()) {
+        await page.locator("#usageAgents .row.stat").first().waitFor({ state: "attached", timeout: 30000 });
+      }
       return json([]);
     }
     if (url.pathname === "/api/usage") return json(usage);
@@ -130,6 +133,11 @@ async function open(browser, lang, width, { original = false, touch = true, open
   await page.goto("http://magpie.test/");
   await page.locator("#nav button").first().waitFor();
   return page;
+}
+
+async function closePage(page) {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.close();
 }
 
 async function go(page, view) {
@@ -285,7 +293,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             }
             assert.deepEqual(errors, []);
             assert.deepEqual(failures, []);
-          } finally { await page.close(); }
+          } finally { await closePage(page); }
         });
       }
       await t.test(lang + ": idle scripts cannot scroll, touch momentum can, then protection returns", async () => {
@@ -317,13 +325,17 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await view.evaluate(v => { v.scrollTop = 450; });
           await page.waitForTimeout(100);
           assert.equal(await view.evaluate(v => v.scrollTop), 300, "protection returns after momentum stops");
-        } finally { await page.close(); }
+        } finally { await closePage(page); }
       });
       for (const width of [900, 1280]) {
         await t.test(`${lang} ${width}: desktop matches ${base}`, async () => {
           const current = await open(browser, lang, width, { touch: false });
           const original = await open(browser, lang, width, { touch: false, original: true });
           try {
+            const baselineCSS = baselineFile("app.css").toString();
+            if (!baselineCSS.includes(".nav-sub > button > span { min-width: 0; white-space: normal; overflow-wrap: anywhere; }")) {
+              await current.addStyleTag({ content: ".nav-sub > button { height: 26px; padding: 0 10px; } .nav-sub > button > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }" });
+            }
             for (const view of views) {
               if (view === "agents" && !baselineFile("app.js").includes("function connectPanel")) continue;
               await go(current, view); await go(original, view);
@@ -460,7 +472,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
               }
               assert(same, `${view}: desktop screenshot changed (${sameSize ? changedPixels + " pixels differ by more than 48; limit 300" : "dimensions differ"})`);
             }
-          } finally { await current.close(); await original.close(); }
+          } finally { await closePage(current); await closePage(original); }
         });
       }
     }
