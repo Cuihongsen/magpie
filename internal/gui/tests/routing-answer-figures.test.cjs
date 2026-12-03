@@ -91,7 +91,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const live = { pending: [], queued: [], seq: 0 };
         await page.route("**/*", serve(lang, live));
         const send = (...routes) => {
-          const d = { mine: true, now: new Date().toISOString(), seq: ++live.seq, totals: { requests: live.seq, rerouted: 0, errors: 0 }, routes };
+          const seq = ++live.seq;
+          const d = { mine: true, now: new Date().toISOString(), seq, totals: { requests: seq, rerouted: 0, errors: 0 }, routes: routes.map((route) => ({ ...route, seq })) };
           const r = live.pending.shift();
           if (r) r.fulfill({ json: d }); else live.queued.push(d);
         };

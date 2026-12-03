@@ -43,6 +43,7 @@ function serve(lang, state) {
     }
     if (url.pathname === "/api/usage/quotas") return json(state.cards);
     if (url.pathname === "/api/groups") return json({ groups: [], pools: [] });
+    if (url.pathname === "/api/update/using") return route.fulfill({ status: 204 });
     if (url.pathname.startsWith("/api/")) {
       assert.equal(route.request().method(), "GET", `unexpected mutation: ${url.pathname}`);
       return json({});
