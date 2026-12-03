@@ -14,7 +14,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { watchSettingsReads, agentRow, openAgentSettings, wheelTo } = require("./reader.cjs");
+const { watchSettingsReads, agentRow, openAgentSettings, wheelTo, watchViewScroll } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 
@@ -99,6 +99,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await browser.close();
         });
         await watchSettingsReads(page);
+        await watchViewScroll(page, "view-agents", "codexSuggestionsRow");
         await page.goto("http://magpie.test/?view=agents");
         await openAgentSettings(page); // on Codex's opened row, not in Settings (the owner, 10-20)
         const row = page.locator("#codexSuggestionsRow");
@@ -121,6 +122,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // moved the page would show
         await wheelTo(page, pick, 200);
         const before = await view(page);
+        await page.evaluate(() => { window.viewScrollTrace.length = 0; });
         assert(before > 0, "the agents list must scroll to the row");
         const pickItem = async (s) => {
           await pick.click();
@@ -151,7 +153,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await shows("cheap");
         assert.deepEqual(posted.at(-1), ["codex-suggestions", { model: "group/cheap" }]);
         await page.waitForTimeout(300);
-        assert.equal(await view(page), before, "picking a model scrolled the page");
+        const chosenTop = await view(page);
+        if (chosenTop !== before) {
+          assert.equal(chosenTop, before, "picking a model scrolled the page: " + JSON.stringify(await page.evaluate(() => window.viewScrollTrace.slice(-50))));
+        }
         assert.equal(await row.locator(".sub").count(), 0);
 
         // and back to Codex's own pick

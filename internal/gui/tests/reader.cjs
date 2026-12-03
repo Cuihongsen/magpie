@@ -396,6 +396,30 @@ async function openPage(page, view) {
   await page.locator(`#view-${view}`).waitFor();
 }
 
+async function watchViewScroll(page, viewId, rowId) {
+  await page.addInitScript(({ viewId, rowId }) => {
+    const scroll = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+    window.viewScrollTrace = [];
+    const record = (kind, detail) => {
+      const view = document.getElementById(viewId);
+      if (!view) return;
+      const row = document.getElementById(rowId);
+      window.viewScrollTrace.push([kind, view.scrollTop, view.scrollHeight, row?.getBoundingClientRect().top, detail, Math.round(performance.now())]);
+    };
+    Object.defineProperty(Element.prototype, "scrollTop", {
+      ...scroll,
+      set(top) {
+        if (this.id === viewId) record("write", [top, new Error().stack?.split("\n").slice(1, 5)]);
+        scroll.set.call(this, top);
+      },
+    });
+    document.addEventListener("scroll", (event) => { if (event.target.id === viewId) record("scroll"); }, true);
+    for (const kind of ["pointerdown", "click", "focusin"]) {
+      document.addEventListener(kind, (event) => record(kind, event.target.id || event.target.className), true);
+    }
+  }, { viewId, rowId });
+}
+
 // WebKit reports a fixture's /api read that a navigation or reload cut off
 // as an access-control page error. Which reads are still out when it does
 // depends on timing (autobackup and datafolder, passkeys, update?lang=…),
@@ -407,4 +431,4 @@ function recordNavigationErrors(page, engine, errors) {
   });
 }
 
-module.exports = { openPage, openRequest, closeRequest, provPrefsProviders, openProvPrefs, inEditor, settled, inView, reach, wheelTo, click, openPart, openLibTab, watchSettingsReads, settingsDrawn, agentRow, openAgentSettings, pickItem, recordNavigationErrors };
+module.exports = { openPage, openRequest, closeRequest, provPrefsProviders, openProvPrefs, inEditor, settled, inView, reach, wheelTo, click, openPart, openLibTab, watchSettingsReads, settingsDrawn, agentRow, openAgentSettings, pickItem, recordNavigationErrors, watchViewScroll };
