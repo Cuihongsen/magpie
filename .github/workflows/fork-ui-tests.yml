@@ -126,6 +126,9 @@ jobs:
             echo "shard $SHARD/$SHARDS: ${#files[@]} of $i files"
           fi
           if [ "${#files[@]}" -eq 0 ]; then echo "nothing to run"; exit 0; fi
+          if [[ " ${files[*]} " == *" internal/gui/tests/mobile-web.test.cjs "* ]]; then
+            git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main || exit 1
+          fi
           set +e
           node --test --test-concurrency="$TEST_CONCURRENCY" --test-timeout="$TEST_TIMEOUT" "${files[@]}" 2>&1 | tee "ui-shard-$SHARD.log"
           status=${PIPESTATUS[0]}

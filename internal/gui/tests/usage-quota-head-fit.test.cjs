@@ -7,6 +7,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { settled } = require("./reader.cjs");
 
 const assets = process.env.MAGPIE_ASSETS || path.resolve(__dirname, "../assets");
 const balance = { provider: "deepseek", name: "DeepSeek", icon: "deepseek", windows: [], balance: "¥17.41" };
@@ -33,6 +34,7 @@ function serve(lang, quota) {
 }
 
 async function geometry(page, at) {
+  await settled(page);
   const got = await page.evaluate(() => {
     const view = document.querySelector("#view-usage");
     const head = document.querySelector("#quotaHead");
@@ -45,9 +47,12 @@ async function geometry(page, at) {
       const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return { label: el.textContent.trim(), receivesPointer: hit === el || el.contains(hit) };
     });
+    const edge = view.getBoundingClientRect().left + view.clientWidth;
+    const overflow = [...view.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().right > edge + 1).slice(0, 10)
+      .map((e) => [e.id || e.getAttribute("class") || e.tagName, Math.round(e.getBoundingClientRect().right - edge)]);
     return { width: document.documentElement.clientWidth, pageWidth: document.documentElement.scrollWidth,
       viewWidth: view.clientWidth, viewScrollWidth: view.scrollWidth,
-      headWidth: head.clientWidth, headScrollWidth: head.scrollWidth, controls, hitTargets };
+      headWidth: head.clientWidth, headScrollWidth: head.scrollWidth, controls, hitTargets, overflow };
   });
   assert.ok(got.pageWidth <= got.width + 1, `${at}: document scrolls sideways: ${JSON.stringify(got)}`);
   assert.ok(got.viewScrollWidth <= got.viewWidth + 1, `${at}: Usage view scrolls sideways: ${JSON.stringify(got)}`);
