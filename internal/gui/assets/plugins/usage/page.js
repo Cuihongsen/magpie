@@ -1300,7 +1300,7 @@ function renderUsage() {
       if (folded.length > shown.length) {
         const more = el("button", "text us-folded-more", t("Show {n} more", { n: folded.length - shown.length }));
         more.type = "button";
-        more.onclick = (e) => { e.stopPropagation(); usageOtherShown += USAGE_OTHER_PAGE; renderUsage(); };
+        more.onclick = (e) => { e.stopPropagation(); usageOtherShown += USAGE_OTHER_PAGE; redrawAgentUsage(); };
         inner.append(more);
       }
     }
@@ -1316,11 +1316,10 @@ function renderUsage() {
     const flip = () => {
       usageOtherOpen = !usageOtherOpen;
       usageOtherShown = USAGE_OTHER_PAGE;
-      renderUsage();
-      $("#usageAgents .us-other")?.focus({ preventScroll: true });
+      redrawAgentUsage("#usageAgents .us-other", () => $("#usageAgents .us-other")?.focus({ preventScroll: true }));
     };
     other.onclick = flip;
-    other.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); other.click(); } };
+    other.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } };
     box.append(other);
     if (inner) box.append(inner);
   });
@@ -1328,7 +1327,6 @@ function renderUsage() {
   hb.hidden = !hidden.length;
   if (!hidden.length) usageHidOpen = false;
   const line = hb.querySelector(".us-hidline"), hl = hb.querySelector(".list");
-  hl.dataset.unrolls = "";
   line.replaceChildren(el("span", "", t("{n} hidden", { n: hidden.length })), svg(CHEV, 11, 1.6));
   line.title = t("Hidden from this list only: their calls still count in the totals and the chart. Click to see them.");
   line.setAttribute("aria-expanded", String(usageHidOpen));
@@ -1661,6 +1659,19 @@ function openHidden(e, id, open) {
   if ((r.top < b.top || r.bottom > b.bottom) && scrollOnPurpose(e, 400)) box.scrollIntoView({ block: "nearest" });
 }
 
+function redrawAgentUsage(anchor, focus) {
+  const view = $("#view-usage");
+  const scrollTop = view.scrollTop;
+  const before = anchor ? $(anchor) : null;
+  const offset = before?.offsetParent ? onScreen(before, view) : null;
+  renderUsage();
+  focus?.();
+  const after = anchor ? $(anchor) : null;
+  if (held?.v === view) held = null;
+  view.scrollTop = offset !== null && after?.offsetParent ? view.scrollTop + onScreen(after, view) - offset : scrollTop;
+  readerLeaves(view);
+}
+
 // hideUsageAgent takes a client out of the Usage page's Agents list, or
 // puts it back: drawn at once, put back if the save fails. Its calls stay
 // in the ledger and in every total.
@@ -1671,10 +1682,10 @@ async function hideUsageAgent(id, hide) {
   state.settings = { ...prev, usageAgentsHidden: agentsHidden };
   const again = () => {
     if (!usage) return;
-    renderUsage();
-    // the focus stays on the list: the row put back, else the hidden line
-    const to = hide ? $("#usageAgentsHid .us-hidline") : $(`#usageAgents .row.stat[data-id="${CSS.escape(id)}"] .us-more`);
-    (to && !to.closest("[hidden]") ? to : null)?.focus({ preventScroll: true });
+    redrawAgentUsage(hide ? null : "#usageAgentsHid .us-hidline", () => {
+      const to = hide ? $("#usageAgentsHid .us-hidline") : $(`#usageAgents .row.stat[data-id="${CSS.escape(id)}"] .us-more`);
+      (to && !to.closest("[hidden]") ? to : null)?.focus({ preventScroll: true });
+    });
   };
   again();
   try {

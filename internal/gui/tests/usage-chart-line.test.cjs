@@ -160,8 +160,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
               await p.locator("#ledChart g.ln").first().waitFor();
               assert.equal(await p.evaluate(() => scrollY), y0, "the click scrolled the page");
 
-              // reloaded, lines are still picked and drawn
-              await p.reload();
+              // reopening Requests, lines are still picked and drawn
+              await p.goto("http://magpie.test/?view=usage&tab=requests");
               await p.locator("#ledChart svg").waitFor();
               d = await drawn(p);
               assert.equal(d.on, "line", "lines kept across a reload");
