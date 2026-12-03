@@ -23188,7 +23188,7 @@ const readerWay = new WeakMap();
 function backAfterLoad(v) {
   const at = readerAt.get(v);
   if (!v.hidden && (barDrag === v || readerTurn() && at != null && readerWay.get(v) === Math.sign(Math.round(v.scrollTop - at)))) readerLeaves(v);
-  else backToReader(v);
+  else if (!waits.has(v)) backToReader(v);
 }
 // Where an element is on the screen in its view. What's held is the element
 // clicked or, once it's gone or hidden (drawn again), the nearest still
