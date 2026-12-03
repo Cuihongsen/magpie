@@ -36,52 +36,60 @@ function serve(lang, theme) {
 }
 
 // the plus's ink inside the ring: its centre and its width and height, in
-// CSS px from the ring's centre. The ring is left out of the plus by
-// reading only within 6px of the centre (its inner edge is 7.5px out).
+// CSS px from the ring's centre. Compare with the same clip with the
+// plus hidden so antialiased pixels from the ring cannot count as ink.
 async function plusInk(page, sw) {
   const b = await sw.boundingBox();
-  const clip = { x: b.x - 2, y: b.y - 2, width: b.width + 4, height: b.height + 4 };
-  const png = (await page.screenshot({ clip })).toString("base64");
-  return page.evaluate(async ({ png, clip, b }) => {
-    const img = new Image();
-    img.src = "data:image/png;base64," + png;
-    await img.decode();
-    const c = document.createElement("canvas");
-    c.width = img.width; c.height = img.height;
-    const x = c.getContext("2d");
-    x.drawImage(img, 0, 0);
-    const k = img.width / clip.width, d = x.getImageData(0, 0, c.width, c.height).data;
-    const at = (px, py) => { const i = (Math.floor(py) * c.width + Math.floor(px)) * 4; return [d[i], d[i + 1], d[i + 2]]; };
-    const off = (p, q) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]);
-    // the circle's centre is its ring's: the ink 6.5 to 10.5px out from the
-    // box's centre, against the ground outside it (a corner of the clip).
-    // Measured in the same image as the plus, so the clip's rounding moves
-    // both alike.
-    const bx = (b.x + b.width / 2 - clip.x) * k, by = (b.y + b.height / 2 - clip.y) * k;
-    const out = at(1, 1);
-    let rw = 0, rx = 0, ry = 0;
-    for (let py = 0; py < c.height; py++) for (let px = 0; px < c.width; px++) {
-      const dx = px + 0.5 - bx, dy = py + 0.5 - by, r = Math.hypot(dx, dy) / k;
-      if (r < 6.5 || r > 10.5) continue;
-      const v = off(at(px, py), out);
-      rw += v; rx += v * (px + 0.5); ry += v * (py + 0.5);
+  const x = Math.floor(b.x) - 2, y = Math.floor(b.y) - 2;
+  const clip = { x, y, width: Math.ceil(b.x + b.width) + 2 - x, height: Math.ceil(b.y + b.height) + 2 - y };
+  const png = (await page.screenshot({ clip, animations: "disabled" })).toString("base64");
+  const ringPNG = (await page.screenshot({
+    clip, animations: "disabled", style: "#accentPick .swatch.own::after { visibility: hidden !important; }",
+  })).toString("base64");
+  return page.evaluate(async ({ png, ringPNG, clip }) => {
+    const pixels = async (source) => {
+      const image = new Image();
+      image.src = "data:image/png;base64," + source;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, canvas.width, canvas.height);
+    };
+    const { data: all, width, height } = await pixels(png);
+    const { data: ring } = await pixels(ringPNG);
+    const scaleX = width / clip.width, scaleY = height / clip.height;
+    const contrast = (data, i, other, j) =>
+      Math.abs(data[i] - other[j]) + Math.abs(data[i + 1] - other[j + 1]) + Math.abs(data[i + 2] - other[j + 2]);
+    let ringWeight = 0, ringX = 0, ringY = 0;
+    let inkWeight = 0, inkX = 0, inkY = 0;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let py = 0; py < height; py++) for (let px = 0; px < width; px++) {
+      const offset = (py * width + px) * 4;
+      const edge = contrast(ring, offset, ring, 0);
+      ringWeight += edge;
+      ringX += edge * px;
+      ringY += edge * py;
+      const ink = contrast(all, offset, ring, offset);
+      if (ink < 24) continue;
+      inkWeight += ink;
+      inkX += ink * px;
+      inkY += ink * py;
+      minX = Math.min(minX, px);
+      maxX = Math.max(maxX, px);
+      minY = Math.min(minY, py);
+      maxY = Math.max(maxY, py);
     }
-    if (!rw) return null;
-    const cx = rx / rw, cy = ry / rw;
-    // the ground inside the ring, on a diagonal clear of the plus's arms
-    const bg = at(cx + 3.5 * k, cy + 3.5 * k);
-    let w = 0, sx = 0, sy = 0, minX = 1e9, maxX = -1, minY = 1e9, maxY = -1;
-    for (let py = 0; py < c.height; py++) for (let px = 0; px < c.width; px++) {
-      const dx = px + 0.5 - cx, dy = py + 0.5 - cy;
-      if (dx * dx + dy * dy > (6 * k) ** 2) continue;
-      const diff = off(at(px, py), bg);
-      if (diff < 24) continue;
-      w += diff; sx += diff * dx; sy += diff * dy;
-      minX = Math.min(minX, dx); maxX = Math.max(maxX, dx); minY = Math.min(minY, dy); maxY = Math.max(maxY, dy);
-    }
-    if (!w) return null;
-    return { x: sx / w / k, y: sy / w / k, w: (maxX - minX + 1) / k, h: (maxY - minY + 1) / k };
-  }, { png, clip, b });
+    if (!ringWeight || !inkWeight) return null;
+    return {
+      x: (inkX / inkWeight - ringX / ringWeight) / scaleX,
+      y: (inkY / inkWeight - ringY / ringWeight) / scaleY,
+      w: (maxX - minX + 1) / scaleX,
+      h: (maxY - minY + 1) / scaleY,
+    };
+  }, { png, ringPNG, clip });
 }
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
