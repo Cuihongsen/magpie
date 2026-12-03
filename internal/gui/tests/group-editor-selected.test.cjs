@@ -11,7 +11,6 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { viewWheelPoint } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const ids = ["an/opus", "an/sonnet", "oa/gpt-5", "oa/gpt-5-mini", "gg/gemini-3-pro", "gg/gemini-3-flash", "ds/deepseek-v4", "kk/kimi-k3", "zh/glm-5", "qw/qwen-4"];
@@ -97,18 +96,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             assert.ok(got.cancel.h >= 28 && got.cancel.font >= 13, `${at}: Cancel matches it (${got.cancel.h}px, ${got.cancel.font}px)`);
             // scrolled to the foot, the bar is where it always was: after
             // the editor's last row
-            const remaining = () => ed.evaluate((editor) => editor.getBoundingClientRect().bottom - editor.closest(".view").getBoundingClientRect().bottom);
             const view = page.locator("#view-groups");
-            for (let attempt = 0; attempt < 5; attempt++) {
-              const more = await remaining();
-              if (more <= 1) break;
-              const { x, y, was } = await viewWheelPoint(view);
-              await page.mouse.move(x, y);
-              await page.mouse.wheel(0, Math.ceil(more + 24));
-              await page.waitForFunction((top) => document.querySelector("#view-groups").scrollTop !== top, was, { timeout: 800 }).catch(() => {});
-            }
-            const below = await remaining();
-            assert(below <= 1, `${at}: editor's foot still ${below}px below the view`);
+            await view.press("End");
+            await page.waitForFunction(() => {
+              const editor = document.querySelector(".rt-gedit");
+              return editor.getBoundingClientRect().bottom <= editor.closest(".view").getBoundingClientRect().bottom + 1;
+            });
             const foot = await page.evaluate(() => {
               const ed = document.querySelector(".rt-gedit"), bar = ed.querySelector(":scope > .bar");
               const last = bar.previousElementSibling;

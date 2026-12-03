@@ -817,7 +817,16 @@ magpie.plugin("library", (ctx) => {
       page.removeAttribute("aria-busy");
       for (const b of held) b.disabled = false;
       if (showSaving) doneSaving(pressed);
-      if (ok) render();
+      if (ok) {
+        const keepWhere = path === "skills/where" && !page.hidden && !readerTurn();
+        const before = keepWhere ? page.querySelector("#lib-skillwhere")?.getBoundingClientRect().top : null;
+        render();
+        const where = before != null && page.querySelector("#lib-skillwhere");
+        if (where) {
+          page.scrollTop = Math.round(page.scrollTop + where.getBoundingClientRect().top - before);
+          readerLeaves(page);
+        }
+      }
     }
   }
   // given, for a row's agent chips, is the agents that have it now: an
