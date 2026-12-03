@@ -12,7 +12,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { viewWheelPoint } = require("./reader.cjs");
+const { reach, viewWheelPoint } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const names = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta"];
@@ -117,9 +117,19 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await wheel(Math.max(-140, Math.min(140, distance)));
         }
         await page.waitForFunction(() => !readerTurn());
+        const alignStrip = (button) => button.evaluate((control) => {
+          const strip = control.closest(".pm-kinds");
+          if (!strip) return;
+          const bounds = control.getBoundingClientRect(), box = strip.getBoundingClientRect();
+          strip.scrollLeft += bounds.left - box.left - (box.width - bounds.width) / 2;
+        });
+        const trigger = view.locator(target).first();
+        await alignStrip(trigger);
+        await reach(page, trigger);
         if (Math.abs((await at()).bar) < 55) {
           await wheel((await where()) > 120 ? 80 : -80);
           await page.waitForFunction(() => !readerTurn());
+          await reach(page, trigger);
         }
         const start = (await at()).top;
         assert.ok((await where()) > 0 && (await where()) < vh - 40, "what is pressed shows");
@@ -134,7 +144,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // reader makes, which the view then puts back
         const press = async (sel) => {
           const button = view.locator(sel).first();
-          await button.evaluate((e) => e.closest(".pm-kinds")?.scrollTo({ left: Math.max(0, e.offsetLeft - 8) }));
+          await alignStrip(button);
           const hit = await page.waitForFunction((sel) => {
             const control = document.querySelector(`#view-plugins ${sel}`);
             const bounds = control?.getBoundingClientRect();
