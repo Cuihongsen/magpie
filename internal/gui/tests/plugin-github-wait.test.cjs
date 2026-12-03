@@ -226,7 +226,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.doesNotMatch(await sLine.innerText(), /no answer/);
           assert.equal(await sLine.locator("span").first().getAttribute("title"), "no answer in 8s");
           const tone = (v) => s.page.evaluate((v) => { const d = document.createElement("div"); d.style.color = `var(${v})`; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }, v);
-          assert.equal(await sLine.getByRole("button", { name: w.again }).evaluate((b) => getComputedStyle(b).color), await tone("--accent"));
+          await s.page.waitForFunction((accent) => {
+            const button = document.querySelector(".pm-ghwarn > button");
+            return button && getComputedStyle(button).color === accent;
+          }, await tone("--accent"));
           assert.deepEqual(s.errors, []);
 
           // a failed ask after a list was had: the list stands, and the

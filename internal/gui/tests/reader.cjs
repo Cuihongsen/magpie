@@ -399,6 +399,18 @@ async function openPage(page, view) {
   await page.locator(`#view-${view}`).waitFor();
 }
 
+async function openUsageTab(page, id) {
+  const control = page.locator(`#usageTab > button[data-seg="${id}"]`);
+  await control.waitFor({ state: "attached" });
+  if (await control.isVisible()) return control.press("Enter");
+  const label = (await control.textContent()).trim();
+  const tab = page.locator('.nav-sub[data-view="usage"]:not(.leaving)').getByRole("tab", { name: label, exact: true });
+  const menu = page.locator("#view-usage .sub-menu:visible");
+  await tab.or(menu).first().waitFor();
+  if (await tab.isVisible()) return tab.press("Enter");
+  await subPick(page, menu, label);
+}
+
 async function watchViewScroll(page, viewId, rowId) {
   await page.addInitScript(({ viewId, rowId }) => {
     const scroll = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
@@ -434,4 +446,4 @@ function recordNavigationErrors(page, engine, errors) {
   });
 }
 
-module.exports = { openPage, openRequest, closeRequest, provPrefsProviders, openProvPrefs, inEditor, settled, inView, reach, wheelTo, click, openPart, openLibTab, watchSettingsReads, settingsDrawn, agentRow, openAgentSettings, pickItem, recordNavigationErrors, watchViewScroll, viewWheelPoint };
+module.exports = { openPage, openRequest, closeRequest, provPrefsProviders, openProvPrefs, inEditor, settled, inView, reach, wheelTo, click, openPart, openLibTab, openUsageTab, watchSettingsReads, settingsDrawn, agentRow, openAgentSettings, pickItem, recordNavigationErrors, watchViewScroll, viewWheelPoint };

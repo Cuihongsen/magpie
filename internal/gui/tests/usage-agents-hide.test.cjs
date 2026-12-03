@@ -124,7 +124,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await more.click();
           const item = p.locator(".row-menu .rm-item");
           assert.deepEqual(await item.allTextContents(), [w.hide, w.more(1)], "with one hidden, the menu offers the way back too");
+          const arrange = () => p.waitForResponse((response) => new URL(response.url()).pathname === "/api/usage/arrange");
+          const curlHidden = arrange();
           await item.filter({ hasText: w.hide }).click();
+          await curlHidden;
           await p.waitForFunction(() => !document.querySelector('#usageAgents .row.stat[data-id="curl"]'));
           assert.deepEqual(posts.at(-1), { agentsHidden: ["python-httpx", "curl"] });
           assert.equal((await line.textContent()).trim(), w.n(2));
@@ -135,15 +138,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             await reader.inView(p, row("Go-http-client"));
             at = await top(p);
             await row("Go-http-client").click({ button: "right" });
-            await p.locator(".row-menu .rm-item", { hasText: w.hide }).click();
-            await p.waitForFunction(() => !document.querySelector('#usageAgents .row.stat[data-id="Go-http-client"]'));
           } else {
             await reader.inView(p, row("Go-http-client"));
             at = await top(p);
             await row("Go-http-client").locator(".us-more").click();
-            await p.locator(".row-menu .rm-item", { hasText: w.hide }).click();
-            await p.waitForFunction(() => !document.querySelector('#usageAgents .row.stat[data-id="Go-http-client"]'));
           }
+          const goHidden = arrange();
+          await p.locator(".row-menu .rm-item", { hasText: w.hide }).click();
+          await goHidden;
+          await p.waitForFunction(() => !document.querySelector('#usageAgents .row.stat[data-id="Go-http-client"]'));
           assert.deepEqual(saved.hidden, ["python-httpx", "curl", "Go-http-client"]);
           assert.equal((await line.textContent()).trim(), w.n(3));
           assert.equal(await top(p), at, "hiding a row doesn't move the page");
@@ -165,7 +168,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await reader.inView(p, back);
           const lineAt = () => line.evaluate((e) => e.getBoundingClientRect().top);
           const was = await lineAt();
+          const curlShown = arrange();
           await back.click();
+          await curlShown;
           await p.waitForFunction(() => !!document.querySelector('#usageAgents .row.stat[data-id="curl"]'));
           await p.waitForTimeout(150);
           assert.deepEqual(posts.at(-1), { agentsHidden: ["python-httpx", "Go-http-client"] });

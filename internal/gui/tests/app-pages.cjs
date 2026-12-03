@@ -3,6 +3,7 @@
 // on it, and a walk through them. Nothing reaches the network.
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { openUsageTab } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, process.env.MAGPIE_ASSETS || "../assets");
 const now = Date.now();
@@ -127,14 +128,7 @@ const PAGES = [
     await page.locator('#subscriptionUsage .subscription-card[data-provider="codex"] .subscription-head .quota-more').press("Enter");
   }],
   ["usage:requests", "#ledSpeed .led-spd-check", async (page) => {
-    const requests = page.locator('#usageTab [data-seg="requests"]');
-    await requests.waitFor({ state: "attached" });
-    if (await requests.isVisible()) await requests.press("Enter");
-    else {
-      const label = (await requests.textContent()).trim();
-      const tabs = page.locator('.nav-sub[data-view="usage"]:not(.leaving)');
-      await tabs.getByRole("tab", { name: label, exact: true }).press("Enter");
-    }
+    await openUsageTab(page, "requests");
     await page.locator("#ledSpeed .led-spd tbody tr").first().waitFor();
     await page.locator("#ledSpeed .led-spd-by .opt").nth(1).press("Enter");
   }],
