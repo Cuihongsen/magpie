@@ -44,7 +44,8 @@ async function plusInk(page, sw) {
   const clip = { x, y, width: Math.ceil(b.x + b.width) + 2 - x, height: Math.ceil(b.y + b.height) + 2 - y };
   const png = (await page.screenshot({ clip, animations: "disabled" })).toString("base64");
   const ringPNG = (await page.screenshot({
-    clip, animations: "disabled", style: "#accentPick .swatch.own::after { visibility: hidden !important; }",
+    clip, animations: "disabled",
+    style: "#accentPick .swatch.own::before, #accentPick .swatch.own::after { visibility: hidden !important; }",
   })).toString("base64");
   return page.evaluate(async ({ png, ringPNG, clip }) => {
     const pixels = async (source) => {

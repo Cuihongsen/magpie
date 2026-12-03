@@ -79,7 +79,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     const browser = await (engine === "chromium" ? playwright.chromium.launch({ channel: "chromium" }) : playwright[engine].launch());
     t.after(() => browser.close());
     // magpie web (serve --web, in a browser tab) draws the same sidebar
-    for (const [lang, width, web] of [["en", 1024], ["en", 1440], ["zh", 1024], ["zh", 1440], ["en", 1440, true], ["zh", 1024, true]]) await t.test(`${lang} ${width}${web ? " web" : ""}`, async (st) => {
+    for (const [lang, width, web] of [["en", 1024], ["en", 1440], ["zh", 1024], ["zh", 1440], ["en", 1440, true], ["zh", 1024, true]]) await t.test(`${lang} ${width}${web ? " web" : ""}`, { timeout: 90000 }, async (st) => {
+      let phase = "creating the browser context";
+      const watchdog = setTimeout(() => console.error(`${engine} ${st.name}: still ${phase}`), 30000);
+      st.after(() => clearTimeout(watchdog));
       const context = await browser.newContext({ viewport: { width, height: 800 } });
       st.after(() => context.close());
       const page = await context.newPage();
@@ -88,6 +91,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
       await page.route("**/*", serve(lang, web));
+      phase = "opening Providers";
       await page.goto("http://magpie.test/?view=providers");
       await waitOn(page, "providers");
       assert.ok(await page.evaluate(() => document.body.classList.contains("side-nav")), "a sidebar at " + width);
@@ -104,6 +108,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
       // pressed, the shape sets off before the press ends; let go off the
       // row, it goes back and the page stays
+      phase = "pressing Usage and releasing outside the row";
       const usage = await page.locator('#nav button[data-view="usage"]').boundingBox();
       await page.mouse.move(usage.x + 20, usage.y + usage.height / 2);
       const beforePress = (await shape(page)).top;
@@ -121,6 +126,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // then the Library and down to Providers while the Library's fold away
       // above it: it moves by frames, never at once, and lands on its row
       for (const v of ["usage", "agents", "library", "providers"]) {
+        phase = `gliding to ${v}`;
         if (v === "providers") assert(await page.locator("#nav .nav-sub:not(.leaving)").count(), "the Library's list is open above Providers");
         const from = (await shape(page)).top, to = (await rowOf(page, v)).top;
         await watch(page);
@@ -140,6 +146,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // the shape heads for where Providers comes to rest from the press on,
       // never past it and back (moonnoon94237 on X: it jumped as the list folded)
       for (const hold of [100, 700]) {
+        phase = `holding Providers for ${hold}ms`;
         await page.locator('#nav button[data-view="library"]').click();
         await page.locator("#nav .nav-sub:not(.leaving) .nav-s").nth(2).click();
         await page.waitForFunction(() => !document.querySelector("#nav .nav-sub.moving, #nav .nav-sub.leaving"));
@@ -164,6 +171,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       }
 
       // Settings has its own; back, the shape is on the row picked
+      phase = "opening Settings and returning to Routing";
       await page.locator("#prefs").click();
       await page.waitForFunction(() => document.querySelector("#nav > .nav-top-hl").hidden);
       assert.notEqual(await page.locator("#prefs").evaluate((b) => getComputedStyle(b).backgroundColor), "rgba(0, 0, 0, 0)", "Settings keeps its own selection");
@@ -171,6 +179,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await waitOn(page, "routing");
 
       // reduced motion: there at once
+      phase = "switching to reduced motion";
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.locator('#nav button[data-view="gateway"]').click();
       await on(page, "gateway");
