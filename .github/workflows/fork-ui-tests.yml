@@ -128,6 +128,9 @@ jobs:
           if [ "${#files[@]}" -eq 0 ]; then echo "nothing to run"; exit 0; fi
           if [[ " ${files[*]} " == *" internal/gui/tests/mobile-web.test.cjs "* ]]; then
             git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main || exit 1
+            if [ "${#files[@]}" -eq 1 ]; then
+              export ARTIFACT_DIR="$RUNNER_TEMP/mobile-visual"
+            fi
           fi
           set +e
           node --test --test-concurrency="$TEST_CONCURRENCY" --test-timeout="$TEST_TIMEOUT" "${files[@]}" 2>&1 | tee "ui-shard-$SHARD.log"
@@ -146,5 +149,6 @@ jobs:
           path: |
             ui-failures-shard-*.txt
             ui-shard-*.log
+            ${{ runner.temp }}/mobile-visual/*.png
           if-no-files-found: ignore
           retention-days: 30
