@@ -21675,7 +21675,9 @@ function codexPick(s, key, aria, path, first) {
     if (id === v) return;
     prefWrite(api("settings/" + path, { model: id }));
   } }, b, ev);
-  $("#" + key + "Pick").replaceChildren(b);
+  const choice = $("#" + key + "Pick");
+  choice.dataset.unrolls = "";
+  choice.replaceChildren(b);
 }
 
 // descriptions, predictions and titles: as Codex sends it, off, or a model
