@@ -124,12 +124,19 @@ const PAGES = [
   ["usage", "#subscriptionUsage .subscription-card .subscription-head .quota-more"],
   // the card's fold the other way: every account in full
   ["usage:open", "#subscriptionUsage .subscription-card .subscription-head .quota-more[aria-expanded=true]", async (page) => {
-    await page.locator('#subscriptionUsage .subscription-card[data-provider="codex"] .subscription-head .quota-more').click();
+    await page.locator('#subscriptionUsage .subscription-card[data-provider="codex"] .subscription-head .quota-more').press("Enter");
   }],
   ["usage:requests", "#ledSpeed .led-spd-check", async (page) => {
-    await page.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+    const requests = page.locator('#usageTab [data-seg="requests"]');
+    await requests.waitFor({ state: "attached" });
+    if (await requests.isVisible()) await requests.press("Enter");
+    else {
+      const label = (await requests.textContent()).trim();
+      const tabs = page.locator('.nav-sub[data-view="usage"]:not(.leaving)');
+      await tabs.getByRole("tab", { name: label, exact: true }).press("Enter");
+    }
     await page.locator("#ledSpeed .led-spd tbody tr").first().waitFor();
-    await page.locator("#ledSpeed .led-spd-by .opt").nth(1).click();
+    await page.locator("#ledSpeed .led-spd-by .opt").nth(1).press("Enter");
   }],
   ["providers", "#view-providers"],
   ["settings", "#view-settings .row"],
@@ -141,7 +148,14 @@ async function visitPages(page, each) {
   for (const [view, ready, then] of PAGES) {
     // a step on the page open already (usage:requests is Usage's second
     // tab): a second click on its sidebar item folds its tabs away
-    if (!view.includes(":")) await page.locator(view === "settings" ? "#prefs" : `#nav button[data-view="${view}"]`).first().click();
+    if (!view.includes(":")) {
+      const button = page.locator(view === "settings" ? "#prefs" : `#nav > button[data-view="${view}"]`);
+      if (await button.isVisible()) await button.press("Enter");
+      else {
+        await page.locator("#nav .nav-more").press("Enter");
+        await page.locator(`.nav-more-menu .pm-item[data-v="${view}"]`).press("Enter");
+      }
+    }
     if (then) await then(page);
     await page.locator(ready).first().waitFor().catch((e) => { throw new Error(view + ": " + ready + " never drew: " + e.message); });
     await page.evaluate(() => document.fonts.ready);
