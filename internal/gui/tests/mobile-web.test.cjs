@@ -217,7 +217,7 @@ async function agentsFit(page) {
       // shut by a tap on the header's name: a picker opened low in a tall
       // row (Codex's holds its own settings) can cover the phone's tab bar,
       // and the page's lead line can be scrolled under the header's tabs
-      const brand = await page.locator("header.top .brand").boundingBox();
+      const brand = await page.locator(".brand:visible").boundingBox();
       await page.mouse.click(brand.x + brand.width / 2, brand.y + brand.height / 2);
       try { await page.locator("#pop").waitFor({ state: "hidden" }); }
       catch (e) { throw new Error(`${agent.id} ${key} shut: ${e.message.split("\n")[0]}`); }

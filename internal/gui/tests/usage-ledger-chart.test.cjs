@@ -137,9 +137,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       p.setDefaultNavigationTimeout(60000);
       p.on("pageerror", (e) => errors.push(e.message));
       await p.route("**/*", server(lang, theme, variant, asked, exported));
-      await p.goto("http://magpie.test/");
-      await p.locator('[data-view="usage"]').first().click();
-      await p.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+      await p.goto("http://magpie.test/?view=usage&tab=requests");
       if (variant !== "none") await p.locator("#ledRank .rk").first().waitFor();
       if (["many", "unpriced"].includes(variant)) await p.locator("#ledSplit .opt").nth(SPLIT.provider).click();
       return { p, errors, asked, exported, context };
@@ -493,8 +491,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert(b.top > 0, "the ranking scrolled");
       seen = await look();
       assert(seen.above && seen.below === b.top < b.height - b.client - 1, "scrolled, the head fades too");
-      g = await rail();
-      assert(Math.abs(g.th.y - g.r.y - ((g.r.height - g.th.height) * b.top) / (b.height - b.client)) <= 1.5, "the thumb follows the scroll");
+      await p.waitForFunction(() => {
+        const rank = document.querySelector("#ledRank");
+        const rail = document.querySelector("#ledRail").getBoundingClientRect();
+        const thumb = document.querySelector("#ledRail i").getBoundingClientRect();
+        return Math.abs(thumb.top - rail.top - ((rail.height - thumb.height) * rank.scrollTop) / (rank.scrollHeight - rank.clientHeight)) <= 1.5;
+      });
+      b = await box();
       assert.equal(await view(), before, "the page stayed where it was");
       // a pick redraws the ranking where it was scrolled to (clicked where it
       // is, as a reader does, not scrolled to first as a test's click would)
