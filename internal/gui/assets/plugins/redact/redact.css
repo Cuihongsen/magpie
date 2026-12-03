@@ -408,6 +408,7 @@ body.window .msk-onebar::before { inset: -6px calc(var(--bar, 0px) - 16px) -6px 
 .row.pref.word-rows { flex-wrap: wrap; row-gap: 8px; }
 .row.pref.word-rows .who { flex: 1 1 0; }
 .row.pref.word-rows .sub { white-space: normal; }
+.row.pref.word-rows > .val { flex-wrap: wrap; justify-content: flex-end; }
 .word-list { flex: 1 1 100%; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .word-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .word-line input.words { flex: 1 1 auto; width: auto; min-width: 0; }
