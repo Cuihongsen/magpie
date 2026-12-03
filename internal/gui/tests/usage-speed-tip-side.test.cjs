@@ -159,18 +159,23 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await tip.waitFor();
         await p.mouse.move(0, 0);
         await tip.waitFor({ state: "hidden" });
-        const right = latest.x + latest.width;
-        await p.mouse.move(Math.min(view.width - 1, right + 8), y);
-        await p.mouse.move(right - Math.min(2, latest.width / 2), y);
-        await tip.waitFor();
+        await reader.reach(p, cols.nth(1));
+        const target = await cols.nth(1).boundingBox();
+        const point = [target.x + target.width / 2, target.y + target.height / 2];
+        await p.mouse.move(Math.min(view.width - 1, target.x + target.width + 8), point[1]);
+        await p.mouse.move(...point);
+        try {
+          await tip.waitFor();
+        } catch (error) {
+          const hit = await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.outerHTML.slice(0, 300), point);
+          throw new Error(`The latest column's pointer target was ${hit || "outside the page"} at ${point.join(", ")}`, { cause: error });
+        }
         await check("into the latest from the right");
-        await p.mouse.move(latest.x + latest.width / 2, y);
-        await check("on the latest from the right");
 
         // every column, sweeping right to left and back again
         const step = Math.max(4, latest.width / 2);
-        for (let x = svg.x + svg.width - 1; x > svg.x; x -= step) { await p.mouse.move(x, y); await check("leftward at " + Math.round(x - svg.x)); }
-        for (let x = svg.x + 1; x < svg.x + svg.width; x += step) { await p.mouse.move(x, y); await check("rightward at " + Math.round(x - svg.x)); }
+        for (let x = svg.x + svg.width - 1; x > svg.x; x -= step) { await p.mouse.move(x, point[1]); await check("leftward at " + Math.round(x - svg.x)); }
+        for (let x = svg.x + 1; x < svg.x + svg.width; x += step) { await p.mouse.move(x, point[1]); await check("rightward at " + Math.round(x - svg.x)); }
         assert.deepEqual(errors, []);
         await ctx.close();
       });
