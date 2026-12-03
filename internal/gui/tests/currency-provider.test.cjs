@@ -114,6 +114,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           page.setDefaultTimeout(5000);
           page.setDefaultNavigationTimeout(60000);
           page.on("pageerror", (e) => errors.push(e.message));
+          await page.addInitScript(() => Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }));
           await page.route("**/*", server(lang, saved));
 
           // dollars everywhere by default

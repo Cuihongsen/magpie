@@ -295,7 +295,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       return { page, errors, note: page.locator('.editor .accts .acc[data-account-id="me@example.com"] .acap-held') };
     };
     test(`${engine} ${lang}: Codex connected, its lone capped account's requests go to the fallbacks, and the row says so`, async (t) => {
-      const { page, errors, note } = await open(t, [{ id: "codex", name: "Codex", wired: true, joined: true }]);
+      const { page, errors, note } = await open(t, [{ id: "codex", name: "Codex", wired: true, joined: true, fields: [] }]);
       assert.equal(await note.count(), 1);
       assert.equal(await page.locator(".editor .acap-direct").count(), 0);
       const title = await note.getAttribute("title");
@@ -303,7 +303,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.deepEqual(errors, []);
     });
     test(`${engine} ${lang}: Codex not connected, the lone capped account still says Codex uses it`, async (t) => {
-      const { page, errors } = await open(t, [{ id: "codex", name: "Codex" }]);
+      const { page, errors } = await open(t, [{ id: "codex", name: "Codex", fields: [] }]);
       assert.equal(await page.locator(".editor .acap-direct").count(), 1);
       assert.deepEqual(errors, []);
     });
