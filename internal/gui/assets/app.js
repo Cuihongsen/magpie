@@ -24494,7 +24494,7 @@ setInterval(async () => {
     const cost = $("#usageCost"), sum = cost.querySelector("b"), unpriced = cost.querySelector("span.unpriced");
     // and wherever how many it couldn't price would be cut, the sum or not
     // beside it (#1856): that count stays whole as the sum does
-    head.classList.toggle("tight", !!sum && sum.getBoundingClientRect().right > cost.getBoundingClientRect().right + 0.5 ||
+    head.classList.toggle("tight", head.scrollWidth > head.clientWidth || !!sum && sum.getBoundingClientRect().right > cost.getBoundingClientRect().right + 0.5 ||
       !!unpriced && (unpriced.scrollWidth > unpriced.clientWidth + 1 || !unpriced.clientWidth));
   };
   const later = () => { if (!frame) frame = requestAnimationFrame(fit); };
