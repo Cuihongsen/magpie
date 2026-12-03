@@ -314,7 +314,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
       for (const click of [false, true]) {
         // with nothing clicked, and with a click held
-        if (click) await dayButtons.nth(1).click();
+        if (click) {
+          const live = dayButtons.first();
+          assert.equal(await live.getAttribute("aria-pressed"), "true");
+          await live.click();
+        }
         const was = await scrollTop();
         await wheel(300);
         const now = await scrollTop();

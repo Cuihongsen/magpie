@@ -22914,6 +22914,7 @@ function savePrefs(body) {
     }
     if (--prefsQueued) return;
     // what is saved, a choice that failed put back
+    if (held) held.relayoutUntil = performance.now() + 250;
     const spoke = applyPrefs(prefs);
     renderSettings();
     if (spoke) { renderAgents(); providers = null; usage = null; }
