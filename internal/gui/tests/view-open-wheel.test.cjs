@@ -53,7 +53,7 @@ function server(lang, gate) {
       if (url.searchParams.get("wait")) {
         await new Promise((ok) => setTimeout(ok, 700));
         const k = gate.traceSeq = (gate.traceSeq || 1) + 1;
-        if (k > 8) return new Promise(() => {});
+        if (k > 8) return route.fulfill({ json: { mine: true, now: new Date().toISOString(), seq: 8, routes: [] } });
         const r = { ...routes[0], id: 100 + k, seq: 100 + k, time: new Date().toISOString() };
         return route.fulfill({ json: { mine: true, now: new Date().toISOString(), seq: k, totals: { requests: routes.length + k, rerouted: 0, errors: 0 }, routes: [r] } });
       }
@@ -125,9 +125,13 @@ for (const engine of ["chromium", "webkit"]) {
     const browser = await (engine === "webkit" ? webkit : chromium).launch();
     t.after(() => browser.close());
     for (const heard of HEARD) for (const lang of LANGS) for (const width of [420, 1000]) for (const name of ["usage", "routing"]) for (const visit of ["opened", "opened again"]) {
-      await t.test(`${name}, ${visit}, wheels ${heard}, ${lang}, ${width}px`, async () => {
+      await t.test(`${name}, ${visit}, wheels ${heard}, ${lang}, ${width}px`, async (scenario) => {
         const ctx = await browser.newContext({ viewport: { width, height: 600 }, reducedMotion: "reduce" });
-        t.after(() => ctx.close());
+        let release;
+        scenario.after(() => {
+          release?.();
+          return ctx.close();
+        });
         const p = await ctx.newPage();
         p.setDefaultTimeout(8000);
         p.setDefaultNavigationTimeout(60000);
@@ -157,7 +161,6 @@ for (const engine of ["chromium", "webkit"]) {
           await openView(p, "agents");
           await p.waitForTimeout(300);
         }
-        let release;
         gate.wait = new Promise((ok) => { release = ok; });
         gate.on = true;
         await openView(p, name);
