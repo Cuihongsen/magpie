@@ -69,8 +69,18 @@ async function open(scenario, browser, lang, width, first) {
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   page.setDefaultNavigationTimeout(60000);
-  const errors = [];
+  const errors = [], traceActivity = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  const traceRequest = (url) => new URL(url).pathname === "/api/gateway/trace";
+  page.on("request", (request) => {
+    if (traceRequest(request.url())) traceActivity.push(["request", new URL(request.url()).search]);
+  });
+  page.on("response", (response) => {
+    if (traceRequest(response.url())) traceActivity.push(["response", new URL(response.url()).search, response.status()]);
+  });
+  page.on("requestfailed", (request) => {
+    if (traceRequest(request.url())) traceActivity.push(["failed", new URL(request.url()).search, request.failure()]);
+  });
   const feed = { next: null };
   scenario.after(async () => {
     feed.next?.([]);
@@ -83,10 +93,17 @@ async function open(scenario, browser, lang, width, first) {
   const send = async (...rs) => {
     for (let i = 0; i < 100 && !feed.next; i++) await page.waitForTimeout(50);
     const next = feed.next;
-    assert(next, "the page asks for the next trace");
+    if (!next) {
+      const sight = await page.evaluate(() => ({ document: document.visibilityState, routing: document.querySelector("#view-routing").hidden, frames: window.__frames?.length }));
+      assert.fail(`the page asks for the next trace: ${JSON.stringify({ sight, traceActivity, errors })}`);
+    }
+    const frame = await page.evaluate(() => window.__on ? window.__frames.length : null);
+    const response = page.waitForResponse((reply) => traceRequest(reply.url()) && reply.ok());
     feed.next = null;
     next(rs);
-    await page.waitForTimeout(300);
+    await response;
+    if (frame === null) await page.waitForTimeout(300);
+    else await page.waitForFunction((frame) => window.__frames.length >= frame + 3, frame);
   };
   return { page, errors, send };
 }
