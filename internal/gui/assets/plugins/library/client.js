@@ -9227,9 +9227,11 @@ magpie.plugin("library", (ctx) => {
     const bar = el("div", "lib-skillhow lib-skillwhere");
     bar.id = "lib-skillwhere";
     const where = lib.sharedSkills ? "shared" : "agents";
-    bar.append(el("span", "label", t("Put skills in")), segs([["agents", t("Each agent's own folder")], ["shared", "~/.agents/skills"]], where, (w) => {
+    const choices = segs([["agents", t("Each agent's own folder")], ["shared", "~/.agents/skills"]], where, (w) => {
       if (w !== where) change("skills/where", { how: w }, w === "shared" ? t("Every skill is in ~/.agents/skills now") : t("Skills go to the agents they're ticked for now"));
-    }));
+    });
+    choices.dataset.unrolls = "";
+    bar.append(el("span", "label", t("Put skills in")), choices);
     bar.append(el("span", "note", where === "shared" && lib.skillRouter
       ? t("The skill router lists nothing while every skill is in ~/.agents/skills: choose each agent's own folder.")
       : where === "shared"

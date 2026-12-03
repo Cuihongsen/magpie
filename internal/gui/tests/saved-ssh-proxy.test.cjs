@@ -98,7 +98,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await list.getByLabel(l.host, { exact: true }).inputValue(), "203.0.113.5:22");
 
         await list.getByLabel(l.pass, { exact: true }).fill("s3cret");
-        await list.getByRole("button", { name: l.save, exact: true }).click();
+        await list.getByRole("button", { name: l.save, exact: true }).press("Enter");
         const row = list.locator(".saved-proxy").filter({ hasText: "VPS" });
         await row.getByText("SSH root@203.0.113.5:22", { exact: false }).waitFor();
         // tested at once
