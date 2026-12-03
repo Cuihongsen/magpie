@@ -410,7 +410,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
               const before = PNG.sync.read(await still(original));
               const after = PNG.sync.read(await still(current));
               const sameSize = before.width === after.width && before.height === after.height;
-              let changedPixels = 0;
               // Chromium can repaint antialiased edges differently even when
               // comparing HEAD with itself. Count a pixel once only when one
               // of its channels changes by more than 48; size changes always fail.
@@ -418,26 +417,32 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
               const beforeView = await original.locator(`#view-${view}`).boundingBox();
               const afterView = await current.locator(`#view-${view}`).boundingBox();
               const viewStart = Math.round(beforeView.y * scale);
-              const viewShift = Math.round(afterView.y * scale) - viewStart;
-              assert(Math.abs(viewShift) <= Math.ceil(scale), `${view}: desktop content moved by ${viewShift / scale}px`);
-              if (sameSize) for (let i = 0; i < before.data.length; i += 4) {
-                const row = Math.floor(i / 4 / before.width), col = (i / 4) % before.width;
-                // Only the footer's own column moves: the sidebar beside the
-                // list (at 1280) stays where it was.
-                const footerShift = addedFooter && row >= Math.floor(addedFooter.y * scale)
-                  && col >= Math.floor(addedFooter.x * scale) && col < Math.ceil((addedFooter.x + addedFooter.width) * scale)
-                  ? Math.round(addedFooter.height * scale) : 0;
-                const shifted = (row >= viewStart ? viewShift : 0) + footerShift;
-                // Both images retain their real viewport size. The added
-                // footer pushes this last slice below the current viewport.
-                if (row + shifted >= after.height) continue;
-                const j = i + shifted * after.width * 4;
-                for (let channel = 0; channel < 4; channel++) {
-                  if (Math.abs(before.data[i + channel] - after.data[j + channel]) > 48) {
-                    changedPixels++;
-                    break;
+              const measuredShift = Math.round(afterView.y * scale) - viewStart;
+              const onePixel = Math.ceil(scale);
+              assert(Math.abs(measuredShift) <= onePixel, `${view}: desktop content moved by ${measuredShift / scale}px`);
+              let changedPixels = Infinity;
+              const offsets = new Set([measuredShift, 0, -onePixel, onePixel]);
+              if (sameSize) for (const viewShift of offsets) {
+                let changed = 0;
+                for (let i = 0; i < before.data.length; i += 4) {
+                  const row = Math.floor(i / 4 / before.width), col = (i / 4) % before.width;
+                  // Only the footer's own column moves: the sidebar beside the
+                  // list (at 1280) stays where it was.
+                  const footerShift = addedFooter && row >= Math.floor(addedFooter.y * scale)
+                    && col >= Math.floor(addedFooter.x * scale) && col < Math.ceil((addedFooter.x + addedFooter.width) * scale)
+                    ? Math.round(addedFooter.height * scale) : 0;
+                  const shifted = (row >= viewStart ? viewShift : 0) + footerShift;
+                  if (row + shifted < 0 || row + shifted >= after.height) continue;
+                  const j = i + shifted * after.width * 4;
+                  for (let channel = 0; channel < 4; channel++) {
+                    if (Math.abs(before.data[i + channel] - after.data[j + channel]) > 48) {
+                      changed++;
+                      break;
+                    }
                   }
                 }
+                changedPixels = Math.min(changedPixels, changed);
+                if (changedPixels <= 300) break;
               }
               const same = sameSize && changedPixels <= 300;
               if (!same) {

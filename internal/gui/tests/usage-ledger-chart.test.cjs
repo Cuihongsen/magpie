@@ -497,6 +497,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const thumb = document.querySelector("#ledRail i").getBoundingClientRect();
         return Math.abs(thumb.top - rail.top - ((rail.height - thumb.height) * rank.scrollTop) / (rank.scrollHeight - rank.clientHeight)) <= 1.5;
       });
+      await p.locator("#ledRank").evaluate((rank) => new Promise((resolve) => {
+        let timer;
+        const finish = () => { rank.removeEventListener("scroll", moved); resolve(); };
+        const moved = () => { clearTimeout(timer); timer = setTimeout(finish, 120); };
+        rank.addEventListener("scroll", moved);
+        moved();
+      }));
       b = await box();
       assert.equal(await view(), before, "the page stayed where it was");
       // a pick redraws the ranking where it was scrolled to (clicked where it
