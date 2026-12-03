@@ -77,7 +77,7 @@ jobs:
     timeout-minutes: 120
     env:
       NODE_PATH: ${{ github.workspace }}/.github/ui-preview/node_modules
-      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/magpie-playwright
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
       SHARD: ${{ matrix.shard }}
       SHARDS: ${{ inputs.shards || 32 }}
       ONLY: ${{ inputs.only }}
