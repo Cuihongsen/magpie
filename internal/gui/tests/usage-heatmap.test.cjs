@@ -14,8 +14,7 @@ const { test } = require("node:test");
 // the pointer onto an element where it is: a locator's hover would scroll
 // the card to it first, as a reader's pointer doesn't
 async function pointTo(p, loc) {
-  const b = await loc.boundingBox();
-  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 2 });
+  await loc.hover();
   await p.waitForFunction((date) => document.querySelector("#ledHeatTip")?.cell?.dataset.date === date, await loc.getAttribute("data-date"));
 }
 const { chromium, webkit } = require("playwright");

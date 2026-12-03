@@ -1533,6 +1533,7 @@ body.masked :hover > .acct-eye, body.masked .pq-card:hover .acct-eye, body.maske
   /* and the refresh's picker is its figure alone; where the tabs, the periods and
      these are more than a line, the sum goes on a line of its own, at the right */
   .usage-head { flex-wrap: wrap; height: auto; min-height: 34px; row-gap: 2px; }
+  .usage-head > .segs { max-width: 100%; flex-wrap: wrap; }
   .usage-cost { margin-left: auto; }
   .usage-refresh { margin-right: 0; }
   .usage-refresh .icon { width: 22px; }
@@ -1796,9 +1797,9 @@ body.masked :hover > .acct-eye, body.masked .pq-card:hover .acct-eye, body.maske
 .led-bar .grow { flex: 1; }
 .led-by { font-size: 11.5px; color: var(--muted); }
 /* "Split by" and its choices wrap together, under the metrics when narrow */
-.led-split { display: flex; align-items: center; gap: 8px; }
+.led-split { display: flex; align-items: center; gap: 8px; max-width: 100%; flex-wrap: wrap; }
 /* six metrics: they wrap in a narrow window, never scrolling it sideways */
-#ledMetric { max-width: 100%; flex-wrap: wrap; }
+:is(#ledMetric, #ledSplit) { max-width: 100%; flex-wrap: wrap; }
 .led-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 272px; gap: 18px; }
 .led-chart { min-width: 0; }
 .led-chart .plot { position: relative; height: 236px; }
@@ -5333,9 +5334,6 @@ body.panel .modal { padding: 16px 12px; }
   body.web .proxy-controls, body.web .proxy-auth { justify-content: flex-start; }
   body.web .usage-head { height: auto; min-height: 44px; flex-wrap: wrap; gap: 8px; }
   body.web .usage-head > .segs { max-width: 100%; flex-wrap: wrap; }
-  /* Requests' Split by (#4943): its five choices ran 86px past a phone */
-  body.web .led-split { max-width: 100%; flex-wrap: wrap; }
-  body.web .led-split > .segs { max-width: 100%; flex-wrap: wrap; }
   body.web .usage-head > .grow, body.web .sess-tools > .grow { display: none; }
   /* the head on a phone: the tabs across it, and under them one line, the
      days as a menu, the sum, and the refresh as a dot and its figure */
