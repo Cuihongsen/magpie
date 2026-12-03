@@ -909,7 +909,11 @@
     const bar = el("div", "pm-bar");
     const kinds = ORDER.filter((k) => all.some((l) => kindOf(l) === k));
     if (kindPick && !kinds.includes(kindPick)) kindPick = "";
-    bar.append(kindStrip(kinds, (k) => base.filter((l) => !k || kindOf(l) === k).length, kindPick, (k) => { kindPick = k; drawBody(); }), el("span", "grow"));
+    bar.append(kindStrip(kinds, (k) => base.filter((l) => !k || kindOf(l) === k).length, kindPick, (k) => {
+      const keep = !k && kindPick ? { scrollTop: page.scrollTop } : undefined;
+      kindPick = k;
+      drawBody(keep);
+    }), el("span", "grow"));
     if (ghLooking()) bar.append(ghLook());
     bar.append(originButton(srcPick, { ticked: onlyNew }, (v) => { if (v === "\x01") onlyNew = !onlyNew; else srcPick = v; drawBody(); }));
     bar.append(popButton(t("Sort"), t(SORTS.find(([v]) => v === sortPick)[1]), (b) => openProtoMenu(b,
@@ -1137,7 +1141,7 @@
     if (Math.abs(page.scrollTop - was.scroll) >= 1) window.arrived?.(page);
   }
 
-  function drawBody() {
+  function drawBody(keep) {
     if (!body) return;
     const key = tab + (query ? ":q" : "");
     body.classList.toggle("enter", shown !== key);
@@ -1172,9 +1176,13 @@
         out.push(regBox = regBox || el("div", "pm-registry"));
         import("./registry.js").then(() => pmRegistry(regBox, mine, askNPM), statusTErr);
       }
-      const at = shelfInSight();
+      const keepScroll = Number.isFinite(keep?.scrollTop);
+      const at = keepScroll ? null : shelfInSight();
       replaceKeeping(body, out);
-      keepShelf(at);
+      if (keepScroll) {
+        page.scrollTop = keep.scrollTop;
+        window.arrived?.(page);
+      } else keepShelf(at);
       vg?.now();
       if (agentsFor && body.querySelector(".pm-agents")) {
         // after the view is put back where the reader was, as showing it

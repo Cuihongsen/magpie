@@ -54,10 +54,11 @@
       return box;
     },
     to(e, page, kind) {
-      if (!kind) set(0);
+      if (!kind) { busy = false; set(0); return; }
       if (!scrollOnPurpose(e, 2500)) return requestAnimationFrame(() => trim(page));
       busy = true;
       requestAnimationFrame(() => {
+        if (!busy || roomKind !== kind) return;
         const bar = page.querySelector(".pm-bar");
         if (!bar) { busy = false; return trim(page); }
         const pad = parseFloat(getComputedStyle(page).paddingTop) || 0;
@@ -74,6 +75,7 @@
         const t0 = performance.now(), ms = 280;
         let last = from;
         const step = (now) => {
+          if (!busy || roomKind !== kind) return;
           if (Math.abs(page.scrollTop - last) > 1) { busy = false; return arrived(page); } // the reader took over
           const p = Math.min(1, (now - t0) / ms);
           page.scrollTop = last = Math.round(from + d * inOut(p));

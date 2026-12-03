@@ -12,6 +12,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { viewWheelPoint } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const names = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta"];
@@ -99,17 +100,23 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.ok((await at()).bar > 100, "the picks are above the bar");
         // the reader wheels down until the bar shows (narrow, the picks
         // stack taller than the window)
-        await view.hover();
         const vh = await view.evaluate((v) => v.clientHeight);
-        // (or, for See all, until the first shelf's See all shows)
-        const target = how === "kind" ? ".pm-bar" : ".pm-sec[data-kind] .pm-more";
+        const target = how === "kind" ? ".pm-kinds .opt[data-seg=pv]" : how === "short" ? ".pm-kinds .opt[data-seg=tl]" : ".pm-sec[data-kind] .pm-more";
         const where = () => view.evaluate((v, sel) => v.querySelector(sel).getBoundingClientRect().top - v.getBoundingClientRect().top, target);
-        for (let i = 0; i < 30 && (await where()) > vh - 120; i++) await page.mouse.wheel(0, 200);
+        const wheel = async (distance) => {
+          const { x, y, was } = await viewWheelPoint(view);
+          await page.mouse.move(x, y);
+          await page.mouse.wheel(0, distance);
+          await page.waitForFunction((top) => document.querySelector("#view-plugins").scrollTop !== top, was, { timeout: 800 }).catch(() => {});
+        };
         // (short: on down into All, far past where a lone tool's page ends)
-        if (how === "short") for (let i = 0; i < 30 && (await at()).top < 1600; i++) await page.mouse.wheel(0, 300);
-        // (narrow, that takes the bar above the view: back up until it shows)
-        if (how === "short") for (let i = 0; i < 40 && (await where()) < vh / 3; i++) await page.mouse.wheel(0, -100);
-        await page.waitForTimeout(300);
+        if (how === "short") for (let i = 0; i < 10 && (await at()).top < 1600; i++) await wheel(250);
+        for (let i = 0; i < 35; i++) {
+          const distance = (await where()) - vh * 0.6;
+          if (Math.abs(distance) <= 45) break;
+          await wheel(Math.max(-140, Math.min(140, distance)));
+        }
+        await page.waitForFunction(() => !readerTurn());
         const start = (await at()).top;
         assert.ok((await where()) > 0 && (await where()) < vh - 40, "what is pressed shows");
         // every scrollTop on the way, a frame at a time
@@ -129,7 +136,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           });
           await page.mouse.click(b.x, b.y);
         };
-        await press(how === "kind" ? ".pm-kinds .opt[data-seg=pv]" : how === "short" ? ".pm-kinds .opt[data-seg=tl]" : ".pm-sec[data-kind] .pm-more");
+        await press(target);
         await page.waitForFunction(() => {
           const v = document.querySelector("#view-plugins"), s = window.seen;
           return s.length > 12 && s.slice(-6).every((x) => x === v.scrollTop) && s.some((x) => x !== s[0]);

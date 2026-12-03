@@ -818,7 +818,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         });
         assert.equal(over, "");
         assert.deepEqual(posts, []);
-        await btn.click();
+        await commitTune(page, btn, "takeover");
         await btn.waitFor({ state: "detached" });
         assert.deepEqual(posts, [{ path: "/api/tune/takeover", agent: "codex", knob: "compact", model: "", value: "" }]);
         assert.equal(await btn.count(), 0);
