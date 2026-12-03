@@ -152,6 +152,8 @@ for (const engine of engines) for (const lang of langs) for (const width of [986
     await page.waitForTimeout(1000);
     const box = await page.locator(".rt-reqs").boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 150));
+    await page.mouse.wheel(0, 30);
+    await page.waitForFunction(() => document.querySelector(".rt-reqs").scrollTop > 0);
     const before = feed.routes.length;
     // the reader scrolls the list down through it, a little at a time,
     // while the requests come

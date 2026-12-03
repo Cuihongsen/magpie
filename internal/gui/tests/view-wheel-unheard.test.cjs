@@ -106,8 +106,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         if (fastDown - start < 190) {
           assert.fail(`ten wheels of 20px scroll the view: ${positions}; scroll writes: ${JSON.stringify(await p.evaluate(() => window.wheelScrollWrites))}`);
         }
-        assert(slowDown - fastDown >= 95, `five slow notches down land: ${positions}`);
-        assert(slowDown - down >= 95, `five slow notches up land: ${positions}`);
+        if (slowDown - fastDown < 95 || slowDown - down < 95) {
+          assert.fail(`five slow notches land in each direction: ${positions}; scroll writes: ${JSON.stringify(await p.evaluate(() => window.wheelScrollWrites))}`);
+        }
         // and back up
         for (let i = 0; i < 6; i++) { await p.mouse.wheel(0, -20); await p.waitForTimeout(16); }
         const up = await rested(p, view);

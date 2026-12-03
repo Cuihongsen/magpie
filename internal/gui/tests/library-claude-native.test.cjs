@@ -102,7 +102,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         for (const n of ["tidy", "plain"]) assert.equal(await row(n).locator(".lib-plnative").count(), 0, `${n} is noted`);
 
         const card = v.locator(".lib-project");
-        await card.locator(".lib-projhead").click();
+        await card.locator(".lib-projhead > .chev").click();
         const prow = (name) => card.locator(".lib-projplugin").filter({ has: page.locator(".name", { hasText: name }) }).first();
         await prow("acme-kit").waitFor();
         assert.equal((await prow("acme-kit").locator(".lib-plnative").textContent()).trim(), tr(lang, NATIVE, { id: "acme-kit@acme-market-with-a-long-name" }));
