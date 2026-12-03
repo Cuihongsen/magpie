@@ -7859,14 +7859,6 @@ function modelPrefsOfDraft() {
   return x && Object.keys(x).length ? x : undefined;
 }
 
-// proxyPicker: one provider's proxy (#237): Settings', none or its own,
-// as proxyMode ("" global, "direct", "custom") and proxyURL
-const PROXY_HINT = {
-  "": "Follows the proxy in Settings",
-  direct: "Requests to it go direct, whatever the proxy in Settings",
-  custom: "Requests to it go through this proxy: http://, https:// or socks5://",
-  saved: "Requests to it go through this saved proxy, kept in Settings",
-};
 // the named proxies of Settings › Network, chosen as "@id" wherever a proxy can be
 function savedProxyList() { return prefs?.proxies || []; }
 function savedProxyName(ref) {
@@ -7900,35 +7892,10 @@ function savedProxyButton(ref, onPick) {
 }
 function proxyPicker() {
   const box = el("div", "stack proxy-pick");
-  const hint = el("div", "hint", t(PROXY_HINT[draft.proxyMode || ""]));
-  const addr = input(draft.proxyURL || "", "http://127.0.0.1:7890");
-  addr.className = "proxy-url";
-  addr.classList.toggle("off", draft.proxyMode !== "custom");
-  const login = proxyLoginRow(addr, (v) => { draft.proxyURL = v; });
-  const saved = savedProxyButton(draft.proxyRef, (v) => { draft.proxyRef = v; });
-  const place = (v) => {
-    addr.classList.toggle("off", v !== "custom");
-    addr.classList.toggle("gone", v === "saved");
-    login.classList.toggle("off", v !== "custom");
-    login.classList.toggle("gone", v === "saved");
-    saved.hidden = v !== "saved";
-  };
-  const seg = segs(withSavedMode([["", t("Global proxy")], ["direct", t("Direct")], ["custom", t("Custom")]], draft.proxyMode === "saved"), draft.proxyMode || "", (v) => {
-    draft.proxyMode = v;
-    if (v === "saved" && !draft.proxyRef) {
-      draft.proxyRef = firstSavedRef();
-      saved.textContent = saved.title = savedProxyName(draft.proxyRef);
-    }
-    place(v);
-    hint.textContent = t(PROXY_HINT[v]);
-  });
-  seg.classList.add("proxy-mode");
-  place(draft.proxyMode || "");
-  const row = el("div", "proxy-row");
-  row.append(seg, addr, saved);
-  box.append(row, login, hint);
-  // its Test is in proxies.js (IcyLiqu1d on X)
-  (!prefs || savedProxyList().length) && import("./proxies.js").then(() => proxyPickTest(box, saved, hint), () => {});
+  const owner = draft;
+  import("./proxies.js").then(({ drawProviderProxy }) => {
+    if (box.isConnected && draft === owner) drawProviderProxy(box, owner);
+  }, statusErr);
   return box;
 }
 

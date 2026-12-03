@@ -6,6 +6,69 @@
 // SSH server's url is its host:port, without ssh://
 let proxyForm = null;
 const proxyChecks = {}; // id -> { busy, out }
+const proxyRoom = new WeakMap();
+const PROXY_HINT = {
+  "": "Follows the proxy in Settings",
+  direct: "Requests to it go direct, whatever the proxy in Settings",
+  custom: "Requests to it go through this proxy: http://, https:// or socks5://",
+  saved: "Requests to it go through this saved proxy, kept in Settings",
+};
+
+function keepProxyPlace(control, change) {
+  const body = control.closest(".ebody");
+  if (!body) { change(); return; }
+  const top = control.getBoundingClientRect().top;
+  proxyRoom.get(body)?.();
+  change();
+  const want = Math.round(body.scrollTop + control.getBoundingClientRect().top - top);
+  const room = Math.max(0, want + body.clientHeight - body.scrollHeight);
+  if (room) {
+    const previous = body.style.paddingBottom;
+    const padding = parseFloat(getComputedStyle(body).paddingBottom) || 0;
+    const release = () => {
+      body.style.paddingBottom = previous;
+      body.removeEventListener("scroll", fit);
+      proxyRoom.delete(body);
+    };
+    const fit = () => { if (body.scrollTop <= body.scrollHeight - body.clientHeight - room) release(); };
+    body.style.paddingBottom = `${padding + room}px`;
+    body.addEventListener("scroll", fit, { passive: true });
+    proxyRoom.set(body, release);
+  }
+  body.scrollTop = want;
+}
+
+export function drawProviderProxy(box, owner) {
+  const hint = el("div", "hint", t(PROXY_HINT[owner.proxyMode || ""]));
+  const addr = input(owner.proxyURL || "", "http://127.0.0.1:7890");
+  addr.className = "proxy-url";
+  const login = proxyLoginRow(addr, (value) => { owner.proxyURL = value; });
+  const saved = savedProxyButton(owner.proxyRef, (value) => { owner.proxyRef = value; });
+  const place = (value) => {
+    addr.classList.toggle("off", value !== "custom");
+    addr.classList.toggle("gone", value === "saved");
+    login.classList.toggle("off", value !== "custom");
+    login.classList.toggle("gone", value === "saved");
+    saved.hidden = value !== "saved";
+  };
+  const modes = withSavedMode([["", t("Global proxy")], ["direct", t("Direct")], ["custom", t("Custom")]], owner.proxyMode === "saved");
+  const seg = segs(modes, owner.proxyMode || "", (value) => keepProxyPlace(seg, () => {
+    owner.proxyMode = value;
+    if (value === "saved" && !owner.proxyRef) {
+      owner.proxyRef = firstSavedRef();
+      saved.textContent = saved.title = savedProxyName(owner.proxyRef);
+    }
+    place(value);
+    hint.textContent = t(PROXY_HINT[value]);
+  }));
+  seg.classList.add("proxy-mode");
+  place(owner.proxyMode || "");
+  const row = el("div", "proxy-row");
+  row.append(seg, addr, saved);
+  box.append(row, login, hint);
+  if (!prefs || savedProxyList().length) proxyPickTest(box, saved, hint);
+}
+
 const isSSH = (url) => /^ssh:\/\//i.test(url || "");
 const bareSSH = (url) => (url || "").replace(/^ssh:\/\//i, "");
 // a proxy's failure magpie explained (netproxy.Why) in the reader's
@@ -42,7 +105,7 @@ function testSavedProxy(id, draw = renderSettings) {
 // proxy is chosen. An editor opened before Settings was read draws its
 // picker again once the saved proxies are in, their names and Saved mode
 // with them.
-window.proxyPickTest = function (box, saved, hint) {
+function proxyPickTest(box, saved, hint) {
   if (!prefs) return void loadSettings().then(() => box.isConnected && savedProxyList().length && box.replaceWith(proxyPicker()), () => {});
   if (!savedProxyList().length || saved.nextElementSibling?.classList.contains("proxy-test")) return;
   const test = el("button", "text proxy-test", t("Test"));
@@ -68,7 +131,7 @@ window.proxyPickTest = function (box, saved, hint) {
     hint.classList.remove("err");
   }).observe(saved, { childList: true, characterData: true, subtree: true, attributeFilter: ["hidden"] });
   saved.after(test);
-};
+}
 window.renderSavedProxies = function (s) {
   const box = $("#proxiesList");
   box.replaceChildren();
