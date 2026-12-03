@@ -19,9 +19,8 @@ const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
 
 const assets = path.resolve(__dirname, "../assets");
-const now = new Date();
-const ago = (s) => new Date(now.getTime() - s * 1e3).toISOString();
-const ahead = (m) => new Date(now.getTime() + m * 60e3).toISOString();
+const ago = (s) => new Date(Date.now() - s * 1e3).toISOString();
+const ahead = (m) => new Date(Date.now() + m * 60e3).toISOString();
 const pad = (i) => String(i).padStart(2, "0");
 const M = "agnes-3.0-flash";
 const rest = (k) => ({ why: "rate", until: ahead(3), key: k, for: 180e9 });
@@ -37,10 +36,6 @@ const order = (resting = [5, 10]) => [
 const group = { id: "flash", name: "Flash", routing: "", members: ["agnes/" + M, "relay/" + M, "solo/" + M] };
 const route = (id, tries, extra = {}) => ({ id, seq: id, time: ago(60 - id), agent: "codex", model: "flash", provider: "agnes", done: tries.every((x) => x.done),
   status: 200, ms: 900, tokens: 1200, group, order: order(), tries, ...extra });
-const first = route(1, [
-  { id: agnes(5), model: M, start: ago(59), done: true, status: 429, fail: "rate", ms: 300, rest: rest(agnes(5)) },
-  { id: agnes(1), model: M, start: ago(59), done: true, status: 200, ms: 900 },
-]);
 
 function serve(lang, live) {
   return async (request) => {
@@ -56,7 +51,11 @@ function serve(lang, live) {
         live.pending.push(request);
         return;
       }
-      return json({ mine: true, now: now.toISOString(), seq: 1, totals: { requests: 1, rerouted: 1, errors: 0 }, routes: [first] });
+      const first = route(1, [
+        { id: agnes(5), model: M, start: ago(59), done: true, status: 429, fail: "rate", ms: 300, rest: rest(agnes(5)) },
+        { id: agnes(1), model: M, start: ago(59), done: true, status: 200, ms: 900 },
+      ]);
+      return json({ mine: true, now: new Date().toISOString(), seq: 1, totals: { requests: 1, rerouted: 1, errors: 0 }, routes: [first] });
     }
     if (url.pathname === "/api/gateway/history") return json({ cut: false, days: [], routes: [] });
     if (url.pathname === "/api/groups") return json({ groups: [], pools: [] });

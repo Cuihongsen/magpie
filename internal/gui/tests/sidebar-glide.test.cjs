@@ -65,14 +65,23 @@ const on = async (page, v) => {
   assert(Math.abs(s.top - r.top) < 0.5 && Math.abs(s.h - r.h) < 0.5, `the shape on ${v}'s row: ${JSON.stringify(s)} vs ${JSON.stringify(r)}`);
 };
 
+const waitOn = (page, view) => page.waitForFunction((view) => {
+  const highlight = document.querySelector("#nav > .nav-top-hl:not([hidden])");
+  const selected = document.querySelector(`#nav button[data-view="${view}"].on`);
+  if (!highlight || !selected) return false;
+  const shapeRect = highlight.getBoundingClientRect(), rowRect = selected.getBoundingClientRect();
+  return Math.abs(shapeRect.top - rowRect.top) < 0.5 && Math.abs(shapeRect.height - rowRect.height) < 0.5;
+}, view);
+
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   test(`${engine}: the sidebar's open page is one shape that springs from row to row`, async (t) => {
     // BROWSER=firefox where Playwright has its Firefox
     const browser = await (engine === "chromium" ? playwright.chromium.launch({ channel: "chromium" }) : playwright[engine].launch());
     t.after(() => browser.close());
     // magpie web (serve --web, in a browser tab) draws the same sidebar
-    for (const [lang, width, web] of [["en", 1024], ["en", 1440], ["zh", 1024], ["zh", 1440], ["en", 1440, true], ["zh", 1024, true]]) await t.test(`${lang} ${width}${web ? " web" : ""}`, async () => {
+    for (const [lang, width, web] of [["en", 1024], ["en", 1440], ["zh", 1024], ["zh", 1440], ["en", 1440, true], ["zh", 1024, true]]) await t.test(`${lang} ${width}${web ? " web" : ""}`, async (st) => {
       const context = await browser.newContext({ viewport: { width, height: 800 } });
+      st.after(() => context.close());
       const page = await context.newPage();
       page.setDefaultTimeout(5000);
       page.setDefaultNavigationTimeout(60000);
@@ -80,7 +89,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       page.on("pageerror", (e) => errors.push(e.message));
       await page.route("**/*", serve(lang, web));
       await page.goto("http://magpie.test/?view=providers");
-      await page.waitForSelector("#nav > .nav-top-hl:not([hidden])");
+      await waitOn(page, "providers");
       assert.ok(await page.evaluate(() => document.body.classList.contains("side-nav")), "a sidebar at " + width);
       await on(page, "providers");
       // the list where it was before the shape: in the sidebar, at its edge
@@ -97,9 +106,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // row, it goes back and the page stays
       const usage = await page.locator('#nav button[data-view="usage"]').boundingBox();
       await page.mouse.move(usage.x + 20, usage.y + usage.height / 2);
+      const beforePress = (await shape(page)).top;
       await watch(page);
       await page.mouse.down();
-      await page.waitForFunction((from) => Math.abs(document.querySelector("#nav > .nav-top-hl").getBoundingClientRect().top - from) > 2, (await shape(page)).top);
+      await page.waitForFunction((from) => Math.abs(document.querySelector("#nav > .nav-top-hl").getBoundingClientRect().top - from) > 2, beforePress);
       assert.equal(await page.locator("#nav button.on").getAttribute("data-view"), "providers", "the page changes only on the click");
       await page.mouse.move(usage.x + usage.width + 300, usage.y + 200);
       await page.mouse.up();
@@ -158,15 +168,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await page.waitForFunction(() => document.querySelector("#nav > .nav-top-hl").hidden);
       assert.notEqual(await page.locator("#prefs").evaluate((b) => getComputedStyle(b).backgroundColor), "rgba(0, 0, 0, 0)", "Settings keeps its own selection");
       await page.locator('#nav button[data-view="routing"]').click();
-      await page.waitForTimeout(300);
-      await on(page, "routing");
+      await waitOn(page, "routing");
 
       // reduced motion: there at once
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.locator('#nav button[data-view="gateway"]').click();
       await on(page, "gateway");
       assert.deepEqual(errors, []);
-      await context.close();
     });
 
     await t.test("the header's tabs draw none", async () => {

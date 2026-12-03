@@ -88,6 +88,17 @@ const fits = (page) => page.locator(".rt-bodies").evaluate((b) => {
   };
 });
 
+async function openHistory(page) {
+  const history = page.locator(".rt-days > .rt-day:not(.rt-day-more)").nth(1);
+  await history.waitFor({ state: "attached", timeout: 15000 });
+  if (await history.isVisible()) await history.press("Enter");
+  else {
+    await page.locator(".rt-days > .rt-day-more").press("Enter");
+    await page.locator(".proto-menu .pm-item").first().press("Enter");
+  }
+  await page.locator(".rt-req").nth(routes.length - 1).waitFor();
+}
+
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   for (const lang of Object.keys(want)) {
     test(`${engine} ${lang}: a request on the Routing page opens to its request and response`, async (t) => {
@@ -122,9 +133,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       };
       const pick = (i) => tap(page.locator(".rt-req").nth(i));
       await page.goto("http://magpie.test/?view=routing");
-      await page.locator(".rt-day").nth(1).waitFor({ state: "visible", timeout: 15000 });
-      await page.locator(".rt-day").nth(1).click();
-      await page.locator(".rt-req").nth(routes.length - 1).waitFor();
+      await openHistory(page);
 
       // in the recent calls: both bodies, read only when asked
       await page.locator(".rt-req").nth(0).click();
@@ -210,9 +219,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.mouse.click(x, y);
       };
       await page.goto("http://magpie.test/?view=routing");
-      await page.locator(".rt-day").nth(1).waitFor({ state: "visible", timeout: 15000 });
-      await page.locator(".rt-day").nth(1).click();
-      await page.locator(".rt-req").nth(routes.length - 1).waitFor();
+      await openHistory(page);
       await tap(page.locator(".rt-req").nth(2));
       await page.locator(".rt-req").nth(2).and(page.locator('[aria-pressed="true"]')).waitFor();
       await tap(page.locator(".rt-log-head .rt-bodies-b"));
