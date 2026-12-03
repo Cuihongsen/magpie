@@ -115,7 +115,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const r = await row(page, w).boundingBox();
         assert.ok(r.width > 60 && r.x >= 0 && r.x + r.width <= width, `the row fits: ${JSON.stringify(r)}`);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no sideways scroll");
-        await box(page, w).check();
+        await box(page, w).press("Space");
+        assert(await box(page, w).isChecked());
         await page.locator(".editor .mfoot").getByRole("button", { name: w["Fetch models"], exact: true }).click();
         for (let i = 0; i < 50 && !posts.some((p) => p.action === "models"); i++) await page.waitForTimeout(50);
         const asked = posts.find((p) => p.action === "models");
@@ -147,7 +148,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await row(page, w).waitFor({ state: "visible" });
         assert.equal(await box(page, w).isChecked(), false, "HTTP version stays automatic by default");
         assert.equal(await page.locator(".editor .insecure-tls").count(), 0, "Remote cannot turn off certificate verification");
-        await box(page, w).check();
+        await box(page, w).press("Space");
+        assert(await box(page, w).isChecked());
         const saved = await save(page, posts, w);
         assert.equal(saved.body.id, "remote");
         assert.equal(saved.body.http1, true);
