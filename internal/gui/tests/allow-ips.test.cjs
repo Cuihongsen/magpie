@@ -234,7 +234,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const row = box.locator(".rule-row");
       await row.waitFor();
       await row.locator("input").fill("172.16.0.0/12");
-      await row.locator("button", { hasText: zh.add }).click();
+      await row.locator("button", { hasText: zh.add }).press("Enter");
       // only this one: the old address taken away leaves the page out
       await box.locator(".allow-ip-row", { hasText: "172.16.0.0/12" }).waitFor();
       // scrolled with the wheel, as a reader would, until both rows show

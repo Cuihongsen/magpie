@@ -109,7 +109,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           const go = page.locator("#corsList .rule-row .feat-go button");
           await go.waitFor();
           assert.equal((await go.textContent()).trim(), tr(locale, "Gateway keys"));
-          await go.click();
+          await go.press("Enter");
           await shown(page);
           assert.deepEqual(errors, []);
         }

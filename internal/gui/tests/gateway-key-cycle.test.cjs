@@ -131,7 +131,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, "the page overflows at 560px");
       await page.setViewportSize({ width: 1000, height: 700 });
       assert.equal(sent("limit-key").length, 0, "sent before Save");
-      await wed.getByRole("button", { name: tr("Save"), exact: true }).click();
+      await wed.getByRole("button", { name: tr("Save"), exact: true }).press("Enter");
       await wed.waitFor({ state: "detached" });
       assert.deepEqual(sent("limit-key").map((e) => e.body), [{ key: "work", limit: { period: "days", days: 3, tokens: 2000000, cost: 0, cacheReads: false } }]);
       assert.match(await row("work").locator(".amodels.limit").textContent(), new RegExp(tr("every {n} days", { n: 3 })));
