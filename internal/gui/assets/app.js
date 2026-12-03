@@ -15409,6 +15409,19 @@ function keyDead(k) {
 // more the filter holds back
 function keyFoldRows(p, fold) {
   const all = p.keyList;
+  const toggle = (control, open) => {
+    const list = control.closest(".accts.keys");
+    if (open) keysOpen[p.id] = { q: "" };
+    else delete keysOpen[p.id];
+    const editor = list.closest(".ebody");
+    const scroll = editor?.scrollTop ?? 0;
+    modalMark(list);
+    const fresh = renderKeyAccounts(p);
+    list.className = fresh.className;
+    list.replaceChildren(...fresh.childNodes);
+    list.querySelector(open ? ".keys-filter" : ".keys-more")?.focus(NO_SCROLL);
+    if (editor) editor.scrollTop = scroll;
+  };
   if (!fold.open) {
     const more = el("button", "acc keys-more");
     more.dataset.provider = p.id;
@@ -15417,7 +15430,7 @@ function keyFoldRows(p, fold) {
     const on = all.filter((k) => k.on).length, dead = all.filter(keyDead).length;
     more.append(ic, el("span", "n", t("All {n} keys", { n: all.length })),
       el("span", "plan", [t("{n} in use", { n: on }), dead ? t("{n} failing", { n: dead }) : ""].filter(Boolean).join(" · ")));
-    more.onclick = () => { keysOpen[p.id] = { q: "" }; renderProviders(); focusKeyFilter(p.id); };
+    more.onclick = () => toggle(more, true);
     return { before: [], after: [more] };
   }
   const after = [];
@@ -15438,10 +15451,10 @@ function keyFoldRows(p, fold) {
     list.className = fresh.className;
     replaceKeeping(list, [...fresh.childNodes].map((n) => n === fbar ? bar : n));
   };
-  q.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") { if (q.value) q.oninput(q.value = ""); else { delete keysOpen[p.id]; renderProviders(); } } };
+  q.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") { if (q.value) q.oninput(q.value = ""); else toggle(q, false); } };
   const count = el("span", "hint keys-count", fold.matched.length === all.length ? t("{n} keys", { n: all.length }) : t("{n} of {m} keys", { n: fold.matched.length, m: all.length }));
   const fewer = el("button", "text", t("Show fewer"));
-  fewer.onclick = () => { delete keysOpen[p.id]; renderProviders(); };
+  fewer.onclick = () => toggle(fewer, false);
   bar.append(q, count, el("span", "grow"));
   // removing many at once: those turned off, those failing for good, or
   // those the filter matches; the confirmation names them before they go
@@ -15467,9 +15480,6 @@ function keyFoldRows(p, fold) {
   if (!fold.matched.length) after.push(el("div", "hint keys-none", t("No key matches")));
   else if (fold.matched.length > fold.shown.length) after.push(el("div", "hint keys-rest", t("{n} more — type to narrow them down", { n: fold.matched.length - fold.shown.length })));
   return { before: [bar], after };
-}
-function focusKeyFilter(id) {
-  document.querySelector(`.keys-filter[data-provider="${CSS.escape(id)}"]`)?.focus(NO_SCROLL);
 }
 
 // splitKeys is the keys in text pasted at once, as provider.SplitKeys

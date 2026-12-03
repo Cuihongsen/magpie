@@ -67,6 +67,19 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const errors = [];
         p.on("pageerror", (e) => { if (!/^ResizeObserver loop/.test(e.message)) errors.push(e.message); });
         await p.addInitScript(DEAF);
+        await p.addInitScript(() => {
+          const scroll = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+          window.wheelScrollWrites = [];
+          Object.defineProperty(Element.prototype, "scrollTop", {
+            ...scroll,
+            set(top) {
+              if (this.id === "view-agents" && window.wheelScrollWrites.length < 64) {
+                window.wheelScrollWrites.push([scroll.get.call(this), top, performance.now(), new Error().stack?.split("\n").slice(1, 5)]);
+              }
+              scroll.set.call(this, top);
+            },
+          });
+        });
         await p.route("**/*", server(lang));
         const view = p.locator("#view-agents");
         await p.goto("http://magpie.test/?view=agents");
@@ -79,6 +92,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await p.evaluate(() => { let heard = 0; addEventListener("wheel", () => heard++, { capture: true }); window.__heard = () => heard; return 0; }), 0);
 
         // a run of wheels down, as fingers on the pad or a wheel turned
+        await p.evaluate(() => { window.wheelScrollWrites.length = 0; });
         for (let i = 0; i < 10; i++) { await p.mouse.wheel(0, 20); await p.waitForTimeout(16); }
         // a wheel turned slowly, a notch every 400ms (a run broken on a loaded
         // Mac looks the same): every notch still lands
@@ -89,7 +103,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const down = await rested(p, view);
         assert.equal(await p.evaluate(() => window.__heard()), 0, "the page heard none of the wheels");
         const positions = JSON.stringify({ start, fastDown, slowDown, down });
-        assert(fastDown - start >= 190, `ten wheels of 20px scroll the view: ${positions}`);
+        if (fastDown - start < 190) {
+          assert.fail(`ten wheels of 20px scroll the view: ${positions}; scroll writes: ${JSON.stringify(await p.evaluate(() => window.wheelScrollWrites))}`);
+        }
         assert(slowDown - fastDown >= 95, `five slow notches down land: ${positions}`);
         assert(slowDown - down >= 95, `five slow notches up land: ${positions}`);
         // and back up
