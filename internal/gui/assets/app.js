@@ -9259,7 +9259,10 @@ function openModal(content, quiet) {
   const labelled = (n) => [...n.querySelectorAll("[aria-label]")].filter((element) => element.getAttribute("aria-label") === focusLabel);
   const focusNth = focusLabel ? labelled(d).indexOf(active) : -1;
   const held = !fresh && d.contains(modalHold.at) ? modalHold.at : null;
-  if (fresh) modalReturnFocus = document.activeElement;
+  if (fresh) {
+    status("");
+    modalReturnFocus = document.activeElement;
+  }
   d.replaceChildren(content);
   d.setAttribute("role", "dialog");
   d.setAttribute("aria-modal", "true");
@@ -23278,7 +23281,7 @@ function hold(h) {
     // blank page; the browser's own clamp stands instead
     if (want > max && contentEnd(v) - want < v.clientHeight / 3) want = max;
     if (want > max) setRoom(v, want + v.clientHeight - contentEnd(v));
-    v.scrollTop = want;
+    v.scrollTop = Math.round(want);
   }
   fitRoom(v);
   readerLeaves(v);

@@ -1212,7 +1212,8 @@ covers it in both engines, every language and a narrow window.
 - `Settings -> Sync and backup` and `/api/davsync/{action}` configure and run encrypted WebDAV, S3 or GitHub setup sync. They share the CLI's operations and expose credential presence, never the secrets. State, merge, failure and compatibility behavior are described in [Sync and backup](sync-backup.md).
 
 `openModal` makes the background inert when an editor opens fresh, leaving
-confirmations and menus interactive through redraws. The status pill
+confirmations and menus interactive through redraws. A fresh editor clears
+the previous status so it cannot cover the editor's actions. The status pill
 (`#status`) stays live too, while the rest of its footer is inert, so a
 long failure of Test models can be scrolled and copied over the editor
 (`modalBackground`; #8115, huige233; `status-long.test.cjs`). `closeModal` releases
