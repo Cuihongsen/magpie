@@ -599,14 +599,13 @@ async function gatewayAccountGroupsEditor() {
   // a group's change, made to it as it is when the change is sent
   const change = (id, patch) => (gs) => ({ ...gs.find((g) => g.id === id), ...patch });
   const draw = () => {
-    // a name being typed when a save comes back keeps its words and focus
-    const typing = list.contains(document.activeElement) && document.activeElement.classList.contains("agp-name")
-      ? { id: document.activeElement.closest(".agp-row").dataset.group, value: document.activeElement.value } : null;
-    list.replaceChildren();
-    for (const g of groups) {
-      const row = el("div", "acc agp-row");
+    const typing = list.querySelector(".agp-name:focus");
+    const typingRow = typing?.closest(".agp-row");
+    const rows = groups.map((g) => {
+      const keepTyping = typingRow?.dataset.group === g.id;
+      const row = keepTyping ? typingRow : el("div", "acc agp-row");
       row.dataset.group = g.id;
-      const name = input(g.name, t("Name"));
+      const name = keepTyping ? typing : input(g.name, t("Name"));
       name.className = "agp-name";
       name.setAttribute("aria-label", t("Account group name"));
       const rename = () => { const v = name.value.trim(); if (v && v !== g.name) send("save", change(g.id, { name: v })); else name.value = g.name; };
@@ -638,14 +637,10 @@ async function gatewayAccountGroupsEditor() {
       rm.setAttribute("aria-label", rm.title);
       rm.append(svg(REMOVE_GLYPH, 14, 1.6));
       rm.onclick = (e) => { e.stopPropagation(); send("remove", { id: g.id }); };
-      row.append(name, el("span", "grow"), pick, rm);
-      list.append(row);
-      if (typing?.id === g.id) {
-        name.value = typing.value;
-        name.focus({ preventScroll: true });
-      }
-    }
-    if (!groups.length) list.append(el("div", "none", t("No account groups yet")));
+      replaceKeeping(row, [name, el("span", "grow"), pick, rm]);
+      return row;
+    });
+    replaceKeeping(list, rows.length ? rows : [el("div", "none", t("No account groups yet"))]);
   };
   draw();
   const add = el("div", "agp-add");

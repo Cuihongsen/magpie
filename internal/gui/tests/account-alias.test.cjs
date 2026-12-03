@@ -194,7 +194,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await panel.evaluate(() => setPanelTab("usage"));
         await panel.locator("#panelQuota .pq-user").first().waitFor();
         // one in sight, the other behind Show 1 more account
-        await panel.locator("#panelQuota .pq-more:not(.pq-arrange)").click();
+        await panel.locator('#panelQuota .pq-more[aria-expanded="false"]').click();
         await panel.waitForFunction(() => document.querySelectorAll("#panelQuota .pq-card").length === 2);
         const pq = await panel.evaluate(() => [...document.querySelectorAll("#panelQuota .pq-card")].map((c) => ({ text: c.querySelector(".pq-user").textContent, title: c.title, user: c.querySelector(".pq-user").title })));
         // the account in its own tooltip, the card's naming its labels (#4677)
