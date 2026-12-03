@@ -51,7 +51,7 @@ permissions:
 
 jobs:
   matrix:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       shards: ${{ steps.shards.outputs.shards }}
     steps:
@@ -64,6 +64,30 @@ jobs:
             exit 1
           fi
           echo "shards=$(jq -cn --argjson n "$SHARDS" '[range(1; $n + 1)]')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        id: fonts
+        if: startsWith(inputs.os || 'ubuntu-24.04', 'ubuntu-')
+        with:
+          path: ${{ runner.temp }}/ui-fonts
+          key: magpie-ui-fonts-noble-noto-cjk-v1
+
+      - name: Download CJK fonts once
+        if: startsWith(inputs.os || 'ubuntu-24.04', 'ubuntu-') && steps.fonts.outputs.cache-hit != 'true'
+        timeout-minutes: 12
+        run: |
+          mkdir -p "$RUNNER_TEMP/ui-fonts"
+          cd "$RUNNER_TEMP/ui-fonts"
+          apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=45 -o Acquire::https::Timeout=45 download fonts-noto-cjk
+
+      - uses: actions/upload-artifact@v4
+        if: startsWith(inputs.os || 'ubuntu-24.04', 'ubuntu-')
+        with:
+          name: ui-fonts
+          path: ${{ runner.temp }}/ui-fonts/*.deb
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
 
   test-ui:
     needs: matrix
@@ -129,10 +153,21 @@ jobs:
           path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
           key: ${{ steps.browsers.outputs.cache-primary-key }}
 
+      - uses: actions/download-artifact@v4
+        if: runner.os == 'Linux' && startsWith(inputs.os || 'ubuntu-24.04', 'ubuntu-')
+        with:
+          name: ui-fonts
+          path: ${{ runner.temp }}/ui-fonts
+
       - name: Install UI fonts
         if: runner.os == 'Linux'
-        timeout-minutes: 5
-        run: sudo apt-get install -y fonts-noto-cjk fonts-noto-color-emoji
+        timeout-minutes: 12
+        run: |
+          if [ -d "$RUNNER_TEMP/ui-fonts" ]; then
+            sudo dpkg -i "$RUNNER_TEMP"/ui-fonts/*.deb
+          else
+            sudo apt-get install -y fonts-noto-cjk
+          fi
 
       - name: Run this shard of the GUI suite
         shell: bash
