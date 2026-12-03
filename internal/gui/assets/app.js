@@ -23110,6 +23110,8 @@ addEventListener("pointercancel", barLifted, { capture: true, passive: true });
 addEventListener("pointermove", (e) => {
   if (panning && !panning.lifted && Math.hypot(e.clientX - panning.from[0], e.clientY - panning.from[1]) > 15) panning.far = true;
   if (e.buttons && downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) readerScrolls(250);
+  if (!e.buttons && e.isTrusted && held && e.target.closest?.(".view") === held.v &&
+      Math.hypot(e.clientX - held.x, e.clientY - held.y) > 8) held.pointerLeft = true;
 }, { capture: true, passive: true });
 addEventListener("keyup", panEnds, true);
 addEventListener("blur", panEnds);
@@ -23356,7 +23358,7 @@ addEventListener("click", (e) => {
   for (let n = from; n && n !== v; n = n.parentElement) {
     for (const m of [n, n.previousElementSibling, n.nextElementSibling]) if (m instanceof HTMLElement && m.offsetParent) chain.push([m, onScreen(m, v), pathIn(v, m)]);
   }
-  held = chain.length ? { v, chain, until: performance.now() + 4000, top: v.scrollTop < 1 } : null;
+  held = chain.length ? { v, chain, x: e.clientX, y: e.clientY, until: performance.now() + 4000, top: v.scrollTop < 1 } : null;
   heldSizes.disconnect();
   if (held) for (const c of v.children) if (!c.classList.contains("view-room")) heldSizes.observe(c);
   if (held && !holding) { holding = true; requestAnimationFrame(keepHeld); }
@@ -23376,7 +23378,7 @@ for (const v of document.querySelectorAll(".view")) {
     // out as the hold left it is put back as at rest, so the reader's run
     // is theirs a click before it too (issennknight: a profile opened, then
     // wheeled through, held still for 4s)
-    const h = held?.v === v && (redrawn(held) || performance.now() < held.relayoutUntil);
+    const h = held?.v === v && (redrawn(held) || !held.pointerLeft && performance.now() < held.relayoutUntil);
     if (!h && waitsBack(v)) return;
     if (held?.v === v) hold(held);
     else backToReader(v);

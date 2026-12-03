@@ -118,14 +118,16 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const pickKind = async (name) => { await reach(0); await kindPick.press("Enter"); await item(name).press("Enter"); };
         const pickScope = async (name) => { await reach(1); await scopePick.press("Enter"); await item(name).press("Enter"); };
         const add = async () => {
-          await page.locator(`${view} .lib-memadd`).click();
+          await page.locator(`${view} .lib-memadd`).press("Enter");
           await page.locator(`${view} textarea[data-lib="mem:new"]`).waitFor();
         };
         // saved: what it was sent with
         const remember = async (text) => {
           const n = sent.length;
           await page.locator(`${view} textarea[data-lib="mem:new"]`).fill(text);
-          await page.locator(`${view} .lib-memdetail .primary`).click();
+          const response = page.waitForResponse((reply) => reply.request().method() === "POST" && new URL(reply.url()).pathname === "/api/memory");
+          await page.locator(`${view} .lib-memdetail .primary`).press("Enter");
+          await response;
           await page.waitForFunction(() => !document.querySelector("#view-library .lib-memdetail"));
           assert.equal(sent.length, n + 1);
           const s = sent.at(-1);
@@ -134,8 +136,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         };
 
         // narrowed to the project: a preference still holds everywhere
-        await page.locator(`${view} .lib-memscope`).click();
-        await item("magpie").click();
+        await page.locator(`${view} .lib-memscope`).press("Enter");
+        await item("magpie").press("Enter");
         await page.waitForFunction(() => document.querySelectorAll("#view-library .lib-mems .lib-mem").length === 1);
         await add();
         assert.equal(await scopePick.textContent(), w.everywhere);

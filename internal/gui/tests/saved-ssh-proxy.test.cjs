@@ -112,7 +112,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await row.getByRole("button", { name: l.edit, exact: true }).click();
         await list.locator("details.proxy-advanced summary").click();
         await list.getByText(FP, { exact: false }).waitFor();
-        await list.getByRole("button", { name: l.trust, exact: true }).click();
+        await list.getByRole("button", { name: l.trust, exact: true }).press("Enter");
         await list.getByText(l.trusted, { exact: true }).waitFor();
         await list.getByRole("button", { name: l.save, exact: true }).press("Enter");
         await list.locator(".proxy-form").waitFor({ state: "detached" });

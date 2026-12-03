@@ -18,6 +18,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { watchViewScroll } = require("./reader.cjs");
 
 const assets = process.env.MAGPIE_AFTER_REDRAW_ASSETS || path.resolve(__dirname, "../assets");
 const LANGS = ["en", "zh", "zh-TW", "ja", "de"];
@@ -75,9 +76,13 @@ async function follows(p, view, what) {
   const r = await view.boundingBox();
   await p.mouse.move(r.x + r.width / 2, r.y + r.height * 0.6);
   const at = await view.evaluate((v) => v.scrollTop);
+  await p.evaluate(() => { window.viewScrollTrace.length = 0; });
   await wheels(p, 10, 30);
   const down = await rested(p, view);
-  assert(down >= at + 200, `${what}: ten wheels of 30px right after the click scroll the page: from ${at} to ${down}`);
+  if (down < at + 200) {
+    const trace = await p.evaluate(() => window.viewScrollTrace.slice(-45));
+    assert.fail(`${what}: ten wheels of 30px right after the click scroll the page: from ${at} to ${down}; ${JSON.stringify(trace)}`);
+  }
   await wheels(p, 10, -30);
   const up = await rested(p, view);
   assert(up <= down - 200, `${what}: and back up: from ${down} to ${up}`);
@@ -147,20 +152,21 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     t.after(() => browser.close());
     for (const lang of LANGS) for (const width of [420, 1000]) for (const name of Object.keys(CASES)) {
       if (name === "settings" && width !== 420) continue;
-      await t.test(`${name}, ${lang}, ${width}px`, async () => {
+      await t.test(`${name}, ${lang}, ${width}px`, async (scenario) => {
         const ctx = await browser.newContext({ viewport: { width, height: 600 }, reducedMotion: "reduce" });
+        scenario.after(() => ctx.close());
         const p = await ctx.newPage();
         p.setDefaultTimeout(8000);
         p.setDefaultNavigationTimeout(60000);
         const errors = [];
         p.on("pageerror", (e) => { if (!/^ResizeObserver loop/.test(e.message)) errors.push(e.message); });
         await p.addInitScript(DEAF);
+        await watchViewScroll(p, `view-${name}`, name === "usage" ? "usageTab" : name === "settings" ? "setTabs" : "agents");
         await p.route("**/*", server(lang));
         await CASES[name](p);
         const others = await p.evaluate(() => [document.scrollingElement, ...document.querySelectorAll(".view:not([hidden]) *")].filter((n) => n.scrollTop > 0 && !n.matches(".sess-menu *, .heat-grid, .led-hscroll")).map((n) => n.id || n.className));
         assert.deepEqual(others, [], "nothing but the view scrolls");
         assert.deepEqual(errors, []);
-        await ctx.close();
       });
     }
   });
