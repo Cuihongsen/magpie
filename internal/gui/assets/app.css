@@ -4334,6 +4334,7 @@ body:not(.side-nav) #addSheet > .row-head.stuck::before { opacity: 1; box-shadow
    kinds on GitHub, wider than a 420px window in Japanese, and Usage's
    chart metrics, wider than a 375px phone in German (#5869) */
 .segs.regions, .connect .segs, .pm-bar .segs, .led-bar .segs { max-width: 100%; overflow-x: auto; }
+.editor .segs.regions { flex-wrap: nowrap; }
 /* no scrollbar-width here: Chromium (WebView2) then drops every
    ::-webkit-scrollbar rule and draws Windows' classic bar, arrows and all,
    under the strip; the app's thin thumb instead, slimmer still */

@@ -23277,6 +23277,7 @@ function laid(h) {
 }
 const redrawn = (h) => !h.lay || Math.abs(h.v.scrollHeight - h.lay.sh) >= 1.5 || h.lay.at.some(([n, y]) => !n.isConnected || !(Math.abs(onScreen(n, h.v) + h.v.scrollTop - y) < 1.5));
 function hold(h) {
+  if (h.lay && redrawn(h)) h.relayoutUntil = performance.now() + 120;
   // held by what can be seen: an empty part (a row's value with nothing in it
   // yet) has no height, so "moved by less than half its height" below never
   // held, and Add to PATH on Settings' About slid the view 11px off its top
@@ -23383,7 +23384,7 @@ for (const v of document.querySelectorAll(".view")) {
     // out as the hold left it is put back as at rest, so the reader's run
     // is theirs a click before it too (issennknight: a profile opened, then
     // wheeled through, held still for 4s)
-    const h = held?.v === v && redrawn(held);
+    const h = held?.v === v && (redrawn(held) || performance.now() < held.relayoutUntil);
     if (held?.v === v) hold(held);
     else if (deaf && waitsBack(v)) return;
     else backToReader(v);
