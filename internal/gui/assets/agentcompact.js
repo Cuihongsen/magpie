@@ -6,6 +6,8 @@
 // every agent's row stays in Settings for when no agent holds it. app.js
 // imports this when an agent's sheet holds Long conversations, so it weighs
 // nothing on the core.
+import "./agentwindow.js";
+
 const compactFill = function (list, a) {
   const kind = kindOf(a);
   const row = el("div", "row pref agent-compact");
@@ -376,5 +378,5 @@ window.agentCompactFill = function (list, a, ids) {
   if (ids.includes("fullContextRow")) compactFill(list, a);
   for (const f of a.own || []) if (f.setting && !f.setting.advanced) list.append(settingRow(a, f));
   ownFieldsFold(list, a);
-  if (a.fields.length) import("./agentwindow.js").then(() => agentWindowFill(list, a), () => {});
+  if (a.fields.length) agentWindowFill(list, a);
 };
