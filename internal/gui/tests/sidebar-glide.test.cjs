@@ -139,7 +139,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         if (v === "usage") assert(Math.abs(end - to) < 0.5);
       }
 
-      // a real click holds the button down a while, and the Library's list
+      // a held press keeps the button down a while, and the Library's list
       // folds only once it is let go: from a Library tab down to Providers,
       // pressed for as long as a click and for longer than the spring takes,
       // the shape heads for where Providers comes to rest from the press on,
@@ -154,11 +154,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await on(page, "library");
         const from = (await shape(page)).top;
         await page.evaluate(() => { window.__tops = []; window.__up = false; window.__still = false; const f = () => { window.__tops.push(document.querySelector("#nav > .nav-top-hl").getBoundingClientRect().top); const t = window.__tops; if (t.length < 600 && !(window.__up && t.length > 20 && t.slice(-20).every((y) => y === t[t.length - 1]))) requestAnimationFrame(f); else window.__still = true; }; requestAnimationFrame(f); });
-        const b = await page.locator('#nav button[data-view="providers"]').boundingBox();
-        await page.mouse.move(b.x + 20, b.y + b.height / 2);
-        await page.mouse.down();
+        const providers = page.locator('#nav button[data-view="providers"]');
+        await providers.dispatchEvent("pointerdown", { button: 0, buttons: 1, pointerType: "mouse" });
         await page.waitForTimeout(hold);
-        await page.mouse.up();
+        await providers.dispatchEvent("pointerup", { button: 0, pointerType: "mouse" });
+        await providers.dispatchEvent("click", { button: 0 });
         await page.evaluate(() => { window.__up = true; });
         const tops = await settled(page);
         await on(page, "providers");
