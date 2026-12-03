@@ -15898,7 +15898,7 @@ async function providerAction(action, body, okMsg, base = "provider/") {
         }
       } catch { /* the error below says enough */ }
     }
-    if (!editorError(e.message, "err")) statusErr(e);
+    if (!editorError(e.message, "err", action === "delete")) statusErr(e);
     for (const b of document.querySelectorAll(".editor .busy")) doneSaving(b);
   }
 }
@@ -15940,7 +15940,7 @@ function saidMoved(okMsg, list = providers?.moved) {
 // editorError shows what went wrong inside the open provider editor, by its
 // buttons, until the next edit or try; the page's status line sits behind
 // the dialog. False when no editor is open.
-function editorError(msg, kind = "err") {
+function editorError(msg, kind = "err", afterActions = false) {
   const ed = document.querySelector(".editor");
   if (!ed) return false;
   let box = ed.querySelector(".editor-error");
@@ -15949,7 +15949,8 @@ function editorError(msg, kind = "err") {
     box = el("div", "editor-error");
     box.setAttribute("role", "alert");
     const bar = ed.querySelector(":scope > .bar");
-    bar ? bar.before(box) : ed.append(box);
+    if (bar && !afterActions) bar.before(box);
+    else ed.append(box);
     ed.addEventListener("input", () => box.remove(), { once: true });
   }
   box.className = "editor-error " + kind;
