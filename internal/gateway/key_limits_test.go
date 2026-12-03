@@ -299,6 +299,13 @@ func TestRestingKeyReadAgainInAnOrderedGroup(t *testing.T) {
 		fmt.Fprintf(w, `{"isValid":true,"mode":"quota_limited","status":"active","rate_limits":[{"window":"7d","limit":%d,"used":800,"remaining":%d,"reset_at":%q}]}`, l, l-800, week)
 	}))
 	defer relay.Close()
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if !provider.WaitForBackgroundReadsForTest(ctx) {
+			t.Error("allowance refresh still running at test shutdown")
+		}
+	}()
 	for _, p := range []provider.Provider{
 		{ID: "ko", Name: "KO", Key: "sk-one", Models: []string{"gpt-6-astra"}, Responses: relay.URL + "/v1", BalanceURL: relay.URL + "/v1/usage"},
 		{ID: "kx", Name: "KX", Key: "sk-x", Models: []string{"gpt-6-astra"}, Responses: "http://127.0.0.1:1/v1"},

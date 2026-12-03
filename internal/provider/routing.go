@@ -418,6 +418,22 @@ func goRead(f func()) {
 	}()
 }
 
+func WaitForBackgroundReadsForTest(ctx context.Context) bool {
+	for {
+		readsOut.Lock()
+		count, idle := readsOut.n, readsOut.idle
+		readsOut.Unlock()
+		if count == 0 {
+			return true
+		}
+		select {
+		case <-idle:
+		case <-ctx.Done():
+			return false
+		}
+	}
+}
+
 // Allowance is an account's allowance windows as last known.
 type Allowance []Limit
 
