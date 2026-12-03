@@ -67,6 +67,7 @@ jobs:
     name: test-ui (${{ inputs.os || 'ubuntu-latest' }}, shard ${{ matrix.shard }}/${{ inputs.shards || 32 }})
     strategy:
       fail-fast: false
+      max-parallel: ${{ inputs.only && 3 || 12 }}
       matrix:
         shard: ${{ fromJSON(needs.matrix.outputs.shards) }}
     runs-on: ${{ inputs.os || 'ubuntu-latest' }}
