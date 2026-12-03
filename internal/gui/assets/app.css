@@ -6142,10 +6142,7 @@ body .row.agent .ag-prefs .row.pref .who { display: block; }
 .editor .prov-prefs .row.pref { position: relative; }
 .editor .prov-prefs .row.pref > .who > * { grid-column: 1 / -1; }
 .editor .prov-prefs .row.pref > .who > .name { grid-column: 1; grid-row: 1; }
-.editor .prov-prefs .row.pref > :not(.who) { grid-column: 2; grid-row: 1; justify-self: end; min-width: 0; margin-left: 0; }
-/* its width is the grid track's: .prefs .val's 60% of an auto track read as the
-   least, and a switch's buttons stacked (Xia5ai on X) */
-.editor .prov-prefs .row.pref > .val { max-width: 100%; }
+.editor .prov-prefs .row.pref > :not(.who) { grid-column: 2; grid-row: 1; justify-self: end; min-width: 0; max-width: 100%; margin-left: 0; }
 .editor .prov-prefs .row.pref .name { font-size: 12.5px; font-weight: calc(400 + var(--ui-shift, 0)); line-height: 24px; white-space: normal; overflow-wrap: anywhere; }
 .editor .prov-prefs .row.pref .sub { font-size: 11px; line-height: 16px; color: var(--fg-2); margin-top: 0; white-space: normal; }
 /* a time and its picks fit the editor's narrower column: they wrap, at its end */
@@ -6165,6 +6162,7 @@ body .row.agent .ag-prefs .row.pref .who { display: block; }
    the switch ran past its column and over its name */
 .editor .prov-prefs .segs { min-width: 0; max-width: 100%; flex-wrap: wrap; }
 .editor .prov-prefs .segs .opt { white-space: normal; height: auto; min-height: 22px; }
+.editor .prov-prefs .warm-now-go { white-space: normal; overflow-wrap: anywhere; }
 /* the editor's Claude Code runs as row switches it; magpie web as a
    gateway has that row's switch off, so this one shows there */
 /* Settings' search finds them; not searching, the links stay out */
