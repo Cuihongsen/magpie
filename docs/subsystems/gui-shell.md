@@ -73,6 +73,11 @@ again. The value is centred in the row and moves inside it as the field
 opens, so holding the value itself scrolled a Settings page that was
 already scrolled (#6739; `update-mirror.test.cjs`).
 
+The Automatic updates switch also marks its value `data-unrolls`. When
+turning automatic updates off adds a line to the Version row above, the
+hold uses the switch's whole row, so Settings stays at its top on narrow
+windows (`update-auto.test.cjs`).
+
 ### First opening of an agent's Details
 
 In the main window, `expandLink` in

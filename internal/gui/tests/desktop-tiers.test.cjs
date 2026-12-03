@@ -75,10 +75,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       t.after(() => browser.close());
       await page.goto("http://magpie.test/");
       await page.locator(cd).waitFor();
-      await page.locator(`${cd} .ag-link`).click();
+      await page.locator(`${cd} .ag-link`).press("Enter");
 
       const square = page.locator(`${cd} .ag-exp .field.extra[data-key="tiers"]`);
-      assert.equal(await square.count(), 1, "no tiers square");
+      await square.waitFor();
       assert.ok((await square.getAttribute("aria-label")).startsWith(w.summary), await square.getAttribute("aria-label"));
       const y = await page.evaluate(() => scrollY);
       await square.click();

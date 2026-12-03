@@ -20416,8 +20416,10 @@ function renderSettings() {
   // hidden by its × for 3 days: updatesource.js's pillQuiet says so
   // whether magpie asks for a newer version by itself, and how often;
   // off, only the version row's Check asks (#472)
-  row(t("Automatic updates"), t("Checks for a newer magpie by itself"),
-    "", segsOO(!s.noAutoUpdate, (v) => savePrefs({ ...keep, noAutoUpdate: !v }))).classList.add("update-auto-row");
+  const autoRow = row(t("Automatic updates"), t("Checks for a newer magpie by itself"),
+    "", segsOO(!s.noAutoUpdate, (v) => savePrefs({ ...keep, noAutoUpdate: !v })));
+  autoRow.classList.add("update-auto-row");
+  autoRow.lastElementChild.dataset.unrolls = "";
   // kept in place while off, dimmed, its height the same (a row or a line
   // taken away would shorten the page under the click), for when they are
   // turned on again

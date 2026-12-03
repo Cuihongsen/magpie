@@ -139,7 +139,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           const otherName = await box(page.locator("#view-library .lib-server .name", { hasText: "notes" }));
           assert(Math.abs((who.height - nm.height) - (other.height - otherName.height)) <= 1, `first line as tall as another server's: ${who.height} (name ${nm.height}) vs ${other.height} (name ${otherName.height})`);
 
-          await ask.locator('.lib-browserask-pick[data-agent="codex"]').click();
+          await Promise.all([
+            page.waitForResponse((response) => new URL(response.url()).pathname === "/api/library/servers/agents"
+              && response.request().method() === "POST" && response.ok()),
+            ask.locator('.lib-browserask-pick[data-agent="codex"]').press("Enter"),
+          ]);
           await page.waitForFunction(() => document.querySelector('#view-library .lib-server .lib-agents .lib-ag[data-agent="codex"]')?.getAttribute("aria-pressed") === "true");
           assert.deepEqual(f.posts, [{ name: "magpie-browser", agents: ["codex"] }]);
           // asked and answered: the editor didn't open, and the row asks no more

@@ -150,9 +150,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     const browser = await launch();
     t.after(() => browser.close());
     for (const lang of ["en", "zh", "zh-TW", "ja", "de"]) for (const width of [1180, 420]) {
-      await t.test(`${lang} ${width}`, async () => {
+      await t.test(`${lang} ${width}`, async (st) => {
         const [npmIn, letNPM] = held();
         const { ctx, page, errors } = await open(browser, lang, { github: Promise.resolve(), npm: npmIn }, true, width);
+        st.after(() => {
+          letNPM();
+          return ctx.close();
+        });
         await page.setViewportSize({ width, height: 420 });
         const view = page.locator("#view-plugins");
         await view.locator(".pm-recs .pm-rec.ghost").waitFor();
@@ -167,8 +171,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.mouse.move(x, y);
           await page.mouse.wheel(0, Math.max(-100, Math.min(100, distance)));
           await page.waitForFunction((scroll) => document.querySelector("#view-plugins").scrollTop !== scroll, was, { timeout: 800 }).catch(() => {});
+          await page.waitForFunction(() => !readerTurn());
         }
-        await page.waitForFunction(() => !readerTurn());
         const before = await top();
         assert(before < 120 && before > -40, `the shelf near the top: ${before}`);
         letNPM();
@@ -176,7 +180,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.waitForTimeout(400);
         assert(Math.abs((await top()) - before) <= 1, `the shelf moved: ${before} → ${await top()}`);
         assert.deepEqual(errors, []);
-        await ctx.close();
       });
     }
   });

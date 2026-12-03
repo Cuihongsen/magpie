@@ -89,8 +89,7 @@ for (const engine of engines) {
         assert.equal((await pick.textContent()).trim(), w.asks, "as Codex asks by default");
         assert.equal(await page.locator("select").count(), 0, "a native select");
         // only Codex's settings have it
-        await page.locator('.row.agent[data-id="claude"] .ag-link').click();
-        await page.locator('.row.agent[data-id="claude"] .ag-prefs').waitFor();
+        await openAgentSettings(page, "claude");
         assert.equal(await page.locator('.row.agent[data-id="claude"] #codexServiceTierRow').count(), 0, "the row in Claude Code's settings");
         await openAgentSettings(page);
         await pick.waitFor();
