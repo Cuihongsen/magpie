@@ -150,8 +150,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await open("Solo");
       await rclick(chip("solo-1"));
       await rowMenu.waitFor();
-      // its test, Copy model ID (81879b90) and image input, no API to pick
-      assert.equal(await rowMenu.getByRole("menuitem").count(), 3, "the test, the copy and image input only");
+      // its test, Copy model ID, image input and proxy, no API to pick
+      assert.equal(await rowMenu.getByRole("menuitem").count(), 4, "the test, the copy, image input and proxy only");
       assert.equal(await rowMenu.getByRole("menuitem", { name: /Asked on|协议/ }).count(), 0, "no API to pick");
       assert.deepEqual(errors, []);
     });

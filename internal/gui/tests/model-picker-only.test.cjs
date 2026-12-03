@@ -23,6 +23,7 @@ const KEPT = [
   ["plugins/gateway/keys.js", '"Models this key may use"', "the models, providers' every model, accounts, groups and re: patterns a gateway key is held to: an access list, several at once; moving it onto the shared picker is #2496"],
   ["plugins/gateway/keys.js", '"Models this limit counts"', "the models a key's limit counts, All models and providers' wildcards among them: a scope, several at once"],
   ["app.js", 't("Compact at {n}"', "which of one provider's model ids a Compact at size applies to, in its editor: a scope, several at once"],
+  ["quotagroups.js", '"Search models"', "the models a provider's quota group counts: a scope, several at once"],
   ["app.js", '"Model name in replies"', "how magpie names a model in its replies, a naming style, not a model"],
   ["app.js", '"What this model makes"', "a model's kind (chat, images…), not a model"],
   ["modelorder.js", '"API this model is asked on"', "the API a model is asked on, not a model"],
@@ -131,6 +132,7 @@ const KEEP_SEARCH = [
   ["modelfind.js", "Search models", "Model settings' search over a provider's models, to set them up"],
   ["plugins/gateway/client.js", "Find a model…", "the gateway's model list, to read and copy ids"],
   ["plugins/gateway/keys.js", "Search models, or type re: and a pattern", "a key's access list (KEPT)"],
+  ["quotagroups.js", "Search models", "a quota group's scope (KEPT)"],
   ["plugins/usage/client.js", "Search models, providers, sessions", "the usage ledger's search"],
 ];
 
