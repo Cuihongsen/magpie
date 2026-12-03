@@ -12008,7 +12008,13 @@ function renderModels(p) {
         const at = el("span", "mlimits");
         row.append(at);
         const fill = () => limits.push(...modelLimitsFill(at, m, p, () => drawReset()));
-        window.modelLimitsFill ? fill() : import("./modellimits.js").then(() => { fill(); limitsAgain(); }, () => {});
+        if (window.modelLimitsFill) fill();
+        else {
+          const owner = draft;
+          import("./modellimits.js").then(() => {
+            if (at.isConnected && owner === draft) { fill(); limitsAgain(); }
+          }, () => {});
+        }
         (draft.onLimits = draft.onLimits || {})[id] = limitsAgain;
       }
       // its cost, $ / 1M tokens (#819); empty: the list's
