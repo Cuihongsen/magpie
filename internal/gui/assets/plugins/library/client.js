@@ -10510,6 +10510,7 @@ magpie.plugin("library", (ctx) => {
     if (!folds) return list;
     const more = el("button", "lib-foundmore");
     more.type = "button";
+    more.dataset.unrolls = "";
     const chev = el("span", "chev");
     chev.append(svg(CHEV, 10, 1.8));
     more.append(el("span", "", open ? t("Show less") : t("Show {n} more", { n: rows.length - FOUND_SHOWN })), chev);

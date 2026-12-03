@@ -14,7 +14,7 @@
   // claude.ai can't serve
   var publishing = !!(C.caps.artifact || C.caps.self);
   var sockets = typeof WebSocket === "function";
-  var served = C.shared ? { permissions: true } : { db: !!C.caps.db, user: true, permissions: true, artifact: publishing, self: publishing, assets: !!C.caps.assets, sample: !!C.caps.sample, comments: !!C.caps.comments && !!C.origin, downloads: !!C.caps.downloads && !!C.origin, tts: !!C.caps.tts && !!C.origin && typeof Audio === "function", dictation: !!C.caps.dictation && !!C.origin && typeof MediaRecorder === "function", mcp: !!C.caps.mcp && !!C.origin && window.parent !== window, files: !!C.caps.files && !!C.origin && window.parent !== window, room: !!C.caps.room && sockets };
+  var served = C.shared ? { permissions: true } : { db: !!C.caps.db, user: true, permissions: true, artifact: publishing, self: publishing, assets: !!C.caps.assets, sample: !!C.caps.sample, comments: !!C.caps.comments && !!C.origin, downloads: !!C.caps.downloads && !!C.origin, tts: !!C.caps.tts && !!C.origin && typeof Audio === "function", mcp: !!C.caps.mcp && !!C.origin && window.parent !== window, files: !!C.caps.files && !!C.origin && window.parent !== window, room: !!C.caps.room && sockets };
   // levels, as the store and the room rank them
   var LEVELS = { view: 0, interact: 1, admin: 2, owner: 3 };
   var level = LEVELS.owner;
@@ -1103,6 +1103,7 @@
       if (e.source !== window.parent || e.origin !== C.origin || !d || d.magpie !== SH) return;
       switch (d.type) {
         case "hi":
+          served.dictation = !!C.caps.dictation && d.canRecord === true;
           if (d.grants && typeof d.grants.dictation === "string") dgrant = d.grants.dictation;
           if (d.grants && typeof d.grants.files === "string") fgrant = d.grants.files;
           if (d.grants && typeof d.grants.comments === "string") cgrant = d.grants.comments;
@@ -2784,6 +2785,7 @@
     if (!Object.prototype.hasOwnProperty.call(impls, name)) return later(function () { return null; });
     if (memo[name]) return memo[name];
     var wait = C.shared && (name === "db" || name === "user" || name === "room") ? whenSession(10000) : Promise.resolve();
+    if (name === "dictation" && C.caps.dictation) wait = whenShell();
     return (memo[name] = wait.then(function () {
       return later(function () {
         if (!served[name]) return null;

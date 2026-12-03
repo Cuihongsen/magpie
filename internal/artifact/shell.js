@@ -150,7 +150,7 @@
       case "hello":
         pageThere = true;
         pageFollows = !!d.follows;
-        toPage({ type: "hi", grants: grantsOf() });
+        toPage({ type: "hi", grants: grantsOf(), canRecord: canRecord() });
         toPage({ type: "mode", on: mode });
         sendPins();
         break;
@@ -722,13 +722,16 @@
     }
     if (p.voiced && !p.guessing && p.chunks.length && now - p.at >= 1200 && now - p.guessAt >= GUESS_EVERY) guess(s, p);
   }
+  function canRecord() {
+    return !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function" && typeof MediaRecorder === "function");
+  }
   function startDict(d) {
     if (dict) { if (!dict.ending && dict.stream) dState("listening"); return; }
     var lang = typeof d.language === "string" && /^[a-z]{2}(-[A-Za-z]{2})?$/.test(d.language) ? d.language : "";
     var s = { lang: lang, chain: Promise.resolve(), began: Date.now(), floor: 0, voiceAt: 0 };
     dict = s;
     dState("starting");
-    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) || typeof MediaRecorder !== "function") return endDict(s, "unavailable", "this browser can't record");
+    if (!canRecord()) return endDict(s, "unavailable", "this browser can't record");
     var g = grantOf();
     (g === "prompt" ? askDictation() : Promise.resolve(g)).then(function (a) {
       if (dict !== s) return;
