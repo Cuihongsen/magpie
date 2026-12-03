@@ -1320,7 +1320,7 @@ function renderUsage() {
       $("#usageAgents .us-other")?.focus({ preventScroll: true });
     };
     other.onclick = flip;
-    other.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } };
+    other.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); other.click(); } };
     box.append(other);
     if (inner) box.append(inner);
   });
@@ -1328,6 +1328,7 @@ function renderUsage() {
   hb.hidden = !hidden.length;
   if (!hidden.length) usageHidOpen = false;
   const line = hb.querySelector(".us-hidline"), hl = hb.querySelector(".list");
+  hl.dataset.unrolls = "";
   line.replaceChildren(el("span", "", t("{n} hidden", { n: hidden.length })), svg(CHEV, 11, 1.6));
   line.title = t("Hidden from this list only: their calls still count in the totals and the chart. Click to see them.");
   line.setAttribute("aria-expanded", String(usageHidOpen));
