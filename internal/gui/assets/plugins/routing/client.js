@@ -2462,6 +2462,14 @@ function routingPage(part) {
     else { cap.textContent = c.s; cap.removeAttribute("title"); }
     rerun(cap, "in", "rtin"); capAt = performance.now();
   }
+  function showLiveAnswer() {
+    if (!cur?.done || pinned || rp || day) return false;
+    const reply = cur.tries.findIndex((tr) => tr.done && tryOk(tr));
+    if (reply < 0) return false;
+    capQ = [];
+    show({ s: answered(cur, reply), lo: true });
+    return true;
+  }
 
   // curve is a wire's S from (x0, y0) to (x3, y3), its bends at mx: one
   // cubic, cut into exact pieces of it about 1000 px tall (the middle ones
@@ -6231,7 +6239,7 @@ function routingPage(part) {
           await until(() => g !== gen || rt().done);
           if (g !== gen) break;
           r = rt();
-          say(answered(r, i), true);
+          if (rp || pinned) say(answered(r, i), true);
           renderAll();
           dot.classList.add("back");
           dot.setAttribute("r", 4);
@@ -6508,11 +6516,7 @@ function routingPage(part) {
     if (!pinned && !rp) cur = told();
     if (cur) {
       sync("back");
-      const reply = !pinned && !rp && cur.done ? cur.tries.findIndex((tr) => tr.done && tryOk(tr)) : -1;
-      if (reply >= 0) {
-        capQ = [];
-        show({ s: answered(cur, reply), lo: true });
-      }
+      showLiveAnswer();
     } else empty();
     for (const r of underWay()) play(r.id);
     renderAll();
@@ -6768,6 +6772,7 @@ function routingPage(part) {
           // back in sight, those still under way fly, not all that came
           for (const id of (back ? fresh.filter((id) => !routes.get(id).done) : fresh).slice(-4)) pPlay(id);
           if (back && seen && shown()) for (const u of underWay()) if (!playing.has(u.id)) play(u.id);
+          if (d.routes.some((r) => r.id === cur?.id && r.done)) showLiveAnswer();
           wake();
           renderAll();
         }
@@ -6794,7 +6799,7 @@ function routingPage(part) {
     for (const s of stats.children) s.lastChild.textContent = t(s.dataset.label);
     hubText();
     // the caption said before, said again in these words: it was set as text
-    if (loaded) { if (cur) { sync(true); renderAll(); capQ = []; say(affWhy(cur, true) || ruleWhy(cur, true) || firstWhy(cur)); } else empty(); }
+    if (loaded) { if (cur) { sync(true); renderAll(); capQ = []; if (!showLiveAnswer()) say(affWhy(cur, true) || ruleWhy(cur, true) || firstWhy(cur)); } else empty(); }
     renderGroups();
     renderPanel();
   }
