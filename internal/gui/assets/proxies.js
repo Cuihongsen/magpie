@@ -262,7 +262,7 @@ function proxyFormRow(done) {
       hk.append(fp);
       if (!f.trust) {
         const again = el("button", "text", t("Trust a new key"));
-        again.onclick = () => { keep(); f.trust = true; renderSettings(); };
+        again.onclick = () => { keep(); f.adv = adv.open; f.trust = true; renderSettings(); };
         hk.append(again);
       }
       inner.append(hk);

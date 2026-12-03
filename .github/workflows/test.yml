@@ -14,17 +14,34 @@ on:
           - xcode-27
           - macos-26
           - macos-15
+      listener_regression:
+        description: Repeat the gateway listener regression with the race detector
+        type: boolean
+        default: false
 
 # A running suite finishes so its results can guide the next fix.
 # A newer push still replaces a run that hasn't started.
 concurrency:
-  group: test-${{ github.ref }}-${{ inputs.macos_runner || 'xcode-27' }}
+  group: test-${{ github.ref }}-${{ inputs.listener_regression && github.run_id || inputs.macos_runner || 'xcode-27' }}
 
 permissions:
   contents: read
 
 jobs:
+  listener-regression:
+    if: inputs.listener_regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Repeat gateway listener regression under race detection
+        run: go test -race -tags nogui ./internal/gateway -run '^TestGatewayFollowsSharingChangedElsewhere$' -count=20
+
   test:
+    if: ${{ !inputs.listener_regression }}
     name: test (${{ matrix.os }}${{ matrix.part && format(', {0}', matrix.part) || '' }})
     # actions: write is for deleting the part's older Go cache on main
     permissions:
@@ -278,6 +295,7 @@ jobs:
           key: ${{ steps.gocache.outputs.key }}${{ github.run_id }}
 
   cli:
+    if: ${{ !inputs.listener_regression }}
     name: cli (${{ matrix.goos }}/${{ matrix.goarch }}, nogui)
     strategy:
       fail-fast: false

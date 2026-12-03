@@ -31,38 +31,33 @@ func listensAt(a net.Addr, to string) bool {
 // (gui's settings/lan); this one follows on the change, or on the next
 // look when changes can't be watched.
 func (s *Server) followSavedAddr(ctx context.Context) {
-	written := filememo.Written()
 	failed := ""
-	for {
+	for ctx.Err() == nil {
+		written := filememo.Written()
+		every := filememo.OthersEvery()
+		if !s.notAccepting.Load() {
+			s.lnMu.Lock()
+			ln := s.ln
+			s.lnMu.Unlock()
+			to := listenAddr()
+			if ln == nil || listensAt(ln.Addr(), to) {
+				failed = ""
+			} else if err := s.Relisten(); err != nil {
+				// said once a place, not on every look while it stays taken
+				if failed != to {
+					log.Printf("gateway: can't move to %s as settings say: %v", to, err)
+				}
+				failed = to
+			} else {
+				failed = ""
+				log.Printf("gateway: listening on %s, as settings say now", to)
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-beat.Next(filememo.OthersEvery()):
+		case <-beat.Next(every):
 		case <-written:
 		}
-		// subscribed before reading, so a write during the look wakes it again
-		written = filememo.Written()
-		// handing over (handover.go): the socket is the next magpie's
-		if s.notAccepting.Load() {
-			continue
-		}
-		s.lnMu.Lock()
-		ln := s.ln
-		s.lnMu.Unlock()
-		to := listenAddr()
-		if ln == nil || listensAt(ln.Addr(), to) {
-			failed = ""
-			continue
-		}
-		if err := s.Relisten(); err != nil {
-			// said once a place, not on every look while it stays taken
-			if failed != to {
-				log.Printf("gateway: can't move to %s as settings say: %v", to, err)
-			}
-			failed = to
-			continue
-		}
-		failed = ""
-		log.Printf("gateway: listening on %s, as settings say now", to)
 	}
 }
