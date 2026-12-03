@@ -12,7 +12,7 @@ on:
     inputs:
       os:
         description: Runner label
-        default: ubuntu-latest
+        default: ubuntu-24.04
         type: string
       checkout_ref:
         description: Reference to compare (defaults to the triggering commit)
@@ -67,13 +67,13 @@ jobs:
 
   test-ui:
     needs: matrix
-    name: test-ui (${{ inputs.os || 'ubuntu-latest' }}, shard ${{ matrix.shard }}/${{ inputs.shards || 32 }})
+    name: test-ui (${{ inputs.os || 'ubuntu-24.04' }}, shard ${{ matrix.shard }}/${{ inputs.shards || 32 }})
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.only && 3 || 12 }}
       matrix:
         shard: ${{ fromJSON(needs.matrix.outputs.shards) }}
-    runs-on: ${{ inputs.os || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.os || 'ubuntu-24.04' }}
     timeout-minutes: 120
     env:
       NODE_PATH: ${{ github.workspace }}/.github/ui-preview/node_modules
@@ -107,12 +107,21 @@ jobs:
         id: browsers
         with:
           path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
-          key: magpie-playwright-${{ runner.os }}-${{ runner.arch }}-${{ inputs.os || 'ubuntu-latest' }}-${{ hashFiles('.github/ui-preview/package.json') }}
+          key: magpie-playwright-${{ runner.os }}-${{ runner.arch }}-${{ inputs.os || 'ubuntu-24.04' }}-${{ hashFiles('.github/ui-preview/package.json') }}
+
+      - name: Install browser system dependencies
+        if: runner.os == 'Linux'
+        timeout-minutes: 15
+        working-directory: .github/ui-preview
+        run: |
+          printf '%s\n' 'Acquire::Retries "2";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
+            | sudo tee /etc/apt/apt.conf.d/99-magpie-ci
+          npx playwright install-deps chromium webkit
 
       - name: Install Chromium and WebKit
-        timeout-minutes: 25
+        timeout-minutes: 10
         working-directory: .github/ui-preview
-        run: npx playwright install --with-deps chromium webkit
+        run: npx playwright install chromium webkit
 
       - uses: actions/cache/save@v4
         if: steps.browsers.outputs.cache-hit != 'true'
