@@ -110,6 +110,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await go.waitFor();
           assert.equal((await go.textContent()).trim(), tr(locale, "Gateway keys"));
           await go.press("Enter");
+          await page.locator("#view-gateway").waitFor();
           await shown(page);
           assert.deepEqual(errors, []);
         }

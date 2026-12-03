@@ -227,7 +227,7 @@ function renderCORS(s) {
   if (origins.length && nav && !nav.hidden) {
     const go = el("button", "link", t("Gateway keys"));
     go.type = "button";
-    go.onclick = () => nav.click();
+    go.onclick = () => show("gateway");
     const line = el("div", "sub feat-go");
     line.append(go);
     who.append(line);
