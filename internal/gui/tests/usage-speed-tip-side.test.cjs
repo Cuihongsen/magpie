@@ -159,8 +159,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await tip.waitFor();
         await p.mouse.move(0, 0);
         await tip.waitFor({ state: "hidden" });
-        await p.mouse.move(svg.x + svg.width + 30, y);
-        await p.mouse.move(svg.x + svg.width - 2, y);
+        const right = latest.x + latest.width;
+        await p.mouse.move(Math.min(view.width - 1, right + 8), y);
+        await p.mouse.move(right - Math.min(2, latest.width / 2), y);
         await tip.waitFor();
         await check("into the latest from the right");
         await p.mouse.move(latest.x + latest.width / 2, y);

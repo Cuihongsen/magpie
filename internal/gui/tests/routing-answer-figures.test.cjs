@@ -117,6 +117,18 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             w: Math.round(box.getBoundingClientRect().width),
           };
         });
+        const waitForAnswer = async (account) => {
+          try {
+            await page.waitForFunction((text) => document.querySelector(".rt-cap .rt-done .who")?.textContent.includes(text), account);
+          } catch (error) {
+            const stage = await page.evaluate(() => ({
+              hidden: document.hidden,
+              caption: document.querySelector(".rt-cap")?.textContent,
+              rows: document.querySelector(".rt-accts")?.textContent,
+            }));
+            throw new Error(`Expected ${account} in the routing answer: ${JSON.stringify({ stage, errors, seq: live.seq, queued: live.queued.length, pending: live.pending.length })}`, { cause: error });
+          }
+        };
         await Promise.all([
           page.waitForRequest((request) => {
             const url = new URL(request.url());
@@ -129,7 +141,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await send(first(false));
         await page.waitForTimeout(1500);
         await send(first(true));
-        await page.waitForFunction(() => document.querySelector(".rt-cap .rt-done .who")?.textContent.includes("me@example.com"));
+        await waitForAnswer("me@example.com");
         const a = await card();
         assert.equal(a.mdl, M);
         assert.equal(a.eff, "high");
@@ -155,7 +167,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await send(second(false));
         await page.waitForTimeout(1500);
         await send(second(true));
-        await page.waitForFunction(() => document.querySelector(".rt-cap .rt-done .who")?.textContent.includes("a-much-longer-name"));
+        await waitForAnswer("a-much-longer-name");
         const b = await card();
         assert.equal(b.eff, "low");
         assert.deepEqual(b.figs.map((f) => f[2]), [false, false, true, true, true], JSON.stringify(b.figs));

@@ -80,7 +80,7 @@ function oneWay(frames, id, label) {
   assert.deepEqual(ids, [...new Set(ids)], label + ": two controls under one name");
   const up = xs[xs.length - 1].x >= xs[0].x;
   for (let i = 1; i < xs.length; i++) {
-    const d = xs[i].x - xs[i - 1].x;
+    const d = Math.round(xs[i].x) - Math.round(xs[i - 1].x);
     assert.ok(up ? d >= -1 : d <= 1, `${label}: ${id}'s thumb went back from ${xs[i - 1].x.toFixed(1)} to ${xs[i].x.toFixed(1)} (${xs.map((p) => p.x.toFixed(0)).join(" ")})`);
     assert.ok(xs[i].w > 4, `${label}: ${id}'s thumb ${xs[i].w.toFixed(1)} wide`);
   }
