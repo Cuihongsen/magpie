@@ -15409,19 +15409,7 @@ function keyDead(k) {
 // more the filter holds back
 function keyFoldRows(p, fold) {
   const all = p.keyList;
-  const toggle = (control, open) => {
-    const list = control.closest(".accts.keys");
-    if (open) keysOpen[p.id] = { q: "" };
-    else delete keysOpen[p.id];
-    const editor = list.closest(".ebody");
-    const scroll = editor?.scrollTop ?? 0;
-    modalMark(list);
-    const fresh = renderKeyAccounts(p);
-    list.className = fresh.className;
-    list.replaceChildren(...fresh.childNodes);
-    list.querySelector(open ? ".keys-filter" : ".keys-more")?.focus(NO_SCROLL);
-    if (editor) editor.scrollTop = scroll;
-  };
+  const toggle = (control, open) => import("./keyfold.js").then((module) => module.toggleKeyFold(p, control, open), statusErr);
   if (!fold.open) {
     const more = el("button", "acc keys-more");
     more.dataset.provider = p.id;
@@ -20014,7 +20002,13 @@ function settingsUnread(e) { statusErr(e); if (!prefs && view === "settings") im
 // new).
 let prefsWrites = 0, prefsBusy = 0;
 // prefWrite: a Settings write of its own, the page drawn again either way
-function prefWrite(p) { return writingPrefs(p).then((ns) => { prefs = ns; renderSettings(); }).catch(settingsErr); }
+function prefWrite(p) {
+  return writingPrefs(p).then((ns) => {
+    if (held) held.relayoutUntil = performance.now() + 250;
+    prefs = ns;
+    renderSettings();
+  }).catch(settingsErr);
+}
 async function writingPrefs(p) {
   prefsWrites++;
   prefsBusy++;
@@ -23277,7 +23271,7 @@ function laid(h) {
 }
 const redrawn = (h) => !h.lay || Math.abs(h.v.scrollHeight - h.lay.sh) >= 1.5 || h.lay.at.some(([n, y]) => !n.isConnected || !(Math.abs(onScreen(n, h.v) + h.v.scrollTop - y) < 1.5));
 function hold(h) {
-  if (h.lay && redrawn(h)) h.relayoutUntil = performance.now() + 120;
+  if (h.lay && redrawn(h)) h.relayoutUntil = Math.max(h.relayoutUntil || 0, performance.now() + 120);
   // held by what can be seen: an empty part (a row's value with nothing in it
   // yet) has no height, so "moved by less than half its height" below never
   // held, and Add to PATH on Settings' About slid the view 11px off its top
@@ -23355,6 +23349,7 @@ addEventListener("click", (e) => {
   const at = anchor || (protoMenu?.box.contains(e.target) ? protoMenu.anchor : e.target);
   const v = at.closest?.(".view");
   if (!v || v.hidden) { held = null; return; }
+  if (e.isTrusted) putBack = putBack.filter((scroll) => scroll.v !== v);
   // a click before a frame holds the one before it first, and a scroll the
   // page hasn't heard of yet is put back, not kept as the reader's (#1554)
   if (held?.v === v) hold(held);
