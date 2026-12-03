@@ -6506,8 +6506,14 @@ function routingPage(part) {
     stopPlays();
     if (!loaded) return;
     if (!pinned && !rp) cur = told();
-    if (cur) sync("back");
-    else empty();
+    if (cur) {
+      sync("back");
+      const reply = !pinned && !rp && cur.done ? cur.tries.findIndex((tr) => tr.done && tryOk(tr)) : -1;
+      if (reply >= 0) {
+        capQ = [];
+        show({ s: answered(cur, reply), lo: true });
+      }
+    } else empty();
     for (const r of underWay()) play(r.id);
     renderAll();
   }
