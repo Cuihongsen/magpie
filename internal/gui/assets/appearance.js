@@ -77,6 +77,7 @@ function drawAccent(s, keep) {
   own.setAttribute("aria-haspopup", "dialog");
   own.setAttribute("aria-expanded", "false");
   if (mine) own.style.setProperty("--sw", now);
+  else own.innerHTML = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="8.25" stroke-width="1.5"/><path d="M9 5.75v6.5M5.75 9h6.5" stroke-width="1.5" stroke-linecap="round"/></svg>';
   own.onclick = () => protoMenu?.anchor === own ? closeProtoMenu() : colorPop(own, mine ? now : "", (v) => v !== now && pick(v));
   box.replaceChildren(...list, own);
 }

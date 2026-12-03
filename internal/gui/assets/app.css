@@ -3729,9 +3729,10 @@ body.window .ag-sk-icon { width: 22px; height: 22px; border-radius: 6px; }
 .accent-pick .swatch:active { transform: scale(.92); }
 .accent-pick .swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 /* not yet chosen, the own colour is an empty ring with a plus */
-.accent-pick .swatch.own:not(.on) { background: none; box-shadow: none; border: 1.5px solid var(--line); }
-/* the plus is drawn, not typed: a "+" glyph sits where its font puts it, off the circle's centre */
-.accent-pick .swatch.own:not(.on)::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(var(--muted), var(--muted)) center / 8px 1.5px no-repeat, linear-gradient(var(--muted), var(--muted)) center / 1.5px 8px no-repeat; }
+.accent-pick .swatch.own:not(.on) { background: none; box-shadow: none; }
+.accent-pick .swatch.own > svg { display: block; }
+.accent-pick .swatch.own circle { stroke: var(--line); }
+.accent-pick .swatch.own path { stroke: var(--muted); }
 /* the own colour's picker (colorPop): hues in four tones over a row of
    greys, and a hex field, in an app menu rather than the system's panel */
 .pop.color-pop { width: auto; max-height: none; padding: 10px; gap: 10px; border: 1px solid var(--line); }

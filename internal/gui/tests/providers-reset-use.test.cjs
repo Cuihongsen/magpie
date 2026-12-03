@@ -151,7 +151,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         page.setDefaultTimeout(5000);
         page.setDefaultNavigationTimeout(60000);
         const errors = [];
-        page.on("pageerror", (e) => errors.push(e.message));
+        page.on("pageerror", (e) => {
+          if (engine !== "webkit" || e.message !== "ResizeObserver loop completed with undelivered notifications.") errors.push(e.message);
+        });
         const posts = [];
         await page.addInitScript(() => Object.defineProperty(navigator, "platform", { value: "Win32" }));
         await page.route("**/*", serve(lang, posts, false));

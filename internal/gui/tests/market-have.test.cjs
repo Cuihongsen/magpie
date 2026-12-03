@@ -129,9 +129,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const ed = page.locator(".lib-editor");
         await ed.locator('input[placeholder="e.g. github"], input[placeholder="例如 github"]').fill("fetch");
         await ed.locator("textarea.lib-cmd").fill("uvx mcp-server-fetch");
-        const market = answered("servers");
-        await ed.getByRole("button", { name: words[lang].add, exact: true }).click();
-        await market;
+        await Promise.all([
+          page.waitForResponse((r) => new URL(r.url()).pathname === "/api/library/servers/save" && r.ok()),
+          answered("servers"),
+          ed.getByRole("button", { name: words[lang].add, exact: true }).press("Enter"),
+        ]);
         await card("mcp", "fetch").locator(".mk-have").waitFor();
       });
 
