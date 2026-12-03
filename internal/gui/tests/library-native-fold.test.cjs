@@ -13,6 +13,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach, pickItem } = require("./reader.cjs");
 const { strings } = require("./strings.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
@@ -83,7 +84,6 @@ const TABS = [
   ["subagents", 7, null],
 ];
 
-const inView = (b) => b.evaluate((e) => { const r = e.getBoundingClientRect(), v = e.closest(".view").getBoundingClientRect(); return r.top >= v.top && r.bottom <= v.bottom; });
 const scrolled = (page) => page.evaluate(() => [window.scrollX, window.scrollY, ...[...document.querySelectorAll("*")].filter((e) => e.scrollTop || e.scrollLeft).map((e) => `${e.className}:${e.scrollTop},${e.scrollLeft}`)].join(" "));
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
@@ -124,12 +124,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           // the click shows every row, in place
           // at a phone's width the button is below the fold: the reader
           // wheels down to it (a script's scroll the page puts back)
-          await page.mouse.move(width / 2, 450);
-          for (let i = 0; i < 20 && !(await inView(more)); i++) { await page.mouse.wheel(0, 120); await page.waitForTimeout(60); }
-          assert(await inView(more), "the button never came into view");
-          await page.waitForTimeout(400);
+          await reach(page, more);
           const before = await scrolled(page);
-          await more.click();
+          await pickItem(page, more);
           await page.waitForFunction((n) => document.querySelectorAll("#view-library .lib-nativebox .lib-native").length === n, total);
           assert.equal((await more.textContent()).trim(), tr(lang, "Show less"));
           assert.equal(await more.getAttribute("aria-expanded"), "true");

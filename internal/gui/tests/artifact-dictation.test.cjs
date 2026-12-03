@@ -66,6 +66,17 @@ window.log = [];
 const MIC = `(() => {
   if (window.top !== window) return;
   window.__mic = { calls: 0, deny: false, gain: null };
+  if (typeof window.MediaRecorder !== "function") {
+    window.MediaRecorder = class {
+      static isTypeSupported(type) { return type.startsWith("audio/webm"); }
+      emit() { this.ondataavailable?.({ data: new Blob(["fixture recording"], { type: "audio/webm" }) }); }
+      start(interval) { this.timer = setInterval(() => this.emit(), interval); }
+      stop() {
+        clearInterval(this.timer);
+        queueMicrotask(() => { this.emit(); this.onstop?.(); });
+      }
+    };
+  }
   // on the prototype: WebKit may hand out a new navigator.mediaDevices
   // wrapper later, without a property set on the old one
   const md = window.MediaDevices ? MediaDevices.prototype : {};

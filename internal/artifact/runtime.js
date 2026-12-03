@@ -2228,7 +2228,8 @@
   // are the viewer's to allow, once for each artifact, in the shell;
   // every other capability is granted with the page
   var cAsks = served.comments && !composerOnly;
-  var asksViewer = served.dictation || served.mcp || served.files || cAsks;
+  function mayAskViewer() { return served.dictation || served.mcp || served.files || cAsks; }
+  var asksViewer = framed && !!C.caps.dictation || mayAskViewer();
   function mState(server) {
     if (!served.mcp || !shellUp) return "unavailable";
     if (server === null) {
@@ -2282,9 +2283,11 @@
       }).then(function () { return states(list); });
     },
     manage: function () {
-      if (!asksViewer) return Promise.reject(dbError("unavailable", "this page has nothing for the viewer to allow: what it may do is set when it is published"));
+      var unavailable = "this page has nothing for the viewer to allow: what it may do is set when it is published";
+      if (!asksViewer) return Promise.reject(dbError("unavailable", unavailable));
       return whenShell().then(function (up) {
         if (!up) throw dbError("unavailable", "the Permissions panel is in magpie's viewer: open the page in its own tab");
+        if (!mayAskViewer()) throw dbError("unavailable", unavailable);
         return viaShell("perms", { serves: { dictation: !!served.dictation, mcp: !!served.mcp, files: !!served.files, comments: !!cAsks } });
       }).then(function () {});
     },
