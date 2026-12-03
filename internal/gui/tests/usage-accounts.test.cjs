@@ -7,6 +7,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { openUsageTab } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const totals = (rows) => ({
@@ -84,7 +85,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
       // Overview: one row per provider and account, the unrecorded one named so
       await page.locator("#usageAccounts .row").first().waitFor();
-      assert.equal(await page.locator("#usageAccountsHead").isHidden(), false);
+      await page.locator("#usageAccountsHead").waitFor();
       assert.equal((await page.locator("#usageAccountsHead .label").textContent()).trim(), w.head);
       assert.deepEqual(await page.locator("#usageAccounts .name").allTextContents(), ["a@example.com", "b@example.com", w.none, "a@example.com"]);
       assert.deepEqual(await page.locator("#usageAccounts .sub").evaluateAll((s) => s.map((x) => x.textContent.split(" · ")[0])), ["Codex", "Codex", "Codex", "Claude"]);
@@ -93,7 +94,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert(await page.locator("#usageAccounts .row").evaluateAll((rs) => rs.every((r) => parseFloat(getComputedStyle(r).borderLeftWidth) === 0)));
 
       // Requests: the Account filter asks for one account's calls
-      await page.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+      await openUsageTab(page, "requests");
       await page.locator(".led tbody tr").first().waitFor();
       assert.equal(await page.locator("#ledAccount").isHidden(), false);
       assert.equal((await page.locator("#ledAccount").textContent()).trim(), w.all);

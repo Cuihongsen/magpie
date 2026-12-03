@@ -2574,6 +2574,7 @@ function cliTag(a) {
   }
   // only the Claude Code Desktop's Code tab runs (cybercaius, young02036)
   if (c.inDesktop) {
+    box.classList.add("in-desktop");
     const v = el("span", "ag-ver ag-app", t("In Claude Desktop"));
     v.title = (c.desktopVersion ? t("Claude Code {v}, included in Claude Desktop", { v: c.desktopVersion }) + "\n" : "")
       + t("No Claude Code of its own is installed here: Claude Desktop's Code tab runs this one, reading this {path}. Its Code sessions in WSL use the WSL card.", { path: a.path || "~/.claude/settings.json" });

@@ -10,6 +10,7 @@ let gatewayAccountNames = {};
 // (LeiWang_2000 on X), for the badges' words
 let gatewayAccountGroups = [];
 let gatewayKeysRead = 0;
+let gatewayKeysLoading = 0;
 // gatewayKeysErr is why the list couldn't be read, said in its place until
 // a read works: a redraw of the page (the providers' poll) keeps it
 let gatewayKeysErr = "";
@@ -59,6 +60,7 @@ async function selectConnectKey(id) {
 }
 async function loadGatewayKeys() {
   const read = ++gatewayKeysRead;
+  gatewayKeysLoading++;
   try {
     const out = await api("caller-keys");
     if (read !== gatewayKeysRead) return;
@@ -75,6 +77,8 @@ async function loadGatewayKeys() {
     if (gatewayKeys !== null) return status(t(e.message), "err");
     gatewayKeysErr = e.message;
     renderGatewayKeys();
+  } finally {
+    gatewayKeysLoading--;
   }
 }
 
@@ -87,7 +91,7 @@ async function loadGatewayKeys() {
 // it changed, and not while a key is being added, renamed or its limit
 // edited, nor while an action is on its way.
 async function refreshGatewayKeys() {
-  if (gatewayKeys === null || gatewayKeysBusy) return;
+  if (gatewayKeys === null || gatewayKeysBusy || gatewayKeysLoading) return;
   const read = ++gatewayKeysRead;
   let out;
   try { out = await api("caller-keys"); } catch { return; }

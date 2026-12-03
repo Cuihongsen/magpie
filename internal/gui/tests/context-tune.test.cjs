@@ -15,8 +15,15 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach, pickItem } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
+async function commitTune(page, button, action) {
+  await reach(page, button);
+  const completed = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api/tune/${action}`);
+  await pickItem(page, button);
+  await completed;
+}
 const curve = (lo, hi, best) => {
   const pts = [];
   for (let v = lo; v <= hi; v += 10000) pts.push({ value: v, cost: 1e9 + Math.abs(v - best) * 3000, compacts: Math.round(9e6 / v) });
@@ -889,7 +896,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           return out;
         });
         assert.deepEqual(over, []);
-        await go.click();
+        await commitTune(page, go, "apply");
         await page.locator(".ctx-tune-row.done .ctx-chip.good").waitFor();
         assert.deepEqual(posts.map((b) => [b.path, b.agent, b.knob, b.value]), [["/api/tune/apply", "codex", "compact", "170000"]]);
         assert.deepEqual([...new Set(asked)], [days], "the range shown is asked again");
@@ -947,7 +954,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const go = row.locator(".ctx-tune-foot button.primary");
         await go.waitFor();
         assert.equal(await go.innerText(), use170[lang]);
-        await go.click();
+        await commitTune(page, go, "apply");
         const undo = row.locator(".ctx-tune-foot button.text:not(.primary)", { hasText: undoName[lang] });
         await undo.waitFor();
         assert.equal(await row.locator(".ctx-tune-foot .ctx-chip").innerText(), inUse[lang]);
@@ -964,7 +971,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           return out;
         });
         assert.deepEqual(over, []);
-        await undo.click();
+        await commitTune(page, undo, "undo");
         await go.waitFor();
         assert.equal(await go.innerText(), use170[lang]);
         assert.deepEqual(posts.map((b) => [b.path, b.agent, b.knob, b.value]), [["/api/tune/apply", "codex", "compact", "170000"], ["/api/tune/undo", "codex", "compact", ""]]);

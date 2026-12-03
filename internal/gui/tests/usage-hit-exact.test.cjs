@@ -148,7 +148,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           // the request's details say it in words, at a phone's width too
           for (const width of [1600, 420]) {
             await p.setViewportSize({ width, height: 900 });
-            const box = await reader.openRequest(p, rows.nth(3));
+            await rows.nth(3).press("Enter");
+            const box = p.locator("#ledReqPane .led-detail");
+            await box.waitFor();
             const speed = box.locator("dt", { hasText: await say("Speed") });
             await speed.waitFor();
             assert.equal(await speed.evaluate((d) => d.nextElementSibling.textContent), "— " + why);

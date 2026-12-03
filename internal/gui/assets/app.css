@@ -934,6 +934,7 @@ body.window .row.agent .who { display: flex; align-items: center; gap: 7px; cont
    name cut (it was "C." beside a full pill at the window's first width) */
 body.window .row.agent .who .name { flex: 0 0 auto; max-width: 100%; }
 body.window .row.agent .who .ag-cli { flex: 0 1 auto; overflow: hidden; }
+body.window .row.agent.conn .who .ag-cli.in-desktop { flex: 1 1 0; }
 @container (max-width: 250px) {
   body.window .row.agent .ag-up { padding: 0 6px; }
   body.window .row.agent .ag-up > span { display: none; }

@@ -86,8 +86,19 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     await page.route("**/*", fixture("en", "light", [], { lan: true, web: true }));
     await page.goto("http://magpie.test/?view=gateway");
     await page.locator("#gatewayKeys .acc[data-key]").nth(2).waitFor();
-    await page.route("**/api/caller-keys", (route) => route.fulfill({ status: 500, json: { error: "gateway keys unreadable" } }));
-    await page.evaluate(() => loadGatewayKeys());
+    let release, began;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const inFlight = new Promise((resolve) => { began = resolve; });
+    await page.route("**/api/caller-keys", async (route) => {
+      began();
+      await gate;
+      return route.fulfill({ status: 500, json: { error: "gateway keys unreadable" } });
+    });
+    const load = page.evaluate(() => loadGatewayKeys());
+    await inFlight;
+    await page.evaluate(() => { void refreshGatewayKeys(); });
+    release();
+    await load;
     await page.waitForFunction(() => document.body.textContent.includes("gateway keys unreadable"));
     assert.equal(await page.locator("#gatewayKeys .acc[data-key]").count(), 3, "the keys read before stay");
     assert.equal(await page.locator("#gatewayKeys .none").count(), 0);
