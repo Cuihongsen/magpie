@@ -8436,7 +8436,14 @@ function accountProxiesOfDraft() {
 // part keyrates.js draws for a provider with two or more keys (f)
 // (on: two keys or more, unless said); a relay's top-up rate
 // (@YIXIE233 on X) is drawn there too
-const keyRateField = (p, f = "keyPriceRateField", on = p?.keyList?.length > 1, at = el("span")) => on ? (import("./keyrates.js").then(() => at.isConnected && at.replaceWith(...window[f](p)), () => {}), [at]) : [];
+function keyRateField(p, field = "keyPriceRateField", on = p?.keyList?.length > 1, at = el("span")) {
+  if (!on) return [];
+  const owner = draft;
+  import("./keyrates.js").then(() => {
+    if (draft === owner && at.isConnected) at.replaceWith(...window[field](p));
+  }, () => {});
+  return [at];
+}
 
 // headers as ordered [name, value, json?] rows that survive a redraw; headersOf folds them back
 function headerRows(obj) {

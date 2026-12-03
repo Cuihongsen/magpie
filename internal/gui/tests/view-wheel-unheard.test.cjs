@@ -71,7 +71,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const view = p.locator("#view-agents");
         await p.goto("http://magpie.test/?view=agents");
         await p.locator("#view-agents .ag-lead").first().waitFor();
-        await rested(p, view);
+        const start = await rested(p, view);
         const over = await view.evaluate((v) => v.scrollHeight - v.clientHeight);
         assert(over > 400, `the page must be tall enough to scroll: ${over}`);
         const r = await view.boundingBox();
@@ -82,13 +82,16 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         for (let i = 0; i < 10; i++) { await p.mouse.wheel(0, 20); await p.waitForTimeout(16); }
         // a wheel turned slowly, a notch every 400ms (a run broken on a loaded
         // Mac looks the same): every notch still lands
-        const before = await rested(p, view);
+        const fastDown = await rested(p, view);
         for (let i = 0; i < 5; i++) { await p.mouse.wheel(0, 20); await p.waitForTimeout(400); }
-        assert(await rested(p, view) >= before + 95, "five slow notches of 20px land");
+        const slowDown = await rested(p, view);
         for (let i = 0; i < 5; i++) { await p.mouse.wheel(0, -20); await p.waitForTimeout(400); }
         const down = await rested(p, view);
         assert.equal(await p.evaluate(() => window.__heard()), 0, "the page heard none of the wheels");
-        assert(down >= 190, `ten wheels of 20px scroll the view the page never heard them in: left at ${down}`);
+        const positions = JSON.stringify({ start, fastDown, slowDown, down });
+        assert(fastDown - start >= 190, `ten wheels of 20px scroll the view: ${positions}`);
+        assert(slowDown - fastDown >= 95, `five slow notches down land: ${positions}`);
+        assert(slowDown - down >= 95, `five slow notches up land: ${positions}`);
         // and back up
         for (let i = 0; i < 6; i++) { await p.mouse.wheel(0, -20); await p.waitForTimeout(16); }
         const up = await rested(p, view);
