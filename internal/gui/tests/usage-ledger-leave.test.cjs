@@ -89,8 +89,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       };
       // away to the Overview tab and back
       const awayByTab = async (p) => {
-        await (await tabAt(p, "usage")).click();
-        await (await tabAt(p, "requests")).click();
+        await (await tabAt(p, "usage")).press("Enter");
+        await (await tabAt(p, "requests")).press("Enter");
       };
       const allAgents = async (p, asked, what) => {
         await lastAsked(p, asked, (q) => !q.has("agent") && !q.has("route"), what);

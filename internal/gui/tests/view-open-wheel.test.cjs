@@ -105,6 +105,16 @@ const UPS = `{
 const HEARD = process.env.MAGPIE_OPEN_WHEEL_HEARD ? [process.env.MAGPIE_OPEN_WHEEL_HEARD] : ["late", "unheard"];
 const LANGS = ["en", "zh", "zh-TW", "ja", "de"];
 
+async function openView(page, name) {
+  const button = page.locator(`#nav button[data-view="${name}"]`);
+  if (await button.isVisible()) {
+    await button.click();
+    return;
+  }
+  await page.locator("#nav .nav-more").click();
+  await page.locator(`.nav-more-menu .pm-item[data-v="${name}"]`).click();
+}
+
 for (const engine of ["chromium", "webkit"]) {
   test(engine + ": a page scrolled as it opens keeps the reader's place when its data lands", { timeout: 900000 }, async (t) => {
     const browser = await (engine === "webkit" ? webkit : chromium).launch();
@@ -137,15 +147,15 @@ for (const engine of ["chromium", "webkit"]) {
         const view = p.locator("#view-" + name);
         // opened again: what it drew the first time is there while it reads again
         if (visit === "opened again") {
-          await p.locator(`#nav button[data-view="${name}"]`).click();
+          await openView(p, name);
           await p.waitForTimeout(1000);
-          await p.locator('#nav button[data-view="agents"]').click();
+          await openView(p, "agents");
           await p.waitForTimeout(300);
         }
         let release;
         gate.wait = new Promise((ok) => { release = ok; });
         gate.on = true;
-        await p.locator(`#nav button[data-view="${name}"]`).click();
+        await openView(p, name);
         await view.waitFor();
         await p.waitForTimeout(150);
         // every frame's place, and how far what was under the pointer the
