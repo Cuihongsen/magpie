@@ -126,8 +126,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const trigger = view.locator(target).first();
         await alignStrip(trigger);
         await reach(page, trigger);
-        if (Math.abs((await at()).bar) < 55) {
-          await wheel((await where()) > 120 ? 80 : -80);
+        const barStart = (await at()).bar;
+        if (Math.abs(barStart) < 110) {
+          await wheel(barStart >= 0 ? -140 : 140);
           await page.waitForFunction(() => !readerTurn());
           await reach(page, trigger);
         }
@@ -167,7 +168,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await view.locator(".pm-kinds .opt.on").getAttribute("data-seg") !== "", true);
         const seen = await page.evaluate(() => window.seen);
         const lo = Math.min(start, end.top), hi = Math.max(start, end.top);
-        assert.ok(hi - lo > 40, "the page had a way to go");
+        assert.ok(hi - lo > 40, `the page had a way to go: ${start} → ${end.top}, bar at ${barStart}`);
         assert.ok(seen.every((x) => x >= lo - 1 && x <= hi + 1), `it goes straight there (${start} to ${end.top}: ${[...new Set(seen)].join(",")})`);
         const between = new Set(seen.filter((x) => x > lo + 1 && x < hi - 1)).size;
         if (motion === "reduce") assert.equal(between, 0, "reduced motion goes there at once");
