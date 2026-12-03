@@ -13,6 +13,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach, pickItem } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const iso = (ms) => new Date(ms).toISOString();
@@ -65,7 +66,7 @@ function serve(lang, first, feed) {
 }
 
 async function open(scenario, browser, lang, width, first) {
-  const context = await browser.newContext({ viewport: { width, height: 900 } });
+  const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   page.setDefaultNavigationTimeout(60000);
@@ -161,7 +162,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.ok(!crumbs.includes(SESS.b.id.slice(0, 8)), crumbs);
 
           // a's block clicked: the card tells of a's newest, 105
-          await page.locator(".rt-ctx-s").nth(1).press("Enter");
+          const session = page.locator(".rt-ctx-s").nth(1);
+          await reach(page, session);
+          await pickItem(page, session);
           await page.waitForFunction(() => document.querySelectorAll(".rt-ctx-s")[1]?.getAttribute("aria-pressed") === "true");
           assert.ok((await page.locator(".rt-ctx .ctx-crumbs").textContent()).includes("#105"));
           assert.ok((await page.locator(".rt-ctx .ctx-crumbs").textContent()).includes(SESS.a.title.slice(0, 20)));
