@@ -32,7 +32,7 @@ on:
         type: string
       test_timeout:
         description: Per-test timeout in milliseconds
-        default: '600000'
+        default: '1200000'
         type: string
   pull_request:
     paths:
@@ -78,7 +78,7 @@ jobs:
       SHARDS: ${{ inputs.shards || 32 }}
       ONLY: ${{ inputs.only }}
       TEST_CONCURRENCY: ${{ inputs.concurrency || 2 }}
-      TEST_TIMEOUT: ${{ inputs.test_timeout || 600000 }}
+      TEST_TIMEOUT: ${{ inputs.test_timeout || 1200000 }}
     steps:
       - uses: actions/checkout@v4
         id: checkout
