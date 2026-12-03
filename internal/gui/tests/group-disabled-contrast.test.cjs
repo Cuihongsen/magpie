@@ -56,7 +56,14 @@ function serve(lang, theme, posts) {
 // drawn under it: its colour with every opacity above it, over the
 // backgrounds of the boxes it sits in, composited from the page down
 const contrast = (loc) => loc.evaluate((e) => {
-  const rgba = (c) => { const m = c.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m.length > 3 ? m[3] : 1]; };
+  const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const rgba = (color) => {
+    canvas.clearRect(0, 0, 1, 1);
+    canvas.fillStyle = color;
+    canvas.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
   const chain = [];
   for (let n = e; n; n = n.parentElement) chain.unshift(n);
   let bg = [255, 255, 255];

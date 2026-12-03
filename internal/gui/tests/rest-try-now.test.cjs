@@ -155,6 +155,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           const btn = row.getByRole("button", { name: b, exact: true });
           assert(await btn.evaluate((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), `${b} can't be reached`);
         }
+        await go.scrollIntoViewIfNeeded();
         const sc = await scrolled(page);
         await go.click();
         assert.deepEqual(await posted(lifted), [{ key: "relay#bbbbbbbbbb" }]);

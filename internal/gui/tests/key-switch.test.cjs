@@ -101,6 +101,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.equal(await b.evaluate((e) => getComputedStyle(e).opacity), "1", `${id}'s ${label} is hidden off the pointer`);
           await row(id).hover({ position: { x: 4, y: 4 } });
           assert.equal((await b.textContent()).trim(), label, `${id}'s switch`);
+          await b.scrollIntoViewIfNeeded();
           const box = await b.boundingBox();
           assert.ok(box && box.x >= 0 && box.x + box.width <= width, `${id}'s switch off the row: ${JSON.stringify(box)}`);
           const sc = await scrolled();
