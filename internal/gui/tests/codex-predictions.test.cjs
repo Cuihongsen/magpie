@@ -99,6 +99,27 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await browser.close();
         });
         await watchSettingsReads(page);
+        await page.addInitScript(() => {
+          const scroll = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+          window.predictionScroll = [];
+          const record = (kind, detail) => {
+            const view = document.getElementById("view-agents");
+            if (!view) return;
+            const row = document.getElementById("codexPredictionsRow");
+            window.predictionScroll.push([kind, view.scrollTop, view.scrollHeight, row?.getBoundingClientRect().top, detail]);
+          };
+          Object.defineProperty(Element.prototype, "scrollTop", {
+            ...scroll,
+            set(top) {
+              if (this.id === "view-agents") record("write", [top, new Error().stack?.split("\n").slice(1, 5)]);
+              scroll.set.call(this, top);
+            },
+          });
+          document.addEventListener("scroll", (event) => { if (event.target.id === "view-agents") record("scroll"); }, true);
+          for (const kind of ["pointerdown", "click", "focusin"]) {
+            document.addEventListener(kind, (event) => record(kind, event.target.id || event.target.className), true);
+          }
+        });
         await page.goto("http://magpie.test/?view=agents");
         await openAgentSettings(page); // on Codex's opened row, not in Settings (the owner, 10-20)
         const row = page.locator("#codexPredictionsRow");
@@ -121,6 +142,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // moved the page would show
         await wheelTo(page, pick, 200);
         const before = await view(page);
+        await page.evaluate(() => { window.predictionScroll.length = 0; });
         assert(before > 0, "the agents list must scroll to the row");
         const pickItem = async (s) => {
           await pick.click();
@@ -148,7 +170,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         for (const other of ["#codexTitlesPick button", "#codexDescriptionsPick button"])
           assert.equal((await page.locator(other).textContent()).trim(), want[lang].own, `${other} is its own setting`);
         await page.waitForTimeout(300);
-        assert.equal(await view(page), before, "picking a model scrolled the page");
+        const chosenTop = await view(page);
+        if (chosenTop !== before) {
+          assert.equal(chosenTop, before, "picking a model scrolled the page: " + JSON.stringify(await page.evaluate(() => window.predictionScroll.slice(-50))));
+        }
         assert.equal(await row.locator(".sub").count(), 0);
 
         // and back to the session's
