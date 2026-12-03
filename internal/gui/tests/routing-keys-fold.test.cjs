@@ -87,7 +87,8 @@ async function open(t, engine, lang, width = 1100) {
   await ready();
   // send sends the gateway's next trace update
   const send = (...routes) => {
-    const d = { mine: true, now: new Date().toISOString(), seq: ++live.seq, totals: { requests: live.seq }, routes };
+    const seq = ++live.seq;
+    const d = { mine: true, now: new Date().toISOString(), seq, totals: { requests: seq }, routes: routes.map((route) => ({ ...route, seq })) };
     const r = live.pending.shift();
     if (r) r.fulfill({ json: d }); else live.queued.push(d);
   };
