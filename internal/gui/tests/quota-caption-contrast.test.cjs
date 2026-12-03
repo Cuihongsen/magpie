@@ -68,10 +68,11 @@ const ratios = ([card, sels]) => {
       if (!e.getClientRects().length || !e.textContent.trim()) continue;
       let op = 1;
       for (let x = e; x; x = x.parentElement) op *= parseFloat(getComputedStyle(x).opacity);
-      const fg = rgb(getComputedStyle(e).color), bg = bgOf(e), a = fg.a * op;
+      const color = getComputedStyle(e).color;
+      const fg = rgb(color), bg = bgOf(e), a = fg.a * op;
       const mix = { r: fg.r * a + bg.r * (1 - a), g: fg.g * a + bg.g * (1 - a), b: fg.b * a + bg.b * (1 - a) };
       const L1 = lum(mix), L2 = lum(bg);
-      out.push({ sel, text: e.textContent.trim().slice(0, 24), ratio: (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05) });
+      out.push({ sel, text: e.textContent.trim().slice(0, 24), color, opacity: op, bg, ratio: (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05) });
     }
   }
   return out;
@@ -98,7 +99,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.locator(".subscription-card .quota-curve").first().waitFor();
           const caps = await page.evaluate(ratios, [".subscription-card", captions]);
           for (const sel of [".quota-reset", ".qc-range", ".qc-axis"]) assert.ok(caps.some((c) => c.sel === sel), `${where}: ${sel} shows`);
-          for (const c of caps) assert.ok(c.ratio >= 4.5, `${where}: ${c.sel} "${c.text}" reads at ${c.ratio.toFixed(2)}:1`);
+          for (const c of caps) assert.ok(c.ratio >= 4.5, `${where}: ${c.sel} "${c.text}" reads at ${c.ratio.toFixed(2)}:1 (${JSON.stringify(c)})`);
           const [fig] = await page.evaluate(ratios, [".subscription-card", [".quota-n"]]);
           assert.ok(fig, `${where}: a figure shows`);
           for (const c of caps) assert.ok(fig.ratio > c.ratio + 1.5, `${where}: the figure (${fig.ratio.toFixed(2)}:1) stands above ${c.sel} (${c.ratio.toFixed(2)}:1)`);
