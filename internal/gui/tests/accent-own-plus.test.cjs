@@ -47,7 +47,10 @@ async function plusInk(page, sw) {
     clip, animations: "disabled",
     style: "#accentPick .swatch.own::before, #accentPick .swatch.own::after { visibility: hidden !important; }",
   })).toString("base64");
-  return page.evaluate(async ({ png, ringPNG, clip }) => {
+  const groundPNG = (await page.screenshot({
+    clip, animations: "disabled", style: "#accentPick .swatch.own { visibility: hidden !important; }",
+  })).toString("base64");
+  return page.evaluate(async ({ png, ringPNG, groundPNG, clip, b }) => {
     const pixels = async (source) => {
       const image = new Image();
       image.src = "data:image/png;base64," + source;
@@ -61,6 +64,7 @@ async function plusInk(page, sw) {
     };
     const { data: all, width, height } = await pixels(png);
     const { data: ring } = await pixels(ringPNG);
+    const { data: ground } = await pixels(groundPNG);
     const scaleX = width / clip.width, scaleY = height / clip.height;
     const contrast = (data, i, other, j) =>
       Math.abs(data[i] - other[j]) + Math.abs(data[i + 1] - other[j + 1]) + Math.abs(data[i + 2] - other[j + 2]);
@@ -69,7 +73,7 @@ async function plusInk(page, sw) {
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (let py = 0; py < height; py++) for (let px = 0; px < width; px++) {
       const offset = (py * width + px) * 4;
-      const edge = contrast(ring, offset, ring, 0);
+      const edge = contrast(ring, offset, ground, offset);
       ringWeight += edge;
       ringX += edge * px;
       ringY += edge * py;
@@ -84,13 +88,15 @@ async function plusInk(page, sw) {
       maxY = Math.max(maxY, py);
     }
     if (!ringWeight || !inkWeight) return null;
+    const circle = { x: (ringX / ringWeight + 0.5) / scaleX, y: (ringY / ringWeight + 0.5) / scaleY };
     return {
       x: (inkX / inkWeight - ringX / ringWeight) / scaleX,
       y: (inkY / inkWeight - ringY / ringWeight) / scaleY,
       w: (maxX - minX + 1) / scaleX,
       h: (maxY - minY + 1) / scaleY,
+      circleOffset: { x: circle.x - (b.x + b.width / 2 - clip.x), y: circle.y - (b.y + b.height / 2 - clip.y) },
     };
-  }, { png, ringPNG, clip });
+  }, { png, ringPNG, groundPNG, clip, b });
 }
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {

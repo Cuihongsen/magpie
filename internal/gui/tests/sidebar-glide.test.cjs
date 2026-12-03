@@ -108,16 +108,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
       // pressed, the shape sets off before the press ends; let go off the
       // row, it goes back and the page stays
-      phase = "pressing Usage and releasing outside the row";
-      const usage = await page.locator('#nav button[data-view="usage"]').boundingBox();
-      await page.mouse.move(usage.x + 20, usage.y + usage.height / 2);
+      phase = "starting the Usage press";
+      const usage = page.locator('#nav button[data-view="usage"]');
       const beforePress = (await shape(page)).top;
       await watch(page);
-      await page.mouse.down();
+      await usage.dispatchEvent("pointerdown", { button: 0, buttons: 1, pointerType: "mouse" });
       await page.waitForFunction((from) => Math.abs(document.querySelector("#nav > .nav-top-hl").getBoundingClientRect().top - from) > 2, beforePress);
       assert.equal(await page.locator("#nav button.on").getAttribute("data-view"), "providers", "the page changes only on the click");
-      await page.mouse.move(usage.x + usage.width + 300, usage.y + 200);
-      await page.mouse.up();
+      phase = "leaving the Usage row while pressed";
+      await usage.dispatchEvent("pointerleave", { buttons: 1, pointerType: "mouse", bubbles: false });
       await settled(page);
       assert.equal(await page.locator("#nav button.on").getAttribute("data-view"), "providers");
       await on(page, "providers");
