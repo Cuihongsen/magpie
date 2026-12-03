@@ -23025,6 +23025,9 @@ function puttingBack(v, from, h) {
   if (mine.length < 3 && !(run?.v === v && run.d === d && at - run.at < 1000)) return;
   run = { v, d, at }; putBack = putBack.filter((p) => !mine.includes(p)); flings();
   for (const p of mine) v.scrollTop += p.by;
+  learnUnheardWheel();
+}
+function learnUnheardWheel() {
   if (!deaf) { deaf = true; try { localStorage.setItem("magpie.unheardWheels", "1"); } catch {} }
 }
 // Seen once (kept), a scroll at rest waits before it is put back; a second
@@ -23037,10 +23040,23 @@ const waits = new WeakMap();
 function waitsBack(v) {
   const d = Math.sign(Math.round(v.scrollTop - (readerAt.get(v) ?? 0))), w = waits.get(v);
   if (!d) return false;
-  clearTimeout(w?.t); waits.delete(v);
-  if (w?.d === d && w.h === v.scrollHeight && performance.now() - w.at < 80) { readerWay.set(v, d); readerLeaves(v); flings(); return true; }
-  const h = v.scrollHeight;
-  waits.set(v, { d, h, at: performance.now(), t: setTimeout(() => { waits.delete(v); if (d > 0 && h === v.scrollHeight && v.scrollTop + v.clientHeight >= h - 1) { readerWay.set(v, d); readerLeaves(v); } else if (!readerTurn() && held?.v !== v) { const from = v.scrollTop; backToReader(v); puttingBack(v, from, false); } }, 120) });
+  const h = v.scrollHeight, at = performance.now();
+  const similar = w?.d === d && w.h === h && at - w.at < 80;
+  if (similar && (deaf || w.repeated)) {
+    waits.delete(v);
+    learnUnheardWheel();
+    readerWay.set(v, d); readerLeaves(v); flings(); return true;
+  }
+  const pending = { d, h, at, repeated: similar };
+  waits.set(v, pending);
+  const restore = () => {
+    if (waits.get(v) !== pending) return;
+    waits.delete(v);
+    if (deaf && d > 0 && h === v.scrollHeight && v.scrollTop + v.clientHeight >= h - 1) { readerWay.set(v, d); readerLeaves(v); }
+    else if (!readerTurn() && held?.v !== v) { const from = v.scrollTop; backToReader(v); puttingBack(v, from, false); }
+  };
+  if (deaf || similar) setTimeout(restore, 120);
+  else requestAnimationFrame(() => requestAnimationFrame(restore));
   return true;
 }
 // Given back is what was put back after the reader's input was made (its
@@ -23383,7 +23399,7 @@ for (const v of document.querySelectorAll(".view")) {
     // wheeled through, held still for 4s)
     const h = held?.v === v && (redrawn(held) || performance.now() < held.relayoutUntil);
     if (held?.v === v) hold(held);
-    else if (deaf && waitsBack(v)) return;
+    else if (waitsBack(v)) return;
     else backToReader(v);
     puttingBack(v, from, h);
   }, { passive: true });

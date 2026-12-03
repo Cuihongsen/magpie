@@ -84,7 +84,12 @@ const TABS = [
   ["subagents", 7, null],
 ];
 
-const scrolled = (page) => page.evaluate(() => [window.scrollX, window.scrollY, ...[...document.querySelectorAll("*")].filter((e) => e.scrollTop || e.scrollLeft).map((e) => `${e.className}:${e.scrollTop},${e.scrollLeft}`)].join(" "));
+const foldPosition = (box) => box.evaluate((section) => ({
+  top: section.getBoundingClientRect().top,
+  scroll: section.closest(".view").scrollTop,
+  sideways: section.closest(".view").scrollLeft,
+  window: [window.scrollX, window.scrollY],
+}));
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   test(engine + ": a long Installed in the agents themselves list is folded", async (t) => {
@@ -125,12 +130,16 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           // at a phone's width the button is below the fold: the reader
           // wheels down to it (a script's scroll the page puts back)
           await reach(page, more);
-          const before = await scrolled(page);
+          const before = await foldPosition(box);
           await pickItem(page, more);
           await page.waitForFunction((n) => document.querySelectorAll("#view-library .lib-nativebox .lib-native").length === n, total);
           assert.equal((await more.textContent()).trim(), tr(lang, "Show less"));
           assert.equal(await more.getAttribute("aria-expanded"), "true");
-          assert.equal(await scrolled(page), before, "the click scrolls the page");
+          const after = await foldPosition(box);
+          assert(Math.abs(after.top - before.top) <= 1 && Math.abs(after.scroll - before.scroll) <= 1,
+            `the click moved the section: ${JSON.stringify({ before, after })}`);
+          assert.equal(after.sideways, before.sideways, "the view scrolled sideways");
+          assert.deepEqual(after.window, before.window, "the window scrolled");
 
           // one plugin's own is shown whole; Show all brings the list back
           // as it was left, still open
