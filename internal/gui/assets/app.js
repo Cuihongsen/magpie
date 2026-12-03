@@ -4912,7 +4912,7 @@ function openPicker(agent, field, anchor, ev, only) {
   placePop(anchor, ...pickSize(pick));
   if (effortPicker) {
     renderEffortPicker();
-    $("#effortRange").focus();
+    $("#effortRange").focus(NO_SCROLL);
     return;
   }
   const q = $("#q");
@@ -4921,7 +4921,7 @@ function openPicker(agent, field, anchor, ev, only) {
   filter();
   // On touch screens leave the keyboard closed until the filter is tapped,
   // so opening a model list leaves room to browse its choices.
-  if (!web || !matchMedia("(pointer: coarse)").matches) q.focus();
+  if (!web || !matchMedia("(pointer: coarse)").matches) q.focus(NO_SCROLL);
 }
 
 // pickerOptions are what a picker of field offers, in its order, with the
@@ -23328,7 +23328,8 @@ addEventListener("click", (e) => {
   purposeUntil = flingUntil = 0; purposeFrames = flingFrames = SHUT;
   // a pick in a menu (in body, outside any view) is a click on the pill that
   // opened it: what it changes comes in around that pill, which stays put (#961)
-  const at = protoMenu?.box.contains(e.target) ? protoMenu.anchor : e.target;
+  const anchor = pick && $("#pop").contains(e.target) ? pick.anchor : null;
+  const at = anchor || (protoMenu?.box.contains(e.target) ? protoMenu.anchor : e.target);
   const v = at.closest?.(".view");
   if (!v || v.hidden) { held = null; return; }
   // a click before a frame holds the one before it first, and a scroll the
