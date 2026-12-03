@@ -63,7 +63,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     t.after(() => browser.close());
     for (const lang of Object.keys(L)) for (const width of [900, 440]) {
       await t.test(lang + " " + width, async (scenario) => {
-        const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
+        const context = await browser.newContext({ viewport: { width, height: 800 } });
         scenario.after(() => context.close());
         const page = await context.newPage();
         const errors = [], opened = [];

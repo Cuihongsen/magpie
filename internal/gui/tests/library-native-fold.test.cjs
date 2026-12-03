@@ -155,7 +155,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.equal((await more.textContent()).trim(), tr(lang, "Show less"));
 
           // and Show less folds it again
-          await more.click();
+          await reach(page, more);
+          await pickItem(page, more);
           await page.waitForFunction(() => document.querySelectorAll("#view-library .lib-nativebox .lib-native").length === 5);
           assert.equal((await more.textContent()).trim(), tr(lang, "Show {n} more", { n: total - 5 }));
         }
