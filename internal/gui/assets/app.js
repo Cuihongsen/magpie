@@ -23021,7 +23021,12 @@ function waitsBack(v) {
     if (waits.get(v) !== pending) return;
     waits.delete(v);
     if (deaf && d > 0 && h === v.scrollHeight && v.scrollTop + v.clientHeight >= h - 1) { readerWay.set(v, d); readerLeaves(v); }
-    else if (!readerTurn() && held?.v !== v) { const from = v.scrollTop; backToReader(v); puttingBack(v, from, false); }
+    else if (!readerTurn()) {
+      const from = v.scrollTop;
+      if (held?.v === v) hold(held);
+      else backToReader(v);
+      puttingBack(v, from, false);
+    }
   };
   if (deaf || similar) setTimeout(restore, 120);
   else requestAnimationFrame(() => requestAnimationFrame(restore));
@@ -23257,7 +23262,10 @@ function laid(h) {
 }
 const redrawn = (h) => !h.lay || Math.abs(h.v.scrollHeight - h.lay.sh) >= 1.5 || h.lay.at.some(([n, y]) => !n.isConnected || !(Math.abs(onScreen(n, h.v) + h.v.scrollTop - y) < 1.5));
 function hold(h) {
-  if (h.lay && redrawn(h)) h.relayoutUntil = Math.max(h.relayoutUntil || 0, performance.now() + 120);
+  if (h.lay && redrawn(h)) {
+    h.relayoutUntil = Math.max(h.relayoutUntil || 0, performance.now() + 120);
+    waits.delete(h.v);
+  } else if (waits.has(h.v)) return;
   // held by what can be seen: an empty part (a row's value with nothing in it
   // yet) has no height, so "moved by less than half its height" below never
   // held, and Add to PATH on Settings' About slid the view 11px off its top
@@ -23335,6 +23343,7 @@ addEventListener("click", (e) => {
   const at = anchor || (protoMenu?.box.contains(e.target) ? protoMenu.anchor : e.target);
   const v = at.closest?.(".view");
   if (!v || v.hidden) { held = null; return; }
+  waits.delete(v);
   if (e.isTrusted) putBack = putBack.filter((scroll) => scroll.v !== v);
   // a click before a frame holds the one before it first, and a scroll the
   // page hasn't heard of yet is put back, not kept as the reader's (#1554)
@@ -23366,8 +23375,8 @@ for (const v of document.querySelectorAll(".view")) {
     // is theirs a click before it too (issennknight: a profile opened, then
     // wheeled through, held still for 4s)
     const h = held?.v === v && (redrawn(held) || performance.now() < held.relayoutUntil);
+    if (!h && waitsBack(v)) return;
     if (held?.v === v) hold(held);
-    else if (waitsBack(v)) return;
     else backToReader(v);
     puttingBack(v, from, h);
   }, { passive: true });
