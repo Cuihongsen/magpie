@@ -308,10 +308,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const n = await page.evaluate(() => window.__wheelsHeard);
         await page.mouse.wheel(0, dy);
         await page.waitForFunction((n) => window.__wheelsHeard > n, n);
-        await page.waitForFunction(() => performance.now() >= purposeUntil);
+        await page.waitForFunction(() => !readerTurn());
       };
-      // a scroll by code is put back at the frame it is told of
-      const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
       for (const click of [false, true]) {
         // with nothing clicked, and with a click held
         if (click) {
@@ -328,7 +326,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // giving it to the reader
       const was = await scrollTop();
       await page.locator(view).evaluate((v) => { v.scrollTop -= 200; });
-      await frames();
+      await page.waitForFunction(([view, was]) => document.querySelector(view).scrollTop === was, [view, was]);
       assert.equal(await scrollTop(), was, "code's scroll is put back");
       // the wheel made well after it: what was put back from 50ms before a
       // wheel is taken as that wheel's own (givesBack); a busy machine only
