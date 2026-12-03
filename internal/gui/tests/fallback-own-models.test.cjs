@@ -74,7 +74,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await box.locator(".mchips .mchip", { hasText: "Cold" }).click();
       await assert.doesNotReject(box.locator(".fbl .fbrow", { hasText: "Cold" }).waitFor());
       assert.deepEqual(await offered(box), ["agg/hot", "solo/s1"]);
-      const sent = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname.startsWith("/api/provider"));
+      const sent = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/provider/save");
       await page.getByRole("button", { name: save[lang], exact: true }).click();
       await sent;
       assert.deepEqual(saved.at(-1).fallback, ["agg/cold"]);

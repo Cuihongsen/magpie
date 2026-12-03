@@ -121,7 +121,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert(!(await sideways(page)), "the page scrolls sideways");
         await reach(page, go);
         await settled(page);
-        const before = await row.boundingBox();
+        const rowTop = () => row.evaluateAll((rows) => rows[0]?.getBoundingClientRect().top ?? null);
+        const before = await rowTop();
+        assert.notEqual(before, null, "the resting route row is visible");
         const pageTop = await page.evaluate(() => window.scrollY);
         await go.click();
         assert.deepEqual(await posted(lifted), [{ key: rest.key }]);
@@ -129,9 +131,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await row.locator(".st.rest").waitFor({ state: "detached" });
         await settled(page);
         assert.equal(await row.locator(".fix").count(), 0);
-        const after = await row.boundingBox();
+        await row.waitFor();
+        const after = await rowTop();
+        assert.notEqual(after, null, "the released route row is visible");
         assert.equal(await page.evaluate(() => window.scrollY), pageTop, "the page scrolled");
-        assert(Math.abs(after.y - before.y) <= 2, `the route row moved from ${before.y} to ${after.y}`);
+        assert(Math.abs(after - before) <= 2, `the route row moved from ${before} to ${after}`);
         assert.deepEqual(errors, []);
       });
 

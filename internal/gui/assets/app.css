@@ -6163,6 +6163,7 @@ body .row.agent .ag-prefs .row.pref .who { display: block; }
    the switch ran past its column and over its name */
 .editor .prov-prefs .segs { min-width: 0; max-width: 100%; flex-wrap: wrap; }
 .editor .prov-prefs .segs .opt { white-space: normal; height: auto; min-height: 22px; }
+.editor .prov-prefs #claudeLeanRow .segs { flex-wrap: nowrap; }
 .editor .prov-prefs .warm-now-go { white-space: normal; overflow-wrap: anywhere; }
 /* the editor's Claude Code runs as row switches it; magpie web as a
    gateway has that row's switch off, so this one shows there */
