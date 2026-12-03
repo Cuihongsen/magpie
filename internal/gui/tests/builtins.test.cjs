@@ -264,7 +264,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // and Observability: its Settings tab is back
         await wheelTo("otel");
         await outFromUnder("otel");
-        await page.locator('#builtinList [data-id="otel"] [role="switch"]').click();
+        await page.locator('#builtinList [data-id="otel"] [role="switch"]').press("Space");
         await page.waitForSelector('#builtinList [data-id="otel"] [aria-checked="true"]');
         assert.ok(await page.locator("#setTab-otel").evaluate((b) => getComputedStyle(b).display !== "none"), `${where}: Observability back`);
         // Routing switched off: its tab and the panel's go, the page stays.

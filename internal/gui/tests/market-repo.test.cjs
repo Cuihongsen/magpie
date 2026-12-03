@@ -16,6 +16,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach, pickItem } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const HOME = "/Users/tester";
@@ -128,7 +129,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // the card fits the narrow window
       assert(await repo.evaluate((c) => c.getBoundingClientRect().right <= document.documentElement.clientWidth));
 
-      await repo.click();
+      await reach(page, repo);
+      await pickItem(page, repo);
       const sheet = page.locator("#modal .mk-reposheet");
       await sheet.waitFor();
       const rows = sheet.locator(".lib-pick");
@@ -181,7 +183,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const st = { about: [], probed: [], installs: [], probeGate: Promise.resolve(), tooBig: true };
       const { page, errors } = await open(engine, lang, t, st);
       const repo = page.locator('#view-library .mk-card[data-id="repo:mattpocock/skills"]');
-      await repo.locator(".mk-add").click();
+      await repo.locator(".mk-add").press("Enter");
       const sheet = page.locator("#modal .mk-reposheet");
       await sheet.locator(".mk-repoerr").waitFor();
       assert.match(await sheet.locator(".mk-repoerr").textContent(), /too big to download/);

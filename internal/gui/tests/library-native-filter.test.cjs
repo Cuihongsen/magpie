@@ -120,7 +120,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await pick.getAttribute("title"), tr(lang, "Show only what {plugin} brings", { plugin: pkg }));
         // the origin still reads as it did: agent · plugin version · scope
         assert.match(await row.locator(".lib-src").textContent(), new RegExp(" · " + pkg.replace(/[.@]/g, "\\$&") + " [0-9.]+ · "));
-        await pick.click();
+        await pick.press("Enter");
         await bar.waitFor();
         assert.equal((await bar.locator(".label").textContent()).trim(), tr(lang, "Only what {plugin} brings", { plugin: pkg }));
         assert.deepEqual(await rows.locator(".name").allTextContents(), left);
