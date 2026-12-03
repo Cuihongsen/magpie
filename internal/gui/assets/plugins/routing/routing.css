@@ -231,6 +231,7 @@
 .rt-done > .fig b small { line-height: 0; font-size: 11px; font-weight: calc(500 + var(--ui-shift, 0)); letter-spacing: 0; color: var(--fg-2); }
 /* a narrow stage (max720, set by client.js): three to a line, in the
    same places on every answer */
+:where(.rt.max720) .rt-cap { min-height: 109px; }
 :where(.rt.max720) .rt-done { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 :where(.rt.max720) .rt-done > .who { grid-column: span 2; }
 :where(.rt.max720) .rt-done > .mdl { grid-column: 1 / -1; grid-row: 2; }
