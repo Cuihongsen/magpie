@@ -158,7 +158,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           // Codex and Pi read ~/.agents/skills: every skill, locked on
           assert.deepEqual(await locked(page, "pdf"), ["codex", "pi"]);
           assert.deepEqual(await locked(page, "tdd"), ["codex", "pi"]);
-          assert(Math.abs(await labelAt(page) - before) <= 2, "the switch scrolls nothing");
+          const after = await labelAt(page);
+          assert(Math.abs(after - before) <= 2, `the switch scrolls nothing: label ${before} → ${after}`);
           assert.deepEqual(await pastEdge(page), [], "nothing past the window's edge");
 
           await press(page, now.locator(".segs .opt").nth(0));

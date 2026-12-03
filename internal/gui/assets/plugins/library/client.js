@@ -795,10 +795,11 @@ magpie.plugin("library", (ctx) => {
     changing = true;
     const ev = window.event;
     const pressed = ev?.type === "click" && ev.target?.closest?.("button:not(.lib-switch):not(.lib-route)");
+    const showSaving = pressed && !pressed.closest("#lib-skillwhere") && pressed.textContent.trim();
     const held = [...document.querySelectorAll("#view-library button, #modal.lib button")].filter((b) => !b.disabled);
     for (const b of held) b.disabled = true;
     page.setAttribute("aria-busy", "true");
-    if (pressed && pressed.textContent.trim()) saving(pressed, t("Saving…"));
+    if (showSaving) saving(pressed, t("Saving…"));
     status(t("Saving…"), "", 120000);
     let ok = false;
     try {
@@ -815,7 +816,7 @@ magpie.plugin("library", (ctx) => {
       changing = false;
       page.removeAttribute("aria-busy");
       for (const b of held) b.disabled = false;
-      if (pressed) doneSaving(pressed);
+      if (showSaving) doneSaving(pressed);
       if (ok) render();
     }
   }
