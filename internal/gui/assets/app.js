@@ -23159,7 +23159,7 @@ function pinnedAt(v) {
 // as soon as what's above it has changed size, before the reader sees it
 // (followPin; a part redrawn or moved with nothing changing size calls it)
 function followPin(v) {
-  if (pinOf.has(v) && (!pinOnly.has(v) || pinAt.get(v)) && !v.hidden && held?.v !== v && !readerTurn()) backToReader(v);
+  if (pinOf.has(v) && (!pinOnly.has(v) || pinAt.get(v)) && !v.hidden && held?.v !== v && !readerTurn() && !waits.has(v)) backToReader(v);
 }
 const pinSizes = new ResizeObserver(() => { for (const v of pinOf.keys()) followPin(v); });
 function backToReader(v) {
