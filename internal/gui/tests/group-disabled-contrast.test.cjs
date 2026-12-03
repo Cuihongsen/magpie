@@ -99,6 +99,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await off.waitFor();
         await on.waitFor();
         await page.evaluate(() => document.fonts.ready);
+        await page.waitForFunction(() => {
+          const name = document.querySelector(".rt-group.disabled .nm b");
+          if (!name) return false;
+          for (let node = name; node; node = node.parentElement) if (Number(getComputedStyle(node).opacity) < 0.99) return false;
+          return true;
+        });
         if (process.env.ARTIFACT_DIR) await page.locator(".rt-groups").screenshot({ path: path.join(process.env.ARTIFACT_DIR, `${engine}-${lang}-${theme}-group-disabled.png`) });
         const disabled = await contrast(off.locator(".nm b"));
         const nameOff = disabled.ratio, nameOn = (await contrast(on.locator(".nm b"))).ratio;

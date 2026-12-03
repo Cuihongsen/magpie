@@ -92,7 +92,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         };
         const row = (id) => page.locator(`.editor .accts.keys .acc[data-account-id="${id}"]`);
         const sw = (id) => row(id).locator("button.key-switch");
-        const scrolled = () => page.evaluate(() => [window.scrollY, ...[...document.querySelectorAll("*")].filter((e) => e.scrollTop > 0).map((e) => `${String(e.className).split(" ")[0]}:${e.scrollTop}`)].join(" "));
         const click = async (id, label) => {
           const b = sw(id);
           await row(id).scrollIntoViewIfNeeded();
@@ -104,12 +103,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await b.scrollIntoViewIfNeeded();
           const box = await b.boundingBox();
           assert.ok(box && box.x >= 0 && box.x + box.width <= width, `${id}'s switch off the row: ${JSON.stringify(box)}`);
-          const sc = await scrolled();
+          const pageTop = await page.evaluate(() => window.scrollY);
           const n = posted.length;
           await b.click();
           // the post is counted, not waited for by time
           while (posted.length === n) await page.waitForTimeout(20);
-          assert.equal(await scrolled(), sc, "a click scrolled");
+          await row(id).locator("button.key-switch", { hasText: label === off ? on : off }).waitFor();
+          const after = await b.boundingBox();
+          assert.equal(await page.evaluate(() => window.scrollY), pageTop, "the click scrolled the page");
+          assert(Math.abs(after.y - box.y) <= 2, `${id}'s switch moved from ${box.y} to ${after.y}`);
         };
 
         await open("Relay");

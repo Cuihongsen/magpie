@@ -80,6 +80,13 @@ const ratios = ([card, sels]) => {
 
 const captions = [".quota-reset", ".qc-range", ".qc-axis", ".qc-pace", ".quota-read", ".quota-labels"];
 
+const waitForOpaque = (page, selector) => page.waitForFunction((selector) => {
+  const caption = document.querySelector(selector);
+  if (!caption) return false;
+  for (let node = caption; node; node = node.parentElement) if (Number(getComputedStyle(node).opacity) < 0.99) return false;
+  return true;
+}, selector);
+
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   test(`${engine}: a usage card's captions read at 4.5:1 on the card, below its figures`, async (t) => {
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
@@ -97,6 +104,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.route("**/*", serve(lang, theme, true));
           await page.goto("http://magpie.test/?view=usage");
           await page.locator(".subscription-card .quota-curve").first().waitFor();
+          await waitForOpaque(page, ".subscription-card .quota-reset");
           const caps = await page.evaluate(ratios, [".subscription-card", captions]);
           for (const sel of [".quota-reset", ".qc-range", ".qc-axis"]) assert.ok(caps.some((c) => c.sel === sel), `${where}: ${sel} shows`);
           for (const c of caps) assert.ok(c.ratio >= 4.5, `${where}: ${c.sel} "${c.text}" reads at ${c.ratio.toFixed(2)}:1 (${JSON.stringify(c)})`);
@@ -115,6 +123,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await panel.route("**/*", serve(lang, theme, false));
         await panel.goto("http://magpie.test/?mode=panel");
         await panel.locator(".pq-card .pq-sub").first().waitFor();
+        await waitForOpaque(panel, ".pq-card .pq-sub");
         const pcaps = await panel.evaluate(ratios, [".pq-card", [".pq-sub", ".pq-rn"]]);
         assert.ok(pcaps.length, `${theme} ${lang} panel: a caption shows`);
         for (const c of pcaps) assert.ok(c.ratio >= 4.5, `${theme} ${lang} panel: ${c.sel} "${c.text}" reads at ${c.ratio.toFixed(2)}:1`);
