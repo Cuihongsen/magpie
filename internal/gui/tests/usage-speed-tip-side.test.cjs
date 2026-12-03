@@ -159,7 +159,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await tip.waitFor();
         await p.mouse.move(0, 0);
         await tip.waitFor({ state: "hidden" });
-        await reader.reach(p, cols.nth(1));
+        await reader.reach(p, p.locator("#ledChart svg").first());
         const target = await cols.nth(1).boundingBox();
         const point = [target.x + target.width / 2, target.y + target.height / 2];
         await p.mouse.move(Math.min(view.width - 1, target.x + target.width + 8), point[1]);
