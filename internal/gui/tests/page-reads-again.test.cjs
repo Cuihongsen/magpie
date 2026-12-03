@@ -59,9 +59,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
     t.after(() => browser.close());
     for (const lang of ["en", "zh", "zh-TW"]) {
-      await t.test(lang, async () => {
+      await t.test(lang, async (scenario) => {
         const ctl = {};
-        const page = await (await browser.newContext({ viewport: { width: 980, height: 560 } })).newPage();
+        const context = await browser.newContext({ viewport: { width: 980, height: 560 } });
+        scenario.after(() => context.close());
+        const page = await context.newPage();
         page.setDefaultTimeout(5000);
         page.setDefaultNavigationTimeout(60000);
         const errors = [];
@@ -131,7 +133,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         ctl.installed.push(entry(FOURTH, "Fourth"));
         await later();
         await row(AA).locator('button[aria-haspopup="menu"]').click();
-        const menu = page.locator(".pop.proto-menu:not([hidden])");
+        const menu = page.locator(".pop.pc-pop:not([hidden])");
         await menu.waitFor();
         const mark = await menu.evaluate((m) => { m.dataset.mark = "1"; return m.dataset.mark; });
         await back();
@@ -140,7 +142,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await menu.evaluate((m) => m.dataset.mark), mark, "the menu is the same one, still open");
         assert.equal(await row(FOURTH).count(), 0);
         await page.keyboard.press("Escape");
-        await page.waitForFunction(() => !document.querySelector(".pop.proto-menu:not([hidden])"));
+        await menu.waitFor({ state: "hidden" });
 
         // Agents: another page shown doesn't read the plugins
         await page.locator('#nav [data-view="agents"]').click();
