@@ -140,11 +140,15 @@ async function closePage(page) {
   await page.close();
 }
 
-async function go(page, view) {
+async function go(page, view, keyboard = false) {
   // the page's tab, or on a phone's tab bar More and its row for a page
   // past the fifth (phonetabs.js)
-  if (view === "settings") await page.locator("#prefs").click();
-  await (view === "settings" ? page.locator(`#view-${view}`).waitFor() : openPage(page, view));
+  if (view === "settings" || keyboard) {
+    const tab = page.locator(view === "settings" ? "#prefs" : `#nav [data-view="${view}"]`);
+    if (keyboard) await tab.press("Enter");
+    else await tab.click();
+    await page.locator(`#view-${view}`).waitFor();
+  } else await openPage(page, view);
   if (view === "library") await page.locator("#view-library .lib-more:not(:disabled)").waitFor();
   if (view === "plugins") await page.locator("#view-plugins .pm-find").waitFor();
   if (view === "usage") {
@@ -338,7 +342,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             }
             for (const view of views) {
               if (view === "agents" && !baselineFile("app.js").includes("function connectPanel")) continue;
-              await go(current, view); await go(original, view);
+              await go(current, view, true); await go(original, view, true);
               await current.mouse.move(0, 0); await original.mouse.move(0, 0);
               // Removing hover can repaint the tab's shadow in a later frame.
               await current.waitForTimeout(350); await original.waitForTimeout(350);
