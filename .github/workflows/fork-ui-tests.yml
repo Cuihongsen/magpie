@@ -80,7 +80,7 @@ jobs:
       SHARD: ${{ matrix.shard }}
       SHARDS: ${{ inputs.shards || 32 }}
       ONLY: ${{ inputs.only }}
-      BASE_REF: ${{ inputs.baseline_sha || 'origin/main' }}
+      BASE_REF: ${{ inputs.baseline_sha || '7084ccc169e817db95b6ee98864fb85afa77d6a8' }}
       TEST_CONCURRENCY: ${{ inputs.concurrency || 2 }}
       TEST_TIMEOUT: ${{ inputs.test_timeout || 1200000 }}
     steps:

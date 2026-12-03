@@ -371,6 +371,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
                 await current.evaluate(() => { for (const b of document.querySelectorAll("#usagePane .row-head .us-sort, #usagePane .row-head .us-sort-gap")) b.remove(); });
                 await current.waitForTimeout(350);
               }
+              if (view === "usage" && !baselineFile("plugins/usage/page.js").includes("Routing group usage")) {
+                await current.evaluate(() => {
+                  const tabs = document.querySelector("#usageTab");
+                  tabs.querySelector('[data-seg="groups"]')?.remove();
+                  navSubs();
+                  slide(tabs, "usageTab");
+                });
+                await current.waitForTimeout(350);
+              }
               // Replies' Short Claude system prompt row is new: until BASE_REF
               // has it, the page is compared with the row taken out;
               // claude-lean-prompt-setting.test.cjs covers the row.
