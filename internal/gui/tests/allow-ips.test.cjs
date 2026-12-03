@@ -245,7 +245,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.mouse.wheel(0, 120);
         await page.waitForTimeout(30);
       }
-      await box.locator(".allow-ip-row").filter({ hasText: "203.0.113.50" }).locator("button").click();
+      const remove = box.locator(".allow-ip-row").filter({ hasText: "203.0.113.50" }).locator("button");
+      await reach(page, remove);
+      await remove.click();
       // the refusal names the address magpie sees the page from
       // (Mathresearcher on Discord: which one?), in the page's language
       const says = await page.evaluate((s) => t(s, { addr: "203.0.113.50" }), en.shutOut);

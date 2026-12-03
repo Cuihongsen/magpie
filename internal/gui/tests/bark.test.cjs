@@ -11,7 +11,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { watchSettingsReads, settingsDrawn, reach } = require("./reader.cjs");
+const { watchSettingsReads, settingsDrawn, reach, settled } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const KEY = "AbCdEf123456secretkey";
@@ -114,6 +114,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const scrolled = () => page.locator("#view-settings").evaluate((v) => v.scrollTop);
         await page.locator("#barkBox .bark-server-input").fill("https://bark.example.com");
         await keyField.fill(KEY);
+        await reach(page, page.locator("#barkBox .bark-save"));
+        await settled(page);
         const top = await scrolled();
         await page.locator("#barkBox .bark-save").click();
         const first = await posted(1);
@@ -125,6 +127,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await page.locator("#barkBox input").count(), 0, "no field left");
         const all = await page.evaluate(() => document.documentElement.outerHTML + JSON.stringify([...document.querySelectorAll("input")].map((i) => i.value)));
         assert.ok(!all.includes(KEY), "the key is in the page");
+        await settled(page);
         assert.equal(await scrolled(), top, "the click moved the page");
         assert.equal((await page.locator("#barkBox .bark-server").textContent()).trim(), "bark.example.com");
         assert.deepEqual(await page.locator("#barkBox button").allTextContents(), [w.test, w.remove]);

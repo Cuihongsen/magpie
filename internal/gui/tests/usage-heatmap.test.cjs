@@ -98,9 +98,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       p.setDefaultNavigationTimeout(60000);
       p.on("pageerror", (e) => errors.push(e.message));
       await p.route("**/*", server(lang, theme, variant, asked));
-      await p.goto("http://magpie.test/");
-      await p.locator('[data-view="usage"]').first().click();
-      await p.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+      await p.goto("http://magpie.test/?view=usage&tab=requests");
       await p.locator("#ledRank .rk").first().waitFor();
       return { p, errors, asked, context };
     };
