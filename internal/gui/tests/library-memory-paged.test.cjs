@@ -133,8 +133,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // ↓ past the last row drawn draws the next page and goes on to it
         await page.locator(`${view} .lib-memselect`).click();
         await page.locator(`${view} .lib-mempickbar`).waitFor();
-        await rows.nth(99).click();
-        await page.keyboard.press("ArrowDown");
+        await rows.nth(99).getByRole("checkbox").press("ArrowDown");
         await count(200);
         assert.equal(await page.evaluate(() => document.activeElement.closest(".lib-mem")?.dataset.id), id(99));
         // All picks every one listed, drawn or not, and acts on them in one request

@@ -11,6 +11,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach } = require("./reader.cjs");
 const { strings } = require("./strings.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
@@ -75,7 +76,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.route("**/*", route(lang));
           await page.addInitScript(() => { localStorage.setItem("magpie.libTab", "mcp"); });
           await page.goto("http://magpie.test/?view=library");
-          await page.locator('#view-library .mk[data-market="mcp"] .mk-card[data-id="magpie-settings"]').click();
+          const tile = page.locator('#view-library .mk[data-market="mcp"] .mk-card[data-id="magpie-settings"]');
+          await page.waitForFunction(() => load.done);
+          await reach(page, tile);
+          await tile.click();
           const sheet = page.locator("#modal .mk-sheet");
           await sheet.waitFor();
           assert.equal((await sheet.locator(".mk-name.big").textContent()).trim(), "Magpie Settings");

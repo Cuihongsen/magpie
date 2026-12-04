@@ -6331,9 +6331,9 @@ function cardsShownFor(p) {
 
 // The Usage cards' packing, moved from app.js (its renderQuotas calls
 // packUsageNow once this file has run)
-// packUsage lays the Usage cards in 260px columns, each card to the column
+// packUsage lays the Usage cards in columns, each card to the column
 // that ends highest (#860), as tall as what it holds (jen_celeus on X).
-const USAGE_MIN = 260, USAGE_GAP = 7;
+const USAGE_MIN = 250, USAGE_GAP = 7;
 let usagePacked = null, usagePackFrame = 0;
 // usageTall: each card's height as last drawn in full, by its key, kept
 // for the next start (magpie.usageCardTall). A card still

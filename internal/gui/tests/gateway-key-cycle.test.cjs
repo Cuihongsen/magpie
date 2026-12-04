@@ -8,6 +8,7 @@ const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
 const { fixture } = require("./fixtures/caller-keys.cjs");
+const { reach } = require("./reader.cjs");
 
 const src = fs.readFileSync(path.resolve(__dirname, "../assets/i18n.js"), "utf8");
 const I18N = new Function(src.slice(0, src.indexOf("\n};") + 3) + "; return I18N;")();
@@ -164,7 +165,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.deepEqual(sent("limit-key").at(-1).body, { key: "work", limit: { period: "hours", hours: 5, tokens: 2000000, cost: 0, cacheReads: false } });
       assert.match(await row("work").locator(".amodels.limit").textContent(), new RegExp(tr("every {n} hours", { n: 5 })));
       // its Reset says a new 5-hour cycle starts
-      await row("work").getByRole("button", { name: tr("Change this key's limit"), exact: true }).click();
+      const change = row("work").getByRole("button", { name: tr("Change this key's limit"), exact: true });
+      await reach(page, change);
+      await change.click();
       const red = row("work").locator(".key-limit-ed");
       await red.waitFor();
       assert.equal(await red.getByRole("textbox", { name: tr("Hours in a cycle"), exact: true }).inputValue(), "5");

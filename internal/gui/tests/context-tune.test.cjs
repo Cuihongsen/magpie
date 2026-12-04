@@ -15,7 +15,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { reach } = require("./reader.cjs");
+const { reach, wheelTo } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 async function commitTune(page, button, action) {
@@ -256,23 +256,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const row = page.locator(".ctx-tune-row").nth(0);
         await row.locator(".ctx-tune-pick").waitFor();
         await page.locator(".ctx-none").waitFor(); // the history has answered: the pane is its full length
-        // the reader scrolls to the picker, as a wheel does
-        await page.mouse.move(width / 2, 300);
-        // the row can re-render under the wheel, and a picker being replaced has no box
-        // for a moment: wait for one instead of reading null (#4221)
-        const pickY = async () => {
-          for (let i = 0; i < 50; i++) {
-            const b = await row.locator(".ctx-tune-pick").boundingBox();
-            if (b) return b.y;
-            await page.waitForTimeout(20);
-          }
-          throw new Error("the picker never had a box");
-        };
-        for (let i = 0; i < 20 && (await pickY()) > height * 0.6; i++) {
-          await page.mouse.wheel(0, 120);
-          await page.waitForTimeout(60);
-        }
-        await page.waitForTimeout(200);
+        await wheelTo(page, row.locator(".ctx-tune-pick"), height * 0.6);
+        await page.waitForFunction(() => !readerTurn());
         assert.equal(await page.locator("select").count(), 0, "no native select");
         const y = await page.evaluate(() => document.querySelector("#view-usage").scrollTop + scrollY);
         await row.locator(".ctx-tune-pick").click();

@@ -86,6 +86,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.locator('button[data-view="library"]').click();
         const row = page.locator(`${view} .lib-mems .lib-mem[data-id="a1"]`);
         await row.waitFor();
+        await page.waitForFunction(() => load.done && typeof window.memStatsCard === "function"
+          && !document.querySelector("#view-library .lib-memstats-hold"));
         await row.evaluate((e) => e.click()); // at 420px the header can sit over it while the page settles
         const ta = page.locator(`${view} .lib-memdetail textarea`);
         await ta.waitFor();

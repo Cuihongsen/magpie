@@ -12,6 +12,7 @@ const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
 const { fixture } = require("./fixtures/caller-keys.cjs");
+const { reach } = require("./reader.cjs");
 
 const src = fs.readFileSync(path.resolve(__dirname, "../assets/i18n.js"), "utf8");
 const I18N = new Function(src.slice(0, src.indexOf("\n};") + 3) + "; return I18N;")();
@@ -113,7 +114,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await ed.getByRole("button", { name: tr("Limit window"), exact: true }).click();
       await page.locator(".proto-menu .pm-item").first().click();
       assert.equal(await kept.isVisible(), false);
-      await ed.getByRole("button", { name: tr("Save"), exact: true }).click();
+      const saveChanged = ed.getByRole("button", { name: tr("Save"), exact: true });
+      await reach(page, saveChanged);
+      await saveChanged.click();
       await ed.waitFor({ state: "detached" });
       const last = sent("limit-key").at(-1).body.limit;
       assert.equal(last.usedPct, undefined, JSON.stringify(last));

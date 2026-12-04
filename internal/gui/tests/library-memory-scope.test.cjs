@@ -171,7 +171,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.locator(`${view} textarea[data-lib="mem:m1"]`).waitFor();
         await pickKind(w.preference);
         assert.equal(await scopePick.textContent(), "magpie");
-        await page.locator(`${view} .lib-memdetail .primary`).click();
+        await page.locator(`${view} .lib-memdetail .primary`).press("Enter");
         await page.waitForFunction(() => !document.querySelector("#view-library .lib-memdetail"));
         const e = sent.at(-1).body;
         assert.deepEqual([e.id, e.kind, e.scope], ["m1", "preference", "project:p1"]);

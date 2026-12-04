@@ -149,18 +149,18 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal((await card.locator("tbody tr").nth(2).locator("td").nth(1).textContent()).trim(), "—", "burst-model: no speed measured");
 
         // the same column again turns it: slowest first, the unmeasured still last
-        await head(1).click();
+        await head(1).press("Enter");
         assert.deepEqual(await names(), ["kimi-slow", "GLM Fast", "burst-model"]);
         assert.deepEqual(await sortOf(), ["none", "ascending", "none", "none"]);
         // the first token's wait: shortest first
-        await head(2).click();
+        await head(2).press("Enter");
         assert.deepEqual(await names(), ["burst-model", "GLM Fast", "kimi-slow"]);
         // the request count: most first
-        await head(3).click();
+        await head(3).press("Enter");
         assert.deepEqual(await names(), ["GLM Fast", "burst-model", "kimi-slow"]);
         assert.deepEqual(await sortOf(), ["none", "none", "none", "descending"]);
         // the name: A to Z
-        await head(0).click();
+        await head(0).press("Enter");
         assert.deepEqual(await names(), ["burst-model", "GLM Fast", "kimi-slow"]);
         assert.equal(await p.evaluate(() => document.activeElement?.classList.contains("led-spd-h")), true, "the focus stays on the header");
 

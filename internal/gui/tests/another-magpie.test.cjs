@@ -147,7 +147,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const list = page.locator("#remoteList");
       await list.locator("input.remote-url").waitFor();
       await list.locator("input.remote-url").fill("https://magpie.example.com/?k=" + KEY);
-      await list.getByRole("button", { name: await tr("Open"), exact: true }).click();
+      const openButton = list.getByRole("button", { name: await tr("Open"), exact: true });
+      await reach(page, openButton);
+      await openButton.click();
       await list.getByRole("button", { name: await tr("Forget") }).waitFor();
       const over = await list.evaluate((l) => [...l.querySelectorAll(".row.pref")].filter((r) => r.scrollWidth > r.clientWidth + 1 || r.getBoundingClientRect().right > innerWidth + 1).map((r) => r.textContent.slice(0, 40)));
       assert.deepEqual(over, [], "rows wider than the window");

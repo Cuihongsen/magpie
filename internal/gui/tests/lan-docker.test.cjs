@@ -271,7 +271,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           return out;
         };
         const menu = async (page) => {
-          await page.locator("#connectAddress").click();
+          await page.locator("#connectAddress").press("Enter");
           const items = page.locator(".proto-menu .pm-item");
           await items.first().waitFor();
           const names = (await items.locator(".pm-name").allTextContents()).map((x) => x.trim());

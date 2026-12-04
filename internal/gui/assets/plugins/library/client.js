@@ -1224,7 +1224,9 @@ magpie.plugin("library", (ctx) => {
     back.setAttribute("aria-label", t("Backups"));
     if (lib) back.title = t("magpie keeps a copy of every file before it writes it.") + "\n" + tilde(lib.backups);
     else back.disabled = true;
-    acts.append(more, back);
+    const folders = el("span", "lib-headfolders");
+    folders.append(more, back);
+    acts.append(folders);
     // Artifacts' way in where the header's row has no tab for it (markNav)
     const art = button("", "lib-toart", () => window.show("artifacts"));
     art.title = t("Artifacts");

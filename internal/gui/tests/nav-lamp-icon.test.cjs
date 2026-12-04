@@ -37,10 +37,22 @@ function serve(lang, theme) {
 // an icon's state: its box, its colour as sRGB, whether lit, and the
 // colours it is judged against (--muted, its resting ink; --fg, the text's)
 const look = (page, sel) => page.$eval(sel, (ic) => {
-  const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-  const rgb = (v) => { c.clearRect(0, 0, 1, 1); c.fillStyle = "#010203"; c.fillStyle = v; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)]; };
+  const sample = document.createElement("span");
+  sample.hidden = true;
+  document.body.append(sample);
+  const rgb = (value) => {
+    sample.style.color = `color-mix(in srgb, ${value} 100%, black)`;
+    const converted = getComputedStyle(sample).color;
+    const parts = converted.match(/^color\(srgb ([^ )]+) ([^ )]+) ([^ )]+)/);
+    if (!parts) throw new Error(`Could not convert ${value} to sRGB (${converted})`);
+    return parts.slice(1, 4).map((channel) => Math.max(0, Math.min(1, Number(channel))) * 255);
+  };
   const root = getComputedStyle(document.documentElement), b = ic.getBoundingClientRect();
-  return { x: b.left + b.width / 2, y: b.top + b.height / 2, lit: ic.classList.contains("lit"), raw: getComputedStyle(ic).color, color: rgb(getComputedStyle(ic).color), muted: rgb(root.getPropertyValue("--muted").trim()), fg: rgb(root.getPropertyValue("--fg").trim()) };
+  try {
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2, lit: ic.classList.contains("lit"), raw: getComputedStyle(ic).color, color: rgb(getComputedStyle(ic).color), muted: rgb(root.getPropertyValue("--muted").trim()), fg: rgb(root.getPropertyValue("--fg").trim()) };
+  } finally {
+    sample.remove();
+  }
 });
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 

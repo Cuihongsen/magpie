@@ -9280,17 +9280,15 @@ function openModal(content, quiet) {
   grow.finished.then(stop, stop);
 }
 // edAligned: a row across an editor starts where its fields do (--ed-at)
-const edAlign = new ResizeObserver((es) => es.forEach((e) => edAlignAt(e.target)));
+const edAlign = new ResizeObserver((es) => requestAnimationFrame(() => es.forEach((e) => edAlignAt(e.target))));
 function edAlignAt(n) {
   if (!n.isConnected) return edAlign.unobserve(n);
   const cs = getComputedStyle(n.parentElement), cols = cs.gridTemplateColumns.split(" ");
   const lab = cols.length > 1 ? parseFloat(cols[0]) || 0 : 0;
-  // only when changed; an open fold's later change a frame later, or its
-  // own height change is reported as an observer loop (a page error)
   const at = (lab && lab + parseFloat(cs.columnGap)) + "px";
   if (n.style.getPropertyValue("--ed-lab") === lab + "px" && n.style.getPropertyValue("--ed-at") === at) return;
-  const set = () => { n.style.setProperty("--ed-lab", lab + "px"); n.style.setProperty("--ed-at", at); };
-  if (n.open && n.style.getPropertyValue("--ed-at")) requestAnimationFrame(set); else set();
+  n.style.setProperty("--ed-lab", lab + "px");
+  n.style.setProperty("--ed-at", at);
 }
 const edAligned = (n) => (edAlign.observe(n), n);
 // frame holds an editor's head and its buttons still while the fields

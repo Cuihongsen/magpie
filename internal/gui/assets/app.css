@@ -1144,7 +1144,7 @@ body.panel .row.pref.flash { border-radius: 10px; }
 .usage-range-menu svg { flex: none; color: var(--muted); transition: transform .15s var(--ease); }
 .usage-range-menu.open svg { transform: rotate(180deg); }
 .usage-range-menu:disabled { opacity: .55; }
-.subscription-usage { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; gap: 7px; margin-bottom: 8px; flex: none; }
+.subscription-usage { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); align-items: start; gap: 7px; margin-bottom: 8px; flex: none; }
 /* packed into columns (packUsage): each card as tall as itself, placed on
    rows a pixel high, the gap between cards in its place on them (#860) */
 .subscription-usage.packed { grid-auto-rows: 1px; row-gap: 0; }

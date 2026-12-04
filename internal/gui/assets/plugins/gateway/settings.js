@@ -857,6 +857,7 @@ function renderWebPage(asked) {
 // address and key on this computer alone (remote.go). The key is never
 // read back into the page. The app's windows alone draw it.
 let remoteState = null, remoteDraft = { url: null, key: "" };
+let remoteRevision = 0;
 function remoteSays(m) {
   let x;
   if (/^type the other magpie's address/.test(m)) return t("Type the other magpie’s address");
@@ -878,7 +879,14 @@ function renderRemote(asked) {
   if (!box) return;
   head.hidden = box.hidden = web;
   if (web) return;
-  if (!asked) api("remote").then((r) => { remoteState = r; renderRemote(true); }).catch(() => {});
+  if (!asked) {
+    const revision = remoteRevision;
+    api("remote").then((r) => {
+      if (revision !== remoteRevision) return;
+      remoteState = r;
+      renderRemote(true);
+    }).catch(() => {});
+  }
   const s = remoteState;
   if (!s) return;
   const row = (name, ...tools) => {
@@ -903,6 +911,7 @@ function renderRemote(asked) {
     open.disabled = true;
     api("remote", { url: addr.value, key: key.value })
       .then((r) => {
+        remoteRevision++;
         remoteState = r; remoteDraft = { url: null, key: "" }; renderRemote(true);
         // plain http over Tailscale (@baysonfox on X): its WireGuard encrypts the way
         if (r.tailnet) status(t("Over Tailscale, which encrypts the connection"), "ok");
@@ -914,7 +923,7 @@ function renderRemote(asked) {
   if (s.url) {
     const forget = el("button", "text", t("Forget"));
     forget.onclick = () => api("remote/forget", {})
-      .then((r) => { remoteState = r; remoteDraft = { url: null, key: "" }; renderRemote(true); })
+      .then((r) => { remoteRevision++; remoteState = r; remoteDraft = { url: null, key: "" }; renderRemote(true); })
       .catch(statusTErr);
     tools.push(forget);
   }
