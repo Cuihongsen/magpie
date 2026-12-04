@@ -56,7 +56,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch());
       t.after(() => browser.close());
       const errors = [];
-      const open = async (world) => {
+      const open = async (world, expected = w.old) => {
         const context = await browser.newContext({ viewport: { width: 420, height: 520 }, reducedMotion: "reduce" });
         const page = await context.newPage();
         page.setDefaultTimeout(5000);
@@ -65,34 +65,35 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.route("**/*", fixture(lang, world));
         await page.goto("http://magpie.test/?view=gateway");
         await page.locator("#gateway .state").waitFor();
+        await page.locator("#gateway .sub", { hasText: expected }).waitFor();
         return { context, page };
       };
       const sub = (page) => page.locator("#gateway .sub");
 
       // Tailscale's serve, the daemon out of sight
       {
-        const { context, page } = await open({ held: ts, answer: {} });
+        const { context, page } = await open({ held: ts, answer: {} }, w.tail);
         assert.match(await sub(page).textContent(), w.tail);
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "the page scrolls sideways");
         await context.close();
       }
       // another program, named
       {
-        const { context, page } = await open({ held: { port: "8848", name: "nginx", pid: 77 }, answer: {} });
+        const { context, page } = await open({ held: { port: "8848", name: "nginx", pid: 77 }, answer: {} }, w.named);
         assert.match(await sub(page).textContent(), w.named);
         await context.close();
       }
       // magpie's own service starting after an update or a restart
       // (Norethcy on X): not an error, nothing to quit
       {
-        const { context, page } = await open({ held: { port: "8848", name: "magpie", pid: 47634, path: "/home/u/.local/bin/magpie", own: true }, answer: {} });
+        const { context, page } = await open({ held: { port: "8848", name: "magpie", pid: 47634, path: "/home/u/.local/bin/magpie", own: true }, answer: {} }, w.starting);
         assert.match(await sub(page).textContent(), w.starting);
         assert.equal(await page.locator("#gateway .sub.err").count(), 0);
         await context.close();
       }
       // a port Windows reserves, no program on it
       {
-        const { context, page } = await open({ held: { port: "8848", reserved: true }, answer: {} });
+        const { context, page } = await open({ held: { port: "8848", reserved: true }, answer: {} }, w.reserved);
         const said = await page.locator("#gateway .sub.err").textContent();
         assert.match(said, w.reserved);
         assert.doesNotMatch(said, w.named);
