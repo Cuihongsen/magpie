@@ -38,7 +38,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Repeat gateway listener and queued stream regressions under race detection
-        run: go test -race -tags nogui ./internal/gateway -run '^(TestGatewayFollowsSharingChangedElsewhere|TestQueuedUpstreamKeepsResponsesClientAlive)$' -count=20
+        run: go test -race -tags nogui ./internal/gateway -run '^(TestGatewayFollowsSharingChangedElsewhere|TestGatewayRetriesTransientListenerConflict|TestQueuedUpstreamKeepsResponsesClientAlive)$' -count=20
 
   test:
     if: ${{ !inputs.listener_regression }}

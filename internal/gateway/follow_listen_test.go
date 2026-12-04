@@ -1,13 +1,18 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
 	"net"
 	"os"
 	"strconv"
+	"sync"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/filememo"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -82,6 +87,68 @@ func TestGatewayFollowsSharingChangedElsewhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitAt("port changed", "127.0.0.1:"+port2)
+}
+
+func TestGatewayRetriesTransientListenerConflict(t *testing.T) {
+	fresh(t)
+	t.Setenv("MAGPIE_ADDR", "")
+	s := New()
+	listener, err := s.listen("0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.ln = listener
+	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	st := settings.Load()
+	st.Port, _ = strconv.Atoi(port)
+	st.LAN = false
+	if err := settings.Save(st); err != nil {
+		listener.Close()
+		t.Fatal(err)
+	}
+
+	to := "127.0.0.1:" + port
+	var conflicted atomic.Bool
+	listen := ListenTCP
+	ListenTCP = func(network, address string) (net.Listener, error) {
+		if address == to && conflicted.CompareAndSwap(false, true) {
+			return nil, syscall.EADDRINUSE
+		}
+		return listen(network, address)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	var running sync.WaitGroup
+	t.Cleanup(func() {
+		cancel()
+		running.Wait()
+		ListenTCP = listen
+		s.ln.Close()
+	})
+	running.Go(func() { filememo.Watch(ctx, settings.Path()) })
+	deadline := time.Now().Add(5 * time.Second)
+	for filememo.OthersEvery() <= 5*time.Second {
+		if time.Now().After(deadline) {
+			t.Fatal("settings watch did not start")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	running.Go(func() { s.followSavedAddr(ctx) })
+	deadline = time.Now().Add(10 * time.Second)
+	for {
+		s.lnMu.Lock()
+		addr := s.ln.Addr()
+		s.lnMu.Unlock()
+		if listensAt(addr, to) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("still listening on %s after a transient conflict, want %s", addr, to)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !conflicted.Load() {
+		t.Fatal("the listener never encountered the simulated conflict")
+	}
 }
 
 // 0.0.0.0 and [::] are one listener, and port 0 is any port: a gateway

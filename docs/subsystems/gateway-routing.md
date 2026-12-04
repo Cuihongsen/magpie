@@ -120,6 +120,9 @@ The listener reconciles its address with saved settings as its watcher
 starts. It chooses the polling interval before reading settings, so an
 edit made during watcher startup is still picked up on the early poll
 when the file notification was missed.
+If binding fails because the address is in use, the watcher retries within
+a second even without another file change
+(`TestGatewayRetriesTransientListenerConflict`).
 
 | Part | Responsibility | Source |
 | --- | --- | --- |

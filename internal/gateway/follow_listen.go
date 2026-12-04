@@ -5,6 +5,7 @@ import (
 	"log"
 	"net"
 	"strconv"
+	"time"
 
 	"github.com/yetone/magpie/internal/beat"
 	"github.com/yetone/magpie/internal/filememo"
@@ -48,6 +49,9 @@ func (s *Server) followSavedAddr(ctx context.Context) {
 					log.Printf("gateway: can't move to %s as settings say: %v", to, err)
 				}
 				failed = to
+				if addrInUse(err) {
+					every = min(every, time.Second)
+				}
 			} else {
 				failed = ""
 				log.Printf("gateway: listening on %s, as settings say now", to)
