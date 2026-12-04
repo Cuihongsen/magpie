@@ -4069,7 +4069,7 @@ func (h *holdWriter) failed() bool {
 	if h.passing || h.code() < 400 {
 		return false
 	}
-	if h.groupFailover && h.code() < 600 {
+	if h.groupFailover && h.code() < 600 && (h.ctx == nil || h.ctx.Err() == nil) {
 		return true
 	}
 	return retryable(h.code(), h.errBody()) || h.modelState || wbModelState(h.p, h.code(), h.errBody())

@@ -6847,7 +6847,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		s.trace.update(tr, func(t *Route) { t.Tries[len(t.Tries)-1] = try })
 		break
 	}
-	if isGroup && aff.Mode == provider.AffinitySession && call.Status >= 400 {
+	if isGroup && aff.Mode == provider.AffinitySession && call.Status >= 400 && r.Context().Err() == nil {
 		unansweredIfUnchanged(stuck, stickAtStart, hadStickAtStart)
 	}
 	if len(skipped) > 0 {
