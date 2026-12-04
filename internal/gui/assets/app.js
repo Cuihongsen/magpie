@@ -8848,42 +8848,7 @@ function skelWatch() {
   }, 250);
 }
 skelWatch();
-// A form row whose control starts with a text field is set at its top,
-// its name on the field's first line (app.css, .at-top). Marked here: a
-// :has(+ …) rule held WebKit ~9s a layout on Codex's editor.
-const ROW_GRIDS = ".editor, .modal .editor.framed > .ebody, .editor .more .inner, .connect";
-const TEXTY = "input:not([type=checkbox], [type=radio], [type=hidden], [type=range], [type=color], [type=file]), textarea";
-function textFirst(n) {
-  for (let i = 0; i < 4 && n; i++, n = n?.firstElementChild) {
-    if (n.matches(".fbl:empty")) n = n.nextElementSibling;
-    if (n?.matches(TEXTY)) return true;
-  }
-  return false;
-}
-function settleRows(recs) {
-  const grids = new Set(), rows = new Set();
-  for (const r of recs) {
-    const g = r.target.closest?.(ROW_GRIDS);
-    if (g) grids.add(g);
-    const row = r.target.closest?.(".row");
-    if (row) rows.add(row);
-    for (const n of r.addedNodes) {
-      if (n.nodeType !== 1) continue;
-      for (const x of n.matches(ROW_GRIDS) ? [n] : n.querySelectorAll(ROW_GRIDS)) grids.add(x);
-      if (n.matches(".row")) rows.add(n);
-      for (const x of n.querySelectorAll(".row")) rows.add(x);
-    }
-  }
-  for (const row of rows) row.classList.toggle("icon-top", !!row.querySelector(":scope > :is(.ic, .pm-logo, .ag-handle)") &&
-    (row.classList.contains("stat") || !!row.querySelector(":scope > .who.with-models, :scope > .who > .sub:not(:empty)")));
-  for (const g of grids) for (const c of g.children) {
-    if (c.tagName !== "LABEL") { c.classList.toggle("at-top", textFirst(c)); continue; }
-    const nx = c.nextElementSibling;
-    c.classList.toggle("at-top", !!nx && textFirst(nx));
-    c.classList.toggle("by-json", !!nx && (nx.matches(".extra-body") || !!nx.querySelector(":scope > .extra-body")));
-  }
-}
-new MutationObserver(settleRows).observe(document.body, { childList: true, subtree: true });
+import("./rowlayout.js").catch(statusErr);
 async function skelBird() {
   skelFlying = true;
   let release;

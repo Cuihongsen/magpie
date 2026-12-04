@@ -66,12 +66,13 @@ See `internal/agent/install.go`, `loadInstalls` and `installNoteFor` in
 
 ### Layout on Safari 15
 
-The window marks multi-line rows with leading icons, partner grids with
-two-line tiles, and allowance cards with six or more rings as it renders
-them. Those layouts work in the macOS 12 WebView. The More menu sizes
-itself to the visible viewport when opened. The compatibility checks in
-`old-webkit.test.cjs` cover the styles and open each page in WebKit with
-newer built-ins removed.
+[`rowlayout.js`](../../internal/gui/assets/rowlayout.js) marks multi-line
+rows with leading icons and aligns form labels with their first text field.
+The window also marks partner grids with two-line tiles and allowance
+cards with six or more rings. Those layouts work in the macOS 12 WebView.
+The More menu sizes itself to the visible viewport when opened. The
+compatibility checks in `old-webkit.test.cjs` cover the styles and open
+each page in WebKit with newer built-ins removed.
 
 ### Usage opened from the menu bar
 

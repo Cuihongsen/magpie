@@ -288,8 +288,8 @@ function renderGateway() {
   const mark = el("span", "gw-mark " + (older ? "old" : g.running ? "on" : ""));
   mark.innerHTML = GW_GLYPH;
   const who = el("div", "who");
-  const name = el("div", "name", t("Gateway"));
-  name.append(el("span", "state", older
+  const name = el("div", "name");
+  name.append(el("span", "gw-title", t("Gateway")), el("span", "state", older
     ? t("running · served by magpie {v}, older than this one", { v: g.version })
     : g.paused ? t("paused")
     : t(g.running ? (g.mine ? "running" : "running · served by another magpie") : "not running")));
