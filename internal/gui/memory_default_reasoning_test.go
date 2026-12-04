@@ -103,7 +103,9 @@ func TestDreamDefaultReasoningThroughGateway(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "dt", Name: "DT", Chat: up.URL + "/v1", Models: []string{model}, Key: "k"}); err != nil {
 				t.Fatal(err)
 			}
-			if err := catalog.SaveLive("dt", up.URL+"/v1", []catalog.Model{{ID: model, Reasoning: true, Efforts: tc.levels}}); err != nil {
+			// The vendor's own list: its word that these are the levels, so
+			// none stays unknown rather than borrowing a maker's levels.
+			if err := catalog.SaveLive("dt", up.URL+"/v1", []catalog.Model{{ID: model, Provider: "dt", Reasoning: true, Efforts: tc.levels}}); err != nil {
 				t.Fatal(err)
 			}
 			prev := served.Swap(gateway.New())
