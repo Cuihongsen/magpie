@@ -170,18 +170,19 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       }
 
       // Settings has its own; back, the shape is on the row picked
-      phase = "opening Settings and returning to Routing";
+      phase = "opening Settings and returning to Agents";
       await page.locator("#prefs").click();
       await page.waitForFunction(() => document.querySelector("#nav > .nav-top-hl").hidden);
       assert.notEqual(await page.locator("#prefs").evaluate((b) => getComputedStyle(b).backgroundColor), "rgba(0, 0, 0, 0)", "Settings keeps its own selection");
-      await page.locator('#nav button[data-view="routing"]').press("Enter");
-      await waitOn(page, "routing");
+      await page.locator('#nav button[data-view="agents"]').dispatchEvent("click");
+      await waitOn(page, "agents");
 
       // reduced motion: there at once
       phase = "switching to reduced motion";
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.locator('#nav button[data-view="gateway"]').press("Enter");
-      await on(page, "gateway");
+      await page.waitForFunction(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+      await page.locator('#nav button[data-view="providers"]').dispatchEvent("click");
+      await on(page, "providers");
       assert.deepEqual(errors, []);
     });
 
