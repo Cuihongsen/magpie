@@ -342,6 +342,12 @@ func stickOf(key string) (stick, bool) {
 	return st, ok
 }
 
+func stickSnapshot(key string) (stick, bool) {
+	sticks.Lock()
+	defer sticks.Unlock()
+	return stickOf(key)
+}
+
 // saveSticks writes the latest conversations' answerers to the file, only
 // for this user to read.
 func saveSticks() {
@@ -1419,6 +1425,23 @@ func unanswered(key string, c candidate) {
 	}
 }
 
+func unansweredIfUnchanged(key string, before stick, hadBefore bool) {
+	if !hadBefore {
+		return
+	}
+	sticks.Lock()
+	current, ok := stickOf(key)
+	if ok && current == before {
+		delete(sticks.m, key)
+	} else {
+		ok = false
+	}
+	sticks.Unlock()
+	if ok {
+		noteSticks()
+	}
+}
+
 // foreignReasoning is how a vendor refuses reasoning another account (or
 // organization, or vendor) sealed: OpenAI's "The encrypted content for
 // item rs_… could not be verified", invalid_encrypted_content, and for a
@@ -1933,7 +1956,7 @@ func withoutKinds(body []byte, kinds ...string) ([]byte, bool) {
 // first sealed; a moment's wait costs far less. Strict needs none of it:
 // its one is the last left, asked again as the last one is.
 func keptAgain(aff *Affinity, c candidate, hw *holdWriter, asked bool) (time.Duration, bool) {
-	if asked || aff == nil || !aff.Kept || aff.Why == "strict" || c.rest != aff.Last {
+	if asked || aff == nil || !aff.Kept || aff.Mode == provider.AffinitySession || aff.Why == "strict" || c.rest != aff.Last {
 		return 0, false
 	}
 	if !hw.failed() || hw.turnedAway || hw.refused || hw.code() == http.StatusTooManyRequests || !busy(hw.code(), hw.errBody()) {

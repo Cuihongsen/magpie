@@ -7,6 +7,15 @@ doesn't speak the agent's API, the gateway translates. When an upstream
 fails before any of the reply is sent, the gateway moves to the next
 candidate.
 
+A routing group advances to another member on any upstream HTTP 4xx or
+5xx, regardless of session affinity. If every ready member has failed, it
+can probe a member resting after a previous 4xx or 5xx before returning the
+last failure. Candidates held for known quota or credit exhaustion, account
+restrictions, or a vendor supplied retry time remain out until that hold
+expires. A member whose `errors=pass` setting explicitly hands errors to the
+client still bypasses group retries. `TestGroupMemberFailingForItselfAsksTheMemberLeftOut`
+covers the cross member retry.
+
 Usage records for routed chat, realtime, embeddings, decision, image and video requests
 keep the groups on the selected candidate's actual path. A billed failed
 chat attempt keeps its own path when the request moves on. Usage summaries count

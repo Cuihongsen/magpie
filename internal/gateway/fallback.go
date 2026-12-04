@@ -1550,16 +1550,11 @@ func probeLeft(cs []candidate) (asked, left []candidate) {
 // only for a while magpie guessed: a moment's rate limit (a 429 naming no
 // time), an outage (a 5xx, a timeout, no connection) or a slow first
 // token, each a minute and longer each time again. The one back soonest
-// comes first. When the last candidate a request asks fails for anything
-// about itself rather than the request, they are asked next, one at a
-// time, before the last one is asked again or the agent is told
-// (justforlxz on X: a group's member answered 429 again and again, and
-// its other member, resting from a 429 of its own a while before, was
-// never asked; "其他的错误码也要处理", a 5xx or a bad key the same). A
-// rest for quota, credit, a refused key, a restriction, or till a time
-// its vendor named still keeps its member out (#1799): a guess at one
-// provider's moment says nothing of another's, and those say when.
-func briefLeftOf(left []candidate) []candidate {
+// comes first. A routing group also tries members resting after any
+// upstream 4xx or 5xx, one at a time, when the asked member fails; a
+// member resting for a known quota or credit shortage, an account
+// restriction, or a time its vendor named stays out (#1799).
+func briefLeftOf(left []candidate, groupFailover bool) []candidate {
 	type held struct {
 		c     candidate
 		until time.Time
@@ -1570,7 +1565,15 @@ func briefLeftOf(left []candidate) []candidate {
 		if !ok && c.restID() != c.restKey() {
 			r, ok = restOf(c.restID())
 		}
-		if !ok || r.Why != failRate && r.Why != failOther && r.Why != failSlow || r.there || vendorTimed(c, r) {
+		if !ok || r.there || vendorTimed(c, r) {
+			continue
+		}
+		if groupFailover && r.Status >= 400 && r.Status < 600 &&
+			(r.Why == failRate || r.Why == failOther || r.Why == failSlow) {
+			hs = append(hs, held{c, r.Until})
+			continue
+		}
+		if r.Why != failRate && r.Why != failOther && r.Why != failSlow {
 			continue
 		}
 		hs = append(hs, held{c, r.Until})
@@ -1830,10 +1833,10 @@ func askedLately(c candidate) bool {
 // noting it asked, and returns the rest after it. ok is false for none.
 // A member resting after an outage or a slow answer of its own is taken
 // only when the one that failed now failed for a moment too (brief: busy,
-// overloaded, a 5xx, no connection, slow): a group whose members are down
-// isn't asked each of them for one member's spent credit or refused key
-// (#1799). One resting for a rate limit is taken for any failure of the
-// member's own: its rest says only it was asked too often.
+// overloaded, a 5xx, no connection, slow), except routing groups, which
+// may try it after any upstream error. One resting for a rate limit is
+// taken for any failure of the member's own: its rest says only it was
+// asked too often.
 func nextBrief(left []candidate, brief bool) (c candidate, rest []candidate, ok bool) {
 	for i, m := range left {
 		if r, _ := restingOf(m); (brief || r.Why == failRate) && !askedLately(m) {
@@ -2966,11 +2969,12 @@ func matesLast(left []candidate, c candidate) {
 // before it (#248), and a reply that isn't streamed is held whole to read
 // for one.
 type holdWriter struct {
-	w       http.ResponseWriter
-	hold    bool
-	header  http.Header
-	status  int
-	passing bool
+	w             http.ResponseWriter
+	hold          bool
+	groupFailover bool
+	header        http.Header
+	status        int
+	passing       bool
 	held    bytes.Buffer
 
 	stream     bool      // a stream held until its first content
@@ -4063,7 +4067,13 @@ func (h *holdWriter) failed() bool {
 	if h.refused {
 		return !h.passing
 	}
-	return !h.passing && h.code() >= 400 && (retryable(h.code(), h.errBody()) || h.modelState || wbModelState(h.p, h.code(), h.errBody()))
+	if h.passing || h.code() < 400 {
+		return false
+	}
+	if h.groupFailover && h.code() < 600 {
+		return true
+	}
+	return retryable(h.code(), h.errBody()) || h.modelState || wbModelState(h.p, h.code(), h.errBody())
 }
 
 // mayAskAgain tells whether a failure now is still held, for the request

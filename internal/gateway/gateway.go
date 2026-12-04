@@ -3907,6 +3907,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	if isGroup {
 		inOrder = routingOf(g.Routing) == provider.Ordered
 	}
+	var stickAtStart stick
+	var hadStickAtStart bool
+	if isGroup && mode == provider.AffinitySession {
+		stickAtStart, hadStickAtStart = stickSnapshot(stickKey(scope, r.Header, body))
+	}
 	cands, pl, aff, stuck := affine(scope, mode, rotate, spread, inOrder, hit != nil && hit.Ended > 0, r.Header, from, body, plain, cands, pl)
 	if from == provider.Responses {
 		// what this request carries sealed that wasn't known came in
@@ -4085,7 +4090,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	strictLeft, _ = probeLeft(strictLeft)
 	// those it left out resting only for a while magpie guessed are asked
 	// next, once every one asked has failed for itself (briefLeftOf)
-	briefLeft := briefLeftOf(restLeft)
+	briefLeft := briefLeftOf(restLeft, isGroup)
 	var cacheReport *Request
 	if wantsClientCache(r, from) && slices.ContainsFunc(cands, func(c candidate) bool { return c.p.Account != nil && c.p.Account.Agent == "claude" }) {
 		var err error
@@ -4661,6 +4666,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		reviewed := !pass && reviewsAfter(cands, i, reviewer)
 		hw := newHoldWriter(w, kept.sent || !pass && (!last || c.p.CrazyRetryLimit() > 0 || c.p.ErrorCooldownSeconds > 0 || len(briefLeft) > 0 || len(strictLeft) > 0 || again < max(lastRetries, rateRetries) || other != nil || autoPicks(c) && repicked < 2 ||
 			patience > 0 && rounds < replanRounds && (waitFrom.IsZero() || time.Since(waitFrom) < patience) || wantWhole || reviewed))
+		hw.groupFailover = isGroup
 		// a compaction's summary is held to its end, for a cut or an
 		// error halfway to go to the next candidate (#2274)
 		hw.wantWhole = (wantWhole || reviewed) && !pass
@@ -5607,7 +5613,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// is the request's too. A member asked while it rested in
 			// the last handOnEvery isn't handed it, so a group down whole
 			// isn't asked every member a request (#1799)
-			if m, more, ok := nextBrief(briefLeft, busyFor(c, hw.code(), hw.errBody())); ok {
+			if m, more, ok := nextBrief(briefLeft, isGroup || busyFor(c, hw.code(), hw.errBody())); ok {
 				cands, briefLeft = append(slices.Clip(cands), m), more
 				last = false
 			}
@@ -6840,6 +6846,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		try.Passed = pass && !last && try.Fail != ""
 		s.trace.update(tr, func(t *Route) { t.Tries[len(t.Tries)-1] = try })
 		break
+	}
+	if isGroup && aff.Mode == provider.AffinitySession && call.Status >= 400 {
+		unansweredIfUnchanged(stuck, stickAtStart, hadStickAtStart)
 	}
 	if len(skipped) > 0 {
 		call.Fallback = strings.Join(skipped, "; ")

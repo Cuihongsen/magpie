@@ -102,6 +102,31 @@ func TestGroupSessionAffinityMovesOnEveryUpstreamFailure(t *testing.T) {
 	}
 }
 
+func TestFailedSessionDoesNotClearAConcurrentAnswer(t *testing.T) {
+	fresh(t)
+	const key = "group/g|session"
+	first := candidate{p: provider.Provider{ID: "a", Key: "a-key"}, model: "m"}
+	second := candidate{p: provider.Provider{ID: "b", Key: "b-key"}, model: "m"}
+
+	answered(key, first, 1, Usage{Input: 100})
+	before, ok := stickSnapshot(key)
+	if !ok {
+		t.Fatal("first answer did not create a stick")
+	}
+	answered(key, second, 2, Usage{Input: 100})
+	unansweredIfUnchanged(key, before, true)
+
+	got, ok := stickSnapshot(key)
+	if !ok || got.who != second.who() {
+		t.Fatalf("concurrent answerer was cleared: got %+v, exists %v", got, ok)
+	}
+
+	unansweredIfUnchanged(key, got, true)
+	if _, ok := stickSnapshot(key); ok {
+		t.Fatal("unchanged failed-session stick was retained")
+	}
+}
+
 func TestGroupSessionAffinityIsForgottenAfterEveryMemberFails(t *testing.T) {
 	fresh(t)
 	upstream := &sessionAffinityUpstream{}

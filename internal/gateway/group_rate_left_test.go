@@ -140,10 +140,9 @@ func TestGroupRateLimitedBothStillEndsInTheLimit(t *testing.T) {
 	}
 }
 
-// What the request itself is refused for isn't asked of the member left
-// out: a 400 and a conversation too long reach the agent from the one
-// asked, as before.
-func TestGroupRequestRefusedDoesNotAskTheMemberLeftOut(t *testing.T) {
+// Any upstream status failure in a routing group advances to the next
+// member left out for a short rest, including a 400 from the first member.
+func TestGroupRequestErrorAsksTheMemberLeftOut(t *testing.T) {
 	for name, body := range map[string]string{
 		"invalid":  `{"error":{"message":"invalid request: messages must not be empty","type":"invalid_request_error"}}`,
 		"too long": `{"error":{"message":"This model's maximum context length is 8192 tokens. However, your messages resulted in 9000 tokens.","type":"invalid_request_error","code":"context_length_exceeded"}}`,
@@ -152,9 +151,9 @@ func TestGroupRequestRefusedDoesNotAskTheMemberLeftOut(t *testing.T) {
 			t.Run(name+"/"+rn, func(t *testing.T) {
 				a, b := &rateUp{status: http.StatusBadRequest, body: body}, &rateUp{}
 				s := rateLeftGroup(t, rest, 0, a, b)
-				code, _ := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
-				if code != http.StatusBadRequest || b.asked() != 0 {
-					t.Fatalf("a refused the request (%s): %d, b asked %d", name, code, b.asked())
+				code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
+				if code != http.StatusOK || !strings.Contains(body, "answered") || b.asked() != 1 {
+					t.Fatalf("a refused the request (%s): %d %s, b asked %d", name, code, body, b.asked())
 				}
 			})
 		}
