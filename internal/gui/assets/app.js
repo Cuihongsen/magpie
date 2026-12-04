@@ -16448,7 +16448,7 @@ function renderQuotas(lazy) {
       // of several, each account a card of its own in the provider's
       // (normalcoder_ on X: a hairline between them didn't tell them
       // apart); a provider's keys, a balance a line, stay lines
-      const box = into || (several && !keys ? card.appendChild(el("div", "subscription-acct")) : card);
+      const box = into || (several && !keys ? card.appendChild(el("div", "subscription-acct" + (brief ? " brief" : ""))) : card);
       if (sub.user) {
         const who = el("div", "subscription-account" + (brief ? " brief" : ""));
         who.dataset.card = trayCardID(sub);

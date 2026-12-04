@@ -1194,7 +1194,7 @@ body.panel .row.pref.flash { border-radius: 10px; }
 /* an account's check-in under its plan, as on its card */
 .qt .wb-checkin { max-width: 300px; margin: 4px 0 0 21px; }
 .qt.grouped .wb-checkin { margin-left: 37px; }
-.subscription-card { padding: 8px 12px 9px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); min-width: 0; }
+.subscription-card { padding: 6px 12px 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); min-width: 0; }
 /* a card's captions (resets, the period, a curve's dates) read at 4.5:1 or
    better on the card, below its figures (Jiabubu on Discord): light's
    --muted is 3.7:1 on white, so a card takes the controls' quiet text;
@@ -1202,11 +1202,11 @@ body.panel .row.pref.flash { border-radius: 10px; }
 .subscription-card, .pq-card, .quota-all, .qt-wrap { --muted: var(--ctl-fg); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.subscription-card, .pq-card, .qt-wrap) { --muted: inherit; } }
 :root[data-theme="dark"] :is(.subscription-card, .pq-card, .qt-wrap) { --muted: inherit; }
-.subscription-head { display: flex; align-items: center; gap: 7px; margin-bottom: 7px; }
+.subscription-head { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; }
 .subscription-head:last-child { margin-bottom: 0; }
 .subscription-head .ic { width: 17px; height: 17px; }
 .subscription-head b { font-size: 12.5px; font-weight: calc(600 + var(--ui-shift, 0)); }
-.subscription-account { display: flex; align-items: baseline; gap: 7px; margin: 0 0 6px; font-size: 11px; color: var(--fg-2); }
+.subscription-account { display: flex; align-items: baseline; gap: 7px; margin: 0 0 4px; font-size: 11px; line-height: 1.2; color: var(--fg-2); }
 /* every account after the first has a hairline over it, whatever the one
    before ends with (normalcoder_ on X: a check-in row or magpie's own
    requests, which no list of row kinds named, ran two accounts together) */
@@ -1216,6 +1216,8 @@ body.panel .row.pref.flash { border-radius: 10px; }
    provider's keys, a balance a line, keep the hairline above */
 .subscription-acct { min-width: 0; padding: 4px 9px 5px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--card-2); }
 .subscription-acct + .subscription-acct { margin-top: 4px; }
+.subscription-acct.brief { padding: 1px 8px 2px; }
+.subscription-acct.brief > .subscription-account.brief { margin-bottom: 2px; }
 .subscription-acct > :last-child { margin-bottom: 0; }
 /* a provider bound into another's card (boundCards): a box of its own
    under the card's figures, named in its head, the card's calls after */
@@ -1245,7 +1247,7 @@ body.panel .row.pref.flash { border-radius: 10px; }
 @media (prefers-reduced-motion: reduce) { .quota-acct-fold svg { transition: none; } }
 .quota-windows.brief { row-gap: 5px; }
 .quota-windows.brief .quota-reset { display: none; }
-.quota-windows.brief .quota-labels { margin-bottom: 3px; }
+.quota-windows.brief .quota-labels { margin-bottom: 1px; line-height: 1.15; }
 /* a plan gives its room up before the account's name does (visamzh on X) */
 .subscription-account .plan, .subscription-head .plan { margin-left: auto; flex: 0 100 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--muted); text-transform: capitalize; }
 .quota-windows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 14px; }
@@ -1262,7 +1264,7 @@ body.panel .row.pref.flash { border-radius: 10px; }
    squeezing the name a character a line and the count past the edge;
    side by side they are at either end, and a count on a line of its own
    starts at the left, under the name */
-.quota-labels { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 6px; margin-bottom: 4px; font-size: 10.5px; color: var(--muted); }
+.quota-labels { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 6px; margin-bottom: 4px; font-size: 10.5px; line-height: 1.2; color: var(--muted); }
 .quota-labels > span { white-space: nowrap; }
 .quota-labels .quota-n { max-width: 100%; padding: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; color: var(--fg-2); font-size: inherit; font-weight: calc(600 + var(--ui-shift, 0)); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .quota-labels .quota-n:hover { color: var(--fg); }
@@ -1278,7 +1280,7 @@ body.panel .row.pref.flash { border-radius: 10px; }
    1024 Dev Day · GLM-5.3" in the panel, rtbeilin on X); cut short, two
    windows of one plan would read alike */
 .quota-windows.stacked .quota-name { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-.quota-reset { display: flex; flex-wrap: wrap; column-gap: 4px; margin-top: 4px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.quota-reset { display: flex; flex-wrap: wrap; column-gap: 4px; margin-top: 3px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* each part of the reset line goes whole onto a line of its own when it
    doesn't fit beside the others, and only one wider than the card breaks
    between its words rather than running off it (#2443: German's
