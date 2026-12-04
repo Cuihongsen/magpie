@@ -1568,8 +1568,7 @@ func briefLeftOf(left []candidate, groupFailover bool) []candidate {
 		if !ok || r.there || vendorTimed(c, r) {
 			continue
 		}
-		if groupFailover && r.Status >= 400 && r.Status < 600 &&
-			(r.Why == failRate || r.Why == failOther || r.Why == failSlow) {
+		if groupFailover && r.Status >= 400 && r.Status < 600 && (r.Why == failRate || r.Why == failOther || r.Why == failSlow) {
 			hs = append(hs, held{c, r.Until})
 			continue
 		}
