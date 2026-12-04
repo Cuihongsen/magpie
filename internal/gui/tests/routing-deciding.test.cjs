@@ -19,6 +19,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { closeRequest, openUsageTab } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const now = new Date();
@@ -169,7 +170,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     test(`${engine} ${lang}: a group call's details split its classifier out of magpie's time`, async (t) => {
       const { page, errors, asked } = await open(t, engine, lang, 1180, false, "", "usage-deciding");
       await page.locator('[data-view="usage"]').first().click();
-      await page.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+      await openUsageTab(page, "requests");
       const rows = page.locator(".led tbody tr.led-row");
       await rows.first().waitFor({ timeout: boot });
       assert.equal(await rows.count(), 3);
@@ -179,11 +180,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         return all.slice(i, i + 3);
       };
       const back = async () => {
-        await page.locator("#ledReqPane .led-req-back").click();
+        await closeRequest(page);
         await rows.first().waitFor();
       };
       // its route kept: masking 300 ms, the classifiers 2.2 s, magpie 10 ms
-      await rows.nth(0).click();
+      await rows.nth(0).press("Enter");
       const dec = page.locator("#ledReqPane dd.led-deciding");
       await dec.waitFor();
       const s = await split();
@@ -194,14 +195,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert(!/\{[a-z]+\}/.test(await dec.getAttribute("title")) && (await dec.getAttribute("title")).length > 10, "a hover");
       await back();
       // its route gone: "In magpie" stays whole
-      await rows.nth(1).click();
+      await rows.nth(1).press("Enter");
       for (let i = 0; i < 50 && asked.length < 2; i++) await page.waitForTimeout(40);
       await page.waitForTimeout(200);
       assert.equal(await page.locator("#ledReqPane dd.led-deciding").count(), 0);
       assert.equal((await split())[1][1], w.ownWhole);
       await back();
       // a model's own call has no classifier's wait
-      await rows.nth(2).click();
+      await rows.nth(2).press("Enter");
       await page.locator("#ledReqPane .led-dl").waitFor();
       for (let i = 0; i < 50 && asked.length < 3; i++) await page.waitForTimeout(40);
       await page.waitForTimeout(200);
