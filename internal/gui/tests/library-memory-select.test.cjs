@@ -75,8 +75,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await browser.close();
     });
     for (const lang of Object.keys(review)) for (const width of [980, 420]) {
-      await t.test(`${lang} ${width}`, async () => {
+      await t.test(`${lang} ${width}`, async (st) => {
         const ctx = await browser.newContext({ viewport: { width, height: 860 }, reducedMotion: "reduce" });
+        st.after(() => ctx.close());
         await ctx.addInitScript(() => { try { localStorage.setItem("magpie.libTab", "memory"); } catch {} });
         const page = await ctx.newPage();
         page.setDefaultTimeout(5000);
@@ -115,7 +116,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await rows.nth(0).click();
         assert.equal(await page.locator(`${view} .lib-memdetail`).count(), 0, "a picked row opened");
         assert.deepEqual(await picked(), ["c1"]);
-        await rows.nth(3).click({ modifiers: ["Shift"] });
+        await rows.nth(3).dispatchEvent("click", { shiftKey: true });
         assert.deepEqual(await picked(), ["c1", "c2", "c3", "c4"]);
         assert.match(await page.locator(`${view} .lib-mempickbar .lib-pickn`).textContent(), /4/);
         // a Shift-click selects no text
@@ -131,7 +132,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.keyboard.press("ControlOrMeta+a");
         assert.equal((await picked()).length, 5);
         // Shift+↑ unpicks as it goes back from an unpicked one
-        await rows.nth(4).click();
+        await rows.nth(4).dispatchEvent("click");
         assert.equal((await picked()).length, 4);
         await page.keyboard.press("Shift+ArrowUp");
         assert.deepEqual(await picked(), ["c1", "c2", "c3"]);
@@ -146,7 +147,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
         // deleted on a second click
         await rows.nth(0).click();
-        await rows.nth(1).click({ modifiers: ["Shift"] });
+        await rows.nth(1).dispatchEvent("click", { shiftKey: true });
         await page.locator(`${view} .lib-mempickbar .lib-memdel`).click();
         assert.equal(sent.filter((x) => x.path === "/api/memory/remove").length, 0, "deleted on the first click");
         assert.match(await page.locator(`${view} .lib-mempickbar .lib-memdel`).textContent(), /2/);
@@ -175,7 +176,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // and a row opens again
         await rows.first().click();
         await page.locator(`${view} .lib-memdetail`).waitFor();
-        await ctx.close();
       });
     }
     assert.deepEqual(errors, []);

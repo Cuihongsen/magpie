@@ -2,8 +2,10 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net"
+	"os"
 	"strconv"
 	"time"
 
@@ -40,8 +42,12 @@ func (s *Server) followSavedAddr(ctx context.Context) {
 			s.lnMu.Lock()
 			ln, pending := s.ln, s.lnPending != nil
 			s.lnMu.Unlock()
-			to := listenAddr()
-			if !pending && (ln == nil || listensAt(ln.Addr(), to)) {
+			to, readErr := currentListenAddr()
+			if readErr != nil {
+				if !errors.Is(readErr, os.ErrNotExist) {
+					every = min(every, time.Second)
+				}
+			} else if !pending && (ln == nil || listensAt(ln.Addr(), to)) {
 				failed = ""
 			} else if err := s.Relisten(); err != nil {
 				// said once a place, not on every look while it stays taken

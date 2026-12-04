@@ -2349,6 +2349,13 @@ func LoadChecked() (Settings, error) {
 	return loadChecked()
 }
 
+// LoadCurrent reads only a complete current settings file.
+func LoadCurrent() (Settings, error) {
+	fileMu.RLock()
+	defer fileMu.RUnlock()
+	return loadSettings(false)
+}
+
 // Shared is Load without a copy of its own: the settings every caller of
 // Shared is given for the same settings.json, for a look made on each
 // gateway request (redaction, wires, efforts, images). Only for reading:
@@ -2461,6 +2468,10 @@ func load() Settings {
 
 // loadChecked is LoadChecked, called with fileMu held.
 func loadChecked() (Settings, error) {
+	return loadSettings(true)
+}
+
+func loadSettings(allowFallback bool) (Settings, error) {
 	var s Settings
 	// read again only once the file changed: a look at the agents asks for
 	// the settings for every model of every agent (hundreds of reads, a
@@ -2471,14 +2482,14 @@ func loadChecked() (Settings, error) {
 	}
 	b, err := through("settings", Path(), func(b []byte) ([]byte, error) { return b, nil })
 	if err != nil {
-		if os.IsNotExist(err) {
+		if allowFallback && os.IsNotExist(err) {
 			// a new install: With window is its default
 			s.DockSettled = true
 			return s.normal(), nil
 		}
 		return s.settleDock().normal(), fmt.Errorf("could not read settings at %s: %w", Path(), err)
 	}
-	return parse(b)
+	return parseSettings(b, allowFallback)
 }
 
 // Defaults are the settings of a new install, with no settings.json:
@@ -2518,6 +2529,10 @@ var parsed struct {
 // generation when b doesn't parse. Each call has a Settings of its own to
 // change: the one kept for the same bytes is cloned, never handed out.
 func parse(b []byte) (Settings, error) {
+	return parseSettings(b, true)
+}
+
+func parseSettings(b []byte, allowFallback bool) (Settings, error) {
 	parsed.Lock()
 	if parsed.raw != nil && bytes.Equal(parsed.raw, b) {
 		s := parsed.s
@@ -2537,6 +2552,9 @@ func parse(b []byte) (Settings, error) {
 		parsed.raw, parsed.s, parsed.norm, parsed.normed = bytes.Clone(b), s, Settings{}, false
 		parsed.Unlock()
 		return s.clone().normal(), nil
+	}
+	if !allowFallback {
+		return Settings{}, fmt.Errorf("could not read settings at %s: %w", Path(), perr)
 	}
 	// one left all zero by a crash (#1505) is its last good generation
 	bak, ferr := lastgood.Fallback(Path(), b, validSettings)
@@ -2615,11 +2633,22 @@ func GatewayAddr() string {
 	return SavedAddr()
 }
 
+// GatewayAddr returns the address for this settings snapshot.
+func (s Settings) GatewayAddr() string {
+	if a := os.Getenv("MAGPIE_ADDR"); a != "" {
+		return a
+	}
+	return localGatewayAddr(s.Port)
+}
+
 // SavedAddr is GatewayAddr with MAGPIE_ADDR left aside: the address of the
 // magpie whose settings these are, which one the variable moves (magpie-dev,
 // a sandbox) runs beside.
 func SavedAddr() string {
-	p := Shared().Port
+	return localGatewayAddr(Shared().Port)
+}
+
+func localGatewayAddr(p int) string {
 	if p == 0 || CheckPort(p) != nil {
 		p = DefaultPort
 	}

@@ -127,6 +127,9 @@ When neither the new address nor the previous address can be bound, the
 gateway clears its listening note and resumes accepting new connections
 once the watcher binds the saved address
 (`TestGatewayFollowsSharingChangedElsewhere`).
+An active gateway changes its address only from a complete current
+settings file. It keeps the listener during an editor's in-place write
+and reads the port and sharing switch from the same saved snapshot.
 
 | Part | Responsibility | Source |
 | --- | --- | --- |

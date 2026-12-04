@@ -78,6 +78,18 @@ func TestGatewayFollowsSharingChangedElsewhere(t *testing.T) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
+	for _, incomplete := range [][]byte{nil, []byte(`{"port":`)} {
+		if err := os.WriteFile(settings.Path(), incomplete, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		filememo.Look(settings.Path())
+		if err := s.Relisten(); err == nil {
+			t.Fatalf("an incomplete settings write %q was accepted", incomplete)
+		}
+		if !listensAt(at(), "0.0.0.0:"+port) {
+			t.Fatalf("incomplete settings moved the listener to %v", at())
+		}
+	}
 	delete(m, "lan")
 	b, _ = json.Marshal(m)
 	portBusy.Store(true)

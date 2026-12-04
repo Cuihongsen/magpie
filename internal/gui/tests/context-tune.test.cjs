@@ -725,7 +725,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           return out;
         });
         assert.deepEqual(await over(), []);
-        await go.click();
+        await go.press("Enter");
         const chip = row.locator(".ctx-chip.good.ctx-tune-async");
         await chip.waitFor();
         assert.deepEqual(posts, [{ path: "/api/tune/apply", agent: "codex", knob: "async_compact", model: "", value: "30" }]);
@@ -734,7 +734,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const undo = row.locator(".ctx-tune-foot button.text", { hasText: asyncUndo[lang] });
         assert.equal(await undo.count(), 1);
         assert.deepEqual(await over(), []);
-        await undo.click();
+        await undo.press("Enter");
         await go.waitFor();
         assert.deepEqual(posts[1], { path: "/api/tune/undo", agent: "codex", knob: "async_compact", model: "", value: "" });
         assert.equal(await chip.count(), 0);

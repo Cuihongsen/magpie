@@ -34,10 +34,30 @@ import (
 // while shared too: sharing asks remote callers for a gateway key, and
 // never widens the listener past the address the user chose (#1112).
 func listenAddr() string {
-	if s := settings.Load(); s.LAN && pinnedHost() == "" {
-		return "0.0.0.0:" + Port()
+	return listenAddrOf(settings.Load())
+}
+
+func currentListenAddr() (string, error) {
+	if pinnedHost() != "" {
+		return os.Getenv("MAGPIE_ADDR"), nil
 	}
-	return Addr()
+	st, err := settings.LoadCurrent()
+	if err != nil {
+		return "", err
+	}
+	return listenAddrOf(st), nil
+}
+
+func listenAddrOf(st settings.Settings) string {
+	address := st.GatewayAddr()
+	if st.LAN && pinnedHost() == "" {
+		_, port, err := net.SplitHostPort(address)
+		if err != nil {
+			port = strconv.Itoa(settings.DefaultPort)
+		}
+		return net.JoinHostPort("0.0.0.0", port)
+	}
+	return address
 }
 
 // pinnedHost is the host MAGPIE_ADDR names, "" when it isn't set or names
@@ -514,6 +534,10 @@ func (s *Server) Relisten() error {
 	if s.notAccepting.Load() || s.ln == nil && s.lnPending == nil {
 		return nil // not serving
 	}
+	to, err := currentListenAddr()
+	if err != nil {
+		return err
+	}
 	// where it listens now is what a command in another shell is told
 	defer func() {
 		if s.ln != nil {
@@ -522,7 +546,6 @@ func (s *Server) Relisten() error {
 			forgetListening()
 		}
 	}()
-	to := listenAddr()
 	if s.lnPending != nil {
 		ln, err := s.listen(to)
 		if err != nil {
@@ -542,7 +565,9 @@ func (s *Server) Relisten() error {
 	// another port (Settings' port changed): the new one is taken up before
 	// the old one lets go, so one the gateway can't have leaves it serving
 	// where it was
-	if _, p, _ := net.SplitHostPort(was); p != Port() {
+	_, previousPort, _ := net.SplitHostPort(was)
+	_, nextPort, _ := net.SplitHostPort(to)
+	if previousPort != nextPort {
 		ln, err := s.listen(to)
 		if err != nil {
 			return err
