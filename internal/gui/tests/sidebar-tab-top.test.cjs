@@ -93,7 +93,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
       // Settings › General at its foot, then Allowances
       const set = "#view-settings";
-      await page.locator("#prefs").click();
+      await page.locator("#prefs").press("Enter");
+      await page.locator(set).waitFor();
       await sub(page, w.allowances).waitFor();
       await toFoot(page, set);
       await sub(page, w.allowances).press("Enter");
@@ -130,7 +131,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
       // another page and back: each page is where it was left, as before
       const libAt = await toFoot(page, libv);
-      await page.locator("#prefs").click();
+      await page.locator("#prefs").press("Enter");
+      await page.locator(set).waitFor();
       await settle(page);
       const setAt = await top(page, set);
       assert.ok(setAt > 100, `Settings is where it was left: ${setAt}`);

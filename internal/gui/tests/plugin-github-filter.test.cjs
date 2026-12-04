@@ -136,7 +136,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await choose(0, "Unofficial, on GitHub");
           const pv = view.locator('.pm-sec[data-kind="pv"]');
           assert.ok(await pv.locator(".pm-card").count() < count(GH.repos, "pv"));
-          await pv.locator(".pm-more").click();
+          await pv.locator(".pm-more").press("Enter");
           assert.equal(await cards.count(), count(GH.repos, "pv"));
           assert.equal((await bar.locator(".pm-kinds .opt.on").evaluate((b) => b.firstChild.textContent)), await tr("Subscriptions"));
           // Sort by name

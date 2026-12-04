@@ -89,7 +89,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await p.route("**/*", server(lang, true));
           await p.goto("http://magpie.test/");
           await p.locator('[data-view="usage"]').first().click();
-          await p.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+          await reader.openUsageTab(p, "requests");
           await p.locator("#ledWrap .led tbody tr.led-row").first().waitFor();
 
           // the period's traffic under the Requests card
@@ -149,7 +149,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await p.route("**/*", server(lang, "big"));
           await p.goto("http://magpie.test/");
           await p.locator('[data-view="usage"]').first().click();
-          await p.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+          await reader.openUsageTab(p, "requests");
           await p.locator("#ledKpi .led-io").waitFor();
           const io = p.locator("#ledKpi .led-io");
           assert.deepEqual(await io.locator("span").allTextContents(), w.big);
@@ -169,7 +169,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await p.route("**/*", server(lang, false));
         await p.goto("http://magpie.test/");
         await p.locator('[data-view="usage"]').first().click();
-        await p.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+        await reader.openUsageTab(p, "requests");
         await p.locator("#ledWrap .led tbody tr.led-row").first().waitFor();
         await p.locator("#ledKpi .blk").first().waitFor();
         assert.equal(await p.locator("#ledKpi .led-io").count(), 0);

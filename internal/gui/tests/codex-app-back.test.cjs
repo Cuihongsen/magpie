@@ -107,8 +107,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             assert.ok(box && box.x >= 0 && box.x + box.width <= vw + 0.5, "Restart is on the page: " + JSON.stringify(box));
             const side = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
             assert.ok(side <= 1, "scrolls sideways: " + side);
-            await go.click();
-            await page.locator("dialog.action-confirm .primary").click();
+            await go.press("Enter");
+            await page.locator("dialog.action-confirm[open] .primary").press("Enter");
             await page.waitForFunction(() => !document.querySelector('.row.agent[data-id="codex"] .ag-app-back'));
             await page.waitForFunction((l) => !document.querySelector('.row.agent[data-id="codex"] .ag-st-t')?.textContent.includes(l), w.line);
             assert.deepEqual(posts, ["POST"]);

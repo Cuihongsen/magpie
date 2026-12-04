@@ -285,7 +285,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         if (width >= 800) assert.deepEqual(await tabs(page), libraryAt(width).filter((k) => k !== "routing" && k !== "groups" && k !== "usage"), `${where}: Usage gone`);
         assert.deepEqual(await viewShown(page), ["view-plugins"], `${where}: Plugins stays`);
         // Discover brings the search back
-        await pluginTabs(page, side).nth(1).click();
+        await pluginTabs(page, side).nth(1).press("Enter");
+        await page.locator("#view-plugins .pm-find").waitFor();
         assert.ok(await page.locator("#view-plugins .pm-find").isVisible(), `${where}: search on Discover`);
         // a way to Usage left somewhere (the tray's Open Usage) gives way to Agents
         await page.evaluate(() => show("usage"));
