@@ -97,6 +97,7 @@ more.onclick = () => {
     (k) => { const r = items.find((x) => key(x) === k); if (r) go(r.v, r.sub); }, "More pages", "nav-more-menu", "right");
   const box = document.querySelector(".nav-more-menu");
   if (!box) return;
+  box.style.setProperty("--menu-viewport", `${window.visualViewport?.height || innerHeight}px`);
   const els = [...box.querySelectorAll(".pm-item")];
   let i = 0;
   for (const r of all) {

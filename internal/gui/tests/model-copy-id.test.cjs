@@ -11,6 +11,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
+const { reach } = require("./reader.cjs");
 const atPointer = async (page, target, menu) => {
   const b = await target.boundingBox(), vw = page.viewportSize().width;
   const px = b.x + b.width / 2, py = b.y + b.height / 2;
@@ -27,7 +28,7 @@ const { chromium, webkit } = require("playwright");
 const assets = path.resolve(__dirname, "../assets");
 // by-hand/model-x is a pick the vendor's list doesn't have, which magpie
 // lists first, as picked
-const IDS = ["by-hand/model-x", "gpt-5.1", "zai/glm-5.3-flash", "cline-free/mimo-v2.6-flash"];
+const IDS = ["gpt-5.1", "zai/glm-5.3-flash", "cline-free/mimo-v2.6-flash"];
 const relay = {
   id: "relay", name: "Relay", icon: "generic", chat: "https://relay.example.com/v1", responses: "", anthropic: "", catalog: "",
   models: IDS.map((id) => ({ id, name: id === "zai/glm-5.3-flash" ? "GLM 5.3 Flash" : id, on: id !== "gpt-5.1" })), agents: [], fallback: [], headers: {},
@@ -102,8 +103,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
       const copyOf = async (text) => {
         const c = chip(text);
-        await c.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(150);
+        await reach(page, c);
         const before = await c.evaluate((e) => e.getBoundingClientRect().top);
         const scroll = await page.evaluate(() => [...document.querySelectorAll("*")].map((e) => e.scrollTop).join());
         const on = await picked();
@@ -129,6 +129,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await page.waitForFunction((s) => document.querySelector("#status").textContent === s, w.said("zai/glm-5.3-flash")).catch(() => {});
       assert.equal(await page.locator("#status").textContent(), w.said("zai/glm-5.3-flash"));
       assert.equal(await copyOf("cline-free/mimo-v2.6-flash"), "cline-free/mimo-v2.6-flash");
+      const rest = page.locator(".editor .mchips-rest");
+      await reach(page, rest);
+      await rest.click();
       assert.equal(await copyOf("gpt-5.1"), "gpt-5.1");
       // one picked by hand, which the vendor's list doesn't have
       assert.equal(await copyOf("by-hand/model-x"), "by-hand/model-x");

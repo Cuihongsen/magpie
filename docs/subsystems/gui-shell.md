@@ -64,6 +64,15 @@ See `internal/agent/install.go`, `loadInstalls` and `installNoteFor` in
 
 ## Constraints and failure behavior
 
+### Layout on Safari 15
+
+The window marks multi-line rows with leading icons, partner grids with
+two-line tiles, and allowance cards with six or more rings as it renders
+them. Those layouts work in the macOS 12 WebView. The More menu sizes
+itself to the visible viewport when opened. The compatibility checks in
+`old-webkit.test.cjs` cover the styles and open each page in WebKit with
+newer built-ins removed.
+
 ### Download source field keeps its row in place
 
 `renderUpdateMirror` in [`updatesource.js`](../../internal/gui/assets/updatesource.js)

@@ -24,7 +24,7 @@ let over = null, x0 = -1;
 
 // a line holding a link or a control is one to use, so it stays in sight
 const acts = (root) => {
-  for (const s of root.querySelectorAll(".row.pref > .who > .sub, .fld > .hint.expl")) s.classList.toggle("acts", !!s.querySelector("a, button, input, select, code, .searcher-failed"));
+  for (const s of root.querySelectorAll(".row.pref > .who > .sub, .fld > .hint.expl")) s.classList.toggle("acts", !!s.querySelector("a, button, input, select, code, .searcher-failed, :scope > .warn"));
 };
 // before the page is painted again: no frame shows such a line hidden
 // (Settings and the editor's dialog; Routing groups' lines hold none, and

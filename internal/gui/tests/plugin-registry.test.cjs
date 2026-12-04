@@ -10,6 +10,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 
@@ -86,7 +87,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.ok(sideways.page <= 0 && sideways.row <= 1 && sideways.right <= 1, JSON.stringify(sideways));
           if (width < 900 && lang !== "en") { assert.deepEqual(errors, []); await page.context().close(); continue; }
 
-          await row.locator("button", { hasText: w.change }).click();
+          const click = async (button) => {
+            await reach(page, button);
+            await button.click();
+          };
+          await click(row.getByRole("button", { name: w.change, exact: true }));
           const input = row.locator("input.pm-reg-input");
           await input.waitFor();
           assert.ok(await input.evaluate((i) => document.activeElement === i), "the field has the focus");
@@ -98,11 +103,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.equal(await input.inputValue(), "ftp://npm.example");
 
           await input.fill("https://registry.npmmirror.com/");
-          await row.locator("button", { hasText: w.save }).click();
+          await click(row.getByRole("button", { name: w.save, exact: true }));
           await row.locator(".pm-reg-from", { hasText: w.here }).waitFor();
           assert.equal((await row.locator(".pm-reg-url").innerText()).trim(), "https://registry.npmmirror.com");
           const def = row.locator("button", { hasText: w.def });
-          await def.click();
+          await click(def);
           await row.locator(".pm-reg-from", { hasText: w.from }).waitFor();
           assert.equal(await def.count(), 0);
           assert.deepEqual(asked, ["ftp://npm.example", "https://registry.npmmirror.com/", ""]);

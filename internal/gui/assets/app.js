@@ -7346,6 +7346,7 @@ function renderAdd() {
       newPartnerTiles ??= new Set();
       for (const p of partners) if (p.new && !p.added) newPartnerTiles.add(p.id);
       for (const pr of partners) grid.append(partnerTile(pr));
+      grid.classList.toggle("two-line-tiles", !!grid.querySelector(".tile.two"));
       partnersCounted ??= new Set();
       const fresh = partners.filter((p) => !partnersCounted.has(p.id));
       for (const p of fresh) partnersCounted.add(p.id);
@@ -8860,12 +8861,21 @@ function textFirst(n) {
   return false;
 }
 function settleRows(recs) {
-  const grids = new Set();
+  const grids = new Set(), rows = new Set();
   for (const r of recs) {
     const g = r.target.closest?.(ROW_GRIDS);
     if (g) grids.add(g);
-    for (const n of r.addedNodes) if (n.nodeType === 1) for (const x of n.matches(ROW_GRIDS) ? [n] : n.querySelectorAll(ROW_GRIDS)) grids.add(x);
+    const row = r.target.closest?.(".row");
+    if (row) rows.add(row);
+    for (const n of r.addedNodes) {
+      if (n.nodeType !== 1) continue;
+      for (const x of n.matches(ROW_GRIDS) ? [n] : n.querySelectorAll(ROW_GRIDS)) grids.add(x);
+      if (n.matches(".row")) rows.add(n);
+      for (const x of n.querySelectorAll(".row")) rows.add(x);
+    }
   }
+  for (const row of rows) row.classList.toggle("icon-top", !!row.querySelector(":scope > :is(.ic, .pm-logo, .ag-handle)") &&
+    (row.classList.contains("stat") || !!row.querySelector(":scope > .who.with-models, :scope > .who > .sub:not(:empty)")));
   for (const g of grids) for (const c of g.children) {
     if (c.tagName !== "LABEL") { c.classList.toggle("at-top", textFirst(c)); continue; }
     const nx = c.nextElementSibling;
@@ -18032,6 +18042,7 @@ function panelQuotaCard(q, first = false) {
     return card;
   }
   const ws = fam.slice(0, fam.some((w) => w.members) ? Math.max(4, fam.filter((w) => w.members).length) : 3);
+  card.classList.toggle("rings-below", ws.length >= 6);
   // when the windows begun start again: the first bare, the others by name
   const begun = ws.filter((w) => w.resetsAt && w.used > 0);
   const say = el("span", "pq-say", begun.length
