@@ -14,6 +14,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { wheelTo } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 
@@ -147,11 +148,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert(tip.includes(mod === "Meta" ? "⌘0" : "Ctrl+0"), tip);
 
         // scrolled a little (a real wheel), picking 125% moves nothing
-        await page.locator("#textSizeSegs").hover();
-        for (let i = 0; i < 20 && !(await settingsTop(page)); i++) { await page.mouse.wheel(0, 30); await page.waitForTimeout(20); }
+        const choice = segs.nth(4);
+        await wheelTo(page, choice, 240);
+        await page.waitForFunction(() => !readerTurn());
         const before = await settingsTop(page);
         assert(before > 0, "the settings list must scroll");
-        await segs.nth(4).click();
+        const bounds = await choice.boundingBox();
+        await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
         await page.locator("#textSizeSegs .opt.on", { hasText: "125%" }).waitFor();
         await page.waitForTimeout(300);
         assert.equal(await settingsTop(page), before, "picking a text size must not scroll the settings page");

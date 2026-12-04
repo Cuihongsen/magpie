@@ -99,13 +99,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       if (!size.over) assert.ok(await inSight(".nav-s.cur"), "the open tab is in sight");
 
       // a tab picked there: the button still where it was
-      await page.locator(".nav-s[data-of=setTab-network]").click();
+      await page.locator(".nav-s[data-of=setTab-network]").press("Enter");
       await page.waitForFunction(() => document.querySelector("#setTab-network").classList.contains("on"));
       assert.ok((await drift(page, 300)) < 1, "picking a tab leaves the button put");
       assert.ok(Math.abs((await prefs.boundingBox()).y - before.y) < 1);
 
       // another page: the list folds away and the button never moved
-      await page.locator('#nav button[data-view="agents"]').click();
+      await page.locator('#nav button[data-view="agents"]').press("Enter");
       const closing = await drift(page, 600);
       await page.waitForFunction(() => !document.querySelector(".nav-sub"));
       assert.equal(await footMax(), "55%", "the foot goes back once they fold");
