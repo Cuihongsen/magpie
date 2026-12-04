@@ -57,12 +57,31 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     // moved at once, below the last
     const source = await tabs.first().boundingBox();
     const target = await tabs.nth(2).boundingBox();
-    await Promise.all([
-      page.waitForResponse((response) => new URL(response.url()).pathname === "/api/plugin-pages/arrange" && response.ok()),
-      tabs.first().dragTo(tabs.nth(2), {
+    const drag = () => engine === "webkit"
+      ? tabs.first().evaluate((button) => {
+        const start = button.getBoundingClientRect();
+        const end = document.querySelector('#nav button[data-view="plugin-gamma"]').getBoundingClientRect();
+        let captured = 0;
+        button.setPointerCapture = (id) => { captured = id; };
+        const event = (type, y, buttons) => new PointerEvent(type, {
+          pointerId: 7, pointerType: "mouse", isPrimary: true, button: 0, buttons,
+          clientX: start.left + 5, clientY: y, bubbles: true, cancelable: true,
+        });
+        const bottom = end.top + end.height / 2 + 6;
+        button.dispatchEvent(event("pointerdown", start.top + start.height / 2, 1));
+        button.dispatchEvent(event("pointermove", bottom, 1));
+        button.dispatchEvent(event("pointerup", bottom, 0));
+        button.click();
+        delete button.setPointerCapture;
+        return captured;
+      }).then((captured) => assert.equal(captured, 7, "the drag captured its pointer"))
+      : tabs.first().dragTo(tabs.nth(2), {
         sourcePosition: { x: 5, y: source.height / 2 },
         targetPosition: { x: 5, y: target.height / 2 + 6 },
-      }),
+      });
+    await Promise.all([
+      page.waitForResponse((response) => new URL(response.url()).pathname === "/api/plugin-pages/arrange" && response.ok()),
+      drag(),
     ]);
     await page.waitForFunction(() => !document.querySelector("#nav.sorting"));
     assert.deepEqual(await keys(), ["beta", "gamma", "alpha"]);
