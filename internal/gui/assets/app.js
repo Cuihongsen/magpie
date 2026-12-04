@@ -7230,10 +7230,10 @@ function shinePartners(k, grid) {
     x.classList.add("shine");
     x.append(el("i", "glow"), el("i", "ring"));
   }
-  const seen = new IntersectionObserver(([en]) => {
+  const seen = new IntersectionObserver((entries) => {
     // a redraw's new heading takes over from this one
     if (!k.isConnected) return seen.disconnect();
-    if (!en.isIntersecting || !adding) return;
+    if (!entries[entries.length - 1].isIntersecting || !adding) return;
     seen.disconnect();
     if (partnersShone) return;
     partnersShone = true;
@@ -16040,14 +16040,16 @@ new IntersectionObserver(([en]) => {
 // clicked in it: what goes away goes, and the list ends at the view's foot as
 // it did before the sheet opened. Held, the view kept the sheet's height as
 // empty room under the list (the blank #433 was about).
+let closingAddSheet = false;
 function closeAddSheet() {
   const view = $("#view-providers"), sheet = $("#addSheet");
-  if (!adding) return;
+  if (!adding || closingAddSheet) return;
+  closingAddSheet = true;
   if (held?.v === view) held = null;
   setRoom(view, 0);
   addReturnPick = null;
   rollUpSheet(sheet, () => {
-    adding = false; editing = null; draft = null; presetQuery = "";
+    adding = false; closingAddSheet = false; editing = null; draft = null; presetQuery = "";
     renderProviders();
     setRoom(view, 0);
     // back from stepping aside now, not when the observer next looks, so it

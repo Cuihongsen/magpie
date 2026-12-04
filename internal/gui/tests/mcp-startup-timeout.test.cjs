@@ -11,6 +11,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const { I18N } = require("./strings.cjs").strings(); // i18n.js's and the plugins'
@@ -75,10 +76,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             page.on("pageerror", (e) => errors.push(e.message));
             await page.route("**/*", server(lang, calls, agents));
             await page.goto("http://magpie.test/");
+            await page.waitForFunction(() => load.done);
             await page.locator('button[data-view="library"]').click();
-            const row = page.locator("#view-library .lib-server", { has: page.locator('.lib-health[data-server="slow"]') });
+            const name = page.locator('#view-library .lib-server[data-server="slow"] .name');
             const ed = page.locator("#modal .lib-editor");
-            const open = async () => { await row.locator(".name").click(); await ed.waitFor(); };
+            const open = async () => { await reach(page, name); await name.click(); await ed.waitFor(); };
             const save = async () => { await ed.locator(":scope > .bar button.primary").click(); await ed.waitFor({ state: "detached" }); };
             return { ctx, page, ed, calls, open, save, wait: ed.getByLabel(w("Startup timeout"), { exact: true }) };
           };

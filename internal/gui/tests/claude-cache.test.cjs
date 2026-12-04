@@ -176,9 +176,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         }
         // Codex's sheet has no Claude Code cache
         await page.keyboard.press("Escape");
-        const codexLink = page.locator('.row.agent[data-id="codex"] .ag-link');
-        await codexLink.click();
-        await page.locator('.row.agent[data-id="codex"] .ag-prefs').waitFor();
+        await openAgentSettings(page, "codex");
         assert.equal(await page.locator('.row.agent[data-id="codex"] .claude-cache').count(), 0);
         assert.deepEqual(errors, []);
       });

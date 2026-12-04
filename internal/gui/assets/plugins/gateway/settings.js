@@ -90,10 +90,14 @@ function renderPort(s) {
 function renderBareIds(s) {
   renderBusyLoad(s); // Models › Routing's row
   renderContextCap(s);
+  paintBareIds(s);
+}
+
+function paintBareIds(s) {
   const now = !s.bareModelIDs ? "off" : s.bareModelIDsOnly ? "only" : "on";
   $("#bareIdsSegs").replaceChildren(segs([["off", t("Off")], ["on", t("On")], ["only", t("Only")]], now, (v) =>
-    writingPrefs(api("settings/bare-ids", { on: v !== "off", only: v === "only" })).then((ns) => { prefs = state.settings = ns; renderSettings(); })
-      .catch((e) => { status(t(e.message), "err"); renderSettings(); })));
+    writingPrefs(api("settings/bare-ids", { on: v !== "off", only: v === "only" })).then((ns) => { prefs = state.settings = ns; paintBareIds(ns); })
+      .catch((e) => { status(t(e.message), "err"); paintBareIds(prefs); })));
 }
 
 // renderBusyLoad, in Settings › Models › Routing with the other rows on
