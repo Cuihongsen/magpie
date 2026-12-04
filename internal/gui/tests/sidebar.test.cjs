@@ -91,10 +91,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             event.stopImmediatePropagation();
           }, { capture: true, once: true });
         });
-        await r.click({ delay: 300 });
-        const reading = await page.waitForFunction(() => window.pressedStyle);
-        const [tf, pressed] = await reading.jsonValue();
-        await r.dispatchEvent("pointercancel");
+        const button = await r.boundingBox();
+        await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2);
+        await page.mouse.down();
+        const [tf, pressed] = await page.waitForFunction(() => window.pressedStyle)
+          .then((reading) => reading.jsonValue()).finally(() => page.mouse.up());
         assert.equal(tf, "none", `${sel} pressed is not squeezed`);
         // a page's row has the open page's shape come to it instead
         // (sidebar-glide.test.cjs); Settings, at the foot, darkens

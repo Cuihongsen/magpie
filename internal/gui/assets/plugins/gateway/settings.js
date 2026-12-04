@@ -109,7 +109,7 @@ let busyDraft = null;
 const BUSY_CUSTOM = -1;
 function renderBusyLoad(s) {
   const at = s.busyLoad || 0, sub = $("#busyLoadRow .sub"), d = busyDraft;
-  const put = (n) => writingPrefs(api("settings/busy-load", { at: n })).then((ns) => { busyDraft = null; prefs = state.settings = ns; renderSettings(); })
+  const put = (n) => writingPrefs(api("settings/busy-load", { at: n })).then((ns) => { busyDraft = null; prefs = state.settings = ns; renderBusyLoad(ns); })
     .catch((e) => { status(t(e.message), "err"); renderSettings(); });
   sub.dataset.en ??= sub.textContent; // its English, as translateStatic keeps it
   sub.classList.toggle("err", !!d?.err);

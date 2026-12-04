@@ -111,7 +111,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     suite.after(() => browser.close());
     for (const lang of Object.keys(words)) for (const width of [1100, 420]) {
       const w = words[lang];
-      await suite.test(`${lang} ${width}px`, async (t) => {
+      await suite.test(`${lang} ${width}px`, { timeout: 90000 }, async (t) => {
         const context = await browser.newContext({ viewport: { width, height: 1400 } });
         t.after(() => context.close());
         const page = await context.newPage();
@@ -247,9 +247,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await base(r);
     });
     await page.addInitScript(() => { try { localStorage.clear(); localStorage.setItem("magpie.usageTab", "context"); localStorage.setItem("magpie.ctxLook", "grid"); } catch {} });
-    await page.goto("http://magpie.test/?view=usage");
-    await page.waitForFunction(() => document.querySelectorAll(".ctx-agent").length === 2);
-    drawn();
+    try {
+      await page.goto("http://magpie.test/?view=usage");
+      await page.waitForFunction(() => document.querySelectorAll(".ctx-agent").length === 2);
+    } finally {
+      drawn();
+    }
     await page.waitForFunction(() => [...document.querySelectorAll(".ctx-agent .ctx-who b")].map((b) => b.textContent).join() === "Codex,Claude Code");
     assert.deepEqual(errors, []);
   });

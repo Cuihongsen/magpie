@@ -13,6 +13,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { settled } = require("./reader.cjs");
 
 const assets = path.resolve(process.env.MAGPIE_ASSETS || path.join(__dirname, "../assets"));
 const HOME = "/Users/mem";
@@ -96,6 +97,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await ta.evaluate((e) => e.setSelectionRange(e.value.length, e.value.length));
         await page.keyboard.type(" here");
         await ta.evaluate((e) => e.setSelectionRange(4, 4));
+        await settled(page);
         await page.evaluate(async () => {
           const det = document.querySelector("#view-library .lib-memdetail");
           // its own entrance played out first

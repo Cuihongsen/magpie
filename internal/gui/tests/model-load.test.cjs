@@ -177,6 +177,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert(rb.height < 200, `the row is ${Math.round(rb.height)}px tall`);
 
         await wheelTo(page, segs.nth(3), 200);
+        await page.waitForFunction(() => !readerTurn());
         const before = await view(page);
         await segs.nth(3).click();
         await page.locator("#busyLoadSegs .opt.on", { hasText: w.over(80) }).waitFor();

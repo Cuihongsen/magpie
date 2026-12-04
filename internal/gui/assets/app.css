@@ -1194,7 +1194,7 @@ body.panel .row.pref.flash { border-radius: 10px; }
 /* an account's check-in under its plan, as on its card */
 .qt .wb-checkin { max-width: 300px; margin: 4px 0 0 21px; }
 .qt.grouped .wb-checkin { margin-left: 37px; }
-.subscription-card { padding: 10px 12px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); min-width: 0; }
+.subscription-card { padding: 8px 12px 9px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); min-width: 0; }
 /* a card's captions (resets, the period, a curve's dates) read at 4.5:1 or
    better on the card, below its figures (Jiabubu on Discord): light's
    --muted is 3.7:1 on white, so a card takes the controls' quiet text;
@@ -1202,7 +1202,7 @@ body.panel .row.pref.flash { border-radius: 10px; }
 .subscription-card, .pq-card, .quota-all, .qt-wrap { --muted: var(--ctl-fg); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.subscription-card, .pq-card, .qt-wrap) { --muted: inherit; } }
 :root[data-theme="dark"] :is(.subscription-card, .pq-card, .qt-wrap) { --muted: inherit; }
-.subscription-head { display: flex; align-items: center; gap: 7px; margin-bottom: 9px; }
+.subscription-head { display: flex; align-items: center; gap: 7px; margin-bottom: 7px; }
 .subscription-head:last-child { margin-bottom: 0; }
 .subscription-head .ic { width: 17px; height: 17px; }
 .subscription-head b { font-size: 12.5px; font-weight: calc(600 + var(--ui-shift, 0)); }
@@ -1214,8 +1214,8 @@ body.panel .row.pref.flash { border-radius: 10px; }
 /* of several accounts, each a card of its own inside the provider's
    (normalcoder_ on X: a hairline alone didn't tell them apart); a
    provider's keys, a balance a line, keep the hairline above */
-.subscription-acct { min-width: 0; padding: 6px 9px 7px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--card-2); }
-.subscription-acct + .subscription-acct { margin-top: 5px; }
+.subscription-acct { min-width: 0; padding: 4px 9px 5px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--card-2); }
+.subscription-acct + .subscription-acct { margin-top: 4px; }
 .subscription-acct > :last-child { margin-bottom: 0; }
 /* a provider bound into another's card (boundCards): a box of its own
    under the card's figures, named in its head, the card's calls after */
@@ -4061,11 +4061,11 @@ body.window .ag-sk-icon { width: 22px; height: 22px; border-radius: 6px; }
 /* the search as wide as its hint (app.js wholeHint) */
 #addSheet .add-tools > .find { width: var(--hint-w, 160px); max-width: 100%; }
 /* narrow: the tools on a line of their own */
-@media (max-width: 760px) {
-  .sheet .row-head { flex-wrap: wrap; height: auto; row-gap: 8px; }
-  .sheet .row-head::after { content: ""; order: 1; flex-basis: 100%; }
-  .sheet .add-tools { order: 2; flex: 1 1 100%; }
-  .sheet .row-head .find { flex: 1; width: auto; min-width: 0; }
+@media (max-width: 960px) {
+  #addSheet .row-head { flex-wrap: wrap; height: auto; row-gap: 8px; }
+  #addSheet .row-head::after { content: ""; order: 1; flex-basis: 100%; }
+  #addSheet .add-tools { order: 2; flex: 1 1 100%; }
+  #addSheet .row-head .find { flex: 1; width: auto; min-width: 0; }
 }
 /* phone-wide: the search keeps room for its short hint (app.js wholeHint),
    and Import… goes to the next line rather than cut it */

@@ -95,12 +95,13 @@ turning automatic updates off adds a line to the Version row above, the
 hold uses the switch's whole row, so Settings stays at its top on narrow
 windows (`update-auto.test.cjs`).
 
-### Bare model IDs keep Network and sharing in place
+### Gateway settings keep the current page in place
 
-Saving Model IDs without the provider refreshes its segmented control in
+Saving Model IDs without the provider or the busy-model threshold refreshes
+only the corresponding control in
 [`plugins/gateway/settings.js`](../../internal/gui/assets/plugins/gateway/settings.js).
-The rest of Network and sharing stays mounted while the response arrives,
-so a choice made lower on the page keeps its scroll position.
+The rest of the settings page stays mounted while the response arrives, so
+a choice made lower on the page keeps its scroll position.
 
 ### First opening of an agent's Details
 

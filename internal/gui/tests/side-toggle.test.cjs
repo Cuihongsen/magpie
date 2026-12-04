@@ -193,6 +193,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     await t.test("the two trade places as one motion", async () => {
       const context = await browser.newContext({ viewport: { width: 1280, height: 760 } });
       const page = await context.newPage();
+      await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "platform", { get: () => "MacIntel" }));
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
       await page.route("**/*", serve("en"));
@@ -285,6 +286,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
       await page.addInitScript(() => {
+        Object.defineProperty(Navigator.prototype, "platform", { get: () => "MacIntel" });
         window.skipped = 0;
         Document.prototype.startViewTransition = function (change) {
           let done;

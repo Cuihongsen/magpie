@@ -13,6 +13,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const engines = process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"];
@@ -59,23 +60,9 @@ async function wheel(page, box, dy, n) {
 }
 const tops = async (view, box) => view.evaluate((v, b) => ({ page: v.scrollTop, pageRange: v.scrollHeight - v.clientHeight, box: b.scrollTop, boxRange: b.scrollHeight - b.clientHeight }), await box.elementHandle());
 
-// box brought to the page's middle by the wheel at the page's own left
-// edge, as a reader would (the page puts a scroll by code back where the
-// reader left it)
-async function bringIn(page, view, box) {
-  const vb = await view.boundingBox();
-  for (let i = 0; i < 40; i++) {
-    const b = await box.boundingBox(), off = b.y + b.height / 2 - (vb.y + vb.height / 2);
-    if (Math.abs(off) < 40) break;
-    await page.mouse.move(vb.x + 3, vb.y + vb.height / 2);
-    await page.mouse.wheel(0, Math.sign(off) * Math.min(100, Math.abs(off)));
-    await page.waitForTimeout(80);
-  }
-  await page.waitForTimeout(300);
-}
 // past each end of box, the page stays put
 async function heldAtEnds(page, view, box, what) {
-  await bringIn(page, view, box);
+  await reach(page, box);
   let s = await tops(view, box);
   assert.ok(s.boxRange > 20, `${what} scrolls: ${JSON.stringify(s)}`);
   assert.ok(s.page > 0 && s.page < s.pageRange, `${what}: the page can move both ways: ${JSON.stringify(s)}`);
@@ -169,13 +156,13 @@ for (const engine of engines) {
     const box = (id) => page.locator(`[data-id="${id}"] [data-box]`);
     for (const id of Object.keys(held)) await t.test(id, () => heldAtEnds(page, view, box(id), id));
     for (const id of Object.keys(passed)) await t.test(id + " passes the wheel on", async () => {
-      await bringIn(page, view, box(id));
+      await reach(page, box(id));
       const s = await tops(view, box(id));
       assert.ok(s.page < s.pageRange - 300, `${id}: the page can move down: ${JSON.stringify(s)}`);
       await wheel(page, box(id), 120, 2);
       assert.ok((await tops(view, box(id))).page > s.page, `${id}, wheeled down over: the page moved`);
       // and up past its top
-      await bringIn(page, view, box(id));
+      await reach(page, box(id));
       const up = await tops(view, box(id));
       await wheel(page, box(id), -120, 2);
       const after = await tops(view, box(id));

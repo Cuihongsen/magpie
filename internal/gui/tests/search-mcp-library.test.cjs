@@ -126,7 +126,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.equal(await row(page).locator(".val button").count(), 1);
           assert.equal(await wide(page), 0);
           shots.push([`${lang}-${width}-row`, await row(page).screenshot()]);
-          await go.click();
+          await go.press("Enter");
           const sheet = page.locator("#modal .mk-sheet");
           await sheet.waitFor();
           assert.equal(await page.locator("#view-library").isVisible(), true);
@@ -154,7 +154,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       }
       await t.test(`${lang}: one already in the library opens MCP servers with nothing over it`, async () => {
         const { page } = await open(lang, 1100, { libOn: true, have: true });
-        await row(page).locator("button.search-mcp-lib").click();
+        await row(page).locator("button.search-mcp-lib").press("Enter");
         await page.locator('#view-library .mk[data-market="mcp"] .mk-card[data-id="magpie-web-search"]').waitFor();
         assert.equal(await page.locator("#modal .mk-sheet").count(), 0);
         assert.deepEqual(page.errors, []);

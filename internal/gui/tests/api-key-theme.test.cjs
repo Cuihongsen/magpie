@@ -4,7 +4,7 @@ const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
 const { fixture, keyAction } = require("./fixtures/caller-keys.cjs");
-const { openPart } = require("./reader.cjs");
+const { openPart, settled } = require("./reader.cjs");
 
 async function palette(page, selectors) {
   return page.evaluate((selectors) => {
@@ -79,7 +79,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await page.locator("#modal .lib-confirm").waitFor();
       for (const scheme of ["light", "dark"]) {
         await page.emulateMedia({ colorScheme: scheme });
-        await page.waitForTimeout(200);
+        await settled(page);
         const { colors: c, elements: e } = await palette(page, {
           dialog: "#modal .dialog", message: "#modal .lib-confirm", confirm: "#modal .primary",
         });

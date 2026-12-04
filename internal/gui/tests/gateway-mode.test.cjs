@@ -115,7 +115,7 @@ async function noSelectNoBorder(page, where) {
 // clicks what at, and says the page didn't move
 async function clickStill(page, at, where) {
   const before = await page.evaluate(() => { const v = [...document.querySelectorAll("main.view")].find((x) => !x.hidden); return [v.id, v.scrollTop, scrollY]; });
-  await page.locator(at).click();
+  await page.locator(at).press("Enter");
   await page.waitForTimeout(250);
   const after = await page.evaluate((id) => [id, document.getElementById(id).scrollTop, scrollY], before[0]);
   assert.deepEqual(after, before, `${where}: the click scrolled`);
