@@ -59,9 +59,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
   test(`${engine}: Library's One agent rows show Claude Code's and Pi's own logos`, async (t) => {
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
     t.after(() => browser.close());
-    for (const lang of ["en", "zh"]) for (const theme of ["light", "dark"]) await t.test(`${lang} ${theme}`, async () => {
+    for (const lang of ["en", "zh"]) for (const theme of ["light", "dark"]) await t.test(`${lang} ${theme}`, async (variant) => {
       const context = await browser.newContext({ viewport: { width: 1100, height: 900 }, colorScheme: theme });
-      t.after(() => context.close());
+      variant.after(() => context.close());
       const page = await context.newPage();
       page.setDefaultTimeout(5000);
       page.setDefaultNavigationTimeout(60000);

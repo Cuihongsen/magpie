@@ -106,13 +106,15 @@ function serve(lang, asked) {
 }
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
-  for (const lang of Object.keys(words)) {
-    for (const width of [1100, 420]) {
+  test(`${engine}: the Context tab`, async (suite) => {
+    const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
+    suite.after(() => browser.close());
+    for (const lang of Object.keys(words)) for (const width of [1100, 420]) {
       const w = words[lang];
-      test(`${engine} ${lang} ${width}px: the Context tab`, async (t) => {
-        const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
-        t.after(() => browser.close());
-        const page = await (await browser.newContext({ viewport: { width, height: 1400 } })).newPage();
+      await suite.test(`${lang} ${width}px`, async (t) => {
+        const context = await browser.newContext({ viewport: { width, height: 1400 } });
+        t.after(() => context.close());
+        const page = await context.newPage();
         page.setDefaultTimeout(5000);
         page.setDefaultNavigationTimeout(60000);
         const errors = [], asked = [];
@@ -194,7 +196,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.deepEqual(errors, []);
       });
     }
-  }
+  });
 }
 
 // context.js once came after the script that shows the page and reads the

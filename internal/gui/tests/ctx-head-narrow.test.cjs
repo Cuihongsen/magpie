@@ -127,9 +127,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     for (const lang of langs) {
       // the reporter's (no agent, live, the window not known) and its neighbours
       for (const [agent, live, window] of [[null, true, 0], ["claude", true, 0], ["claude", false, 0], ["claude", false, 272000], [null, true, 272000]]) {
-        await t.test(`${lang} ${agent || "no agent"} ${live ? "live" : "counted"} ${window ? "window " + window : "window not known"}`, async () => {
+        await t.test(`${lang} ${agent || "no agent"} ${live ? "live" : "counted"} ${window ? "window " + window : "window not known"}`, async (variant) => {
           const context = await browser.newContext({ viewport: { width: widths[0], height: 900 } });
-          t.after(() => context.close());
+          variant.after(() => context.close());
           const page = await context.newPage();
           await page.addInitScript(() => { try { localStorage.setItem("magpie.ctxShut", "0"); } catch {} });
           page.setDefaultTimeout(5000);
