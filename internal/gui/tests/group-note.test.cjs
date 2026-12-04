@@ -20,7 +20,7 @@ const models = [
   { id: "b/flash", name: "flash", providerName: "B", icon: "generic" },
 ];
 const members = ["a/sol", "b/flash"];
-const long = "For the office key only: Sol first, Flash when Sol is rate limited, and never on weekends because the plan resets on Monday morning";
+const long = "For the office key only: Sol first, Flash when Sol is rate limited, and never on weekends because the plan resets on Monday morning. Keep the remaining quota for the overnight jobs.";
 const group = (id, name, extra) => ({ id, name, members, routing: "order", ready: true, memberInfo: members.map((m) => ({ id: m, ready: true })), ...extra });
 
 const words = {

@@ -78,9 +78,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     const langs = ["en", "zh", "zh-TW", "ja", "de"];
     for (const [i, lang] of langs.entries()) for (const width of [1024, 1440]) {
       const theme = (i + width) % 2 ? "dark" : "light";
-      await t.test(`${lang} ${width}px ${theme}`, async () => {
+      await t.test(`${lang} ${width}px ${theme}`, { timeout: 90000 }, async (st) => {
         const context = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: theme });
-        t.after(() => context.close());
+        st.after(() => context.close());
         const page = await context.newPage();
         page.setDefaultTimeout(5000);
         page.setDefaultNavigationTimeout(60000);
@@ -94,9 +94,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.waitForTimeout(600); // the list's own unrolling
 
         // a sub-list row with an icon, not the selected one
-        const n = await page.$$eval(".nav-sub > .nav-s", (all) => all.findIndex((b) => !b.classList.contains("cur") && b.querySelector(":scope > svg") && (b.dataset.lampTest = "1")));
-        assert(n >= 0, "a sub-list row with an icon");
-        const row = `.nav-sub > .nav-s[data-lamp-test]`;
+        const tab = await page.$$eval(".nav-sub > .nav-s", (all) => all.find((b) => !b.classList.contains("cur") && b.querySelector(":scope > svg") && b.dataset.of)?.dataset.of);
+        assert(tab, "a sub-list row with an icon");
+        const row = `.nav-sub > .nav-s[data-of="${tab}"]`;
         await lights(page, `${row} > svg`, `${row} > span`, "a sub-list row's icon");
         // a page row's (Providers); Settings' gear is open here, so it is
         // tried from another page below
