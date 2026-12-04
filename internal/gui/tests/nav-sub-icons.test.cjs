@@ -63,7 +63,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // the marks come from navicons.js, imported with the first list
       assert.ok(await page.evaluate(() => document.body.classList.contains("side-nav")), "a sidebar");
       for (const [view, n] of Object.entries(pages)) {
-        await page.locator(view === "settings" ? "#prefs" : `#nav button[data-view="${view}"]`).click();
+        await page.locator(view === "settings" ? "#prefs" : `#nav button[data-view="${view}"]`).press("Enter");
         await page.waitForFunction(() => window.NAV_SUB_IC);
         await page.waitForFunction(([v, n]) => document.querySelectorAll(`.nav-sub[data-view="${v}"]:not(.leaving) .nav-s`).length >= n, [view, n]);
         await page.waitForFunction(() => [...document.querySelectorAll(".nav-sub, .nav-sub *")].every((e) => e.getAnimations().every((a) => a.playState !== "running")));
