@@ -120,7 +120,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     const wide = await page.evaluate(() => document.querySelector("#view-routing .rt-col").className);
     assert(!/max760/.test(wide), `the list's column is wide at 1400px: ${wide}`);
 
-    const nav = (v) => page.locator(`#nav button[data-view="${v}"]`).click();
+    const nav = (v) => page.locator(`#nav button[data-view="${v}"]`).press("Enter");
     await nav("providers");
     await page.locator("#view-providers").waitFor();
     await settle();
