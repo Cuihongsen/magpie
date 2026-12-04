@@ -1214,9 +1214,8 @@ body.panel .row.pref.flash { border-radius: 10px; }
 /* of several accounts, each a card of its own inside the provider's
    (normalcoder_ on X: a hairline alone didn't tell them apart); a
    provider's keys, a balance a line, keep the hairline above */
-.subscription-acct { min-width: 0; padding: 4px 9px 5px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--card-2); }
+.subscription-acct { min-width: 0; padding: 2px 8px 3px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--card-2); }
 .subscription-acct + .subscription-acct { margin-top: 4px; }
-.subscription-acct.brief { padding: 1px 8px 2px; }
 .subscription-acct.brief > .subscription-account.brief { margin-bottom: 2px; }
 .subscription-acct > :last-child { margin-bottom: 0; }
 /* a provider bound into another's card (boundCards): a box of its own
