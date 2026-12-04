@@ -35,7 +35,28 @@ func (u *sessionAffinityUpstream) ServeHTTP(w http.ResponseWriter, r *http.Reque
 }
 
 func TestGroupSessionAffinityMovesOnEveryUpstreamFailure(t *testing.T) {
-	for _, status := range []int{http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusBadGateway} {
+	for _, status := range []int{
+		http.StatusBadRequest,
+		http.StatusUnauthorized,
+		http.StatusPaymentRequired,
+		http.StatusForbidden,
+		http.StatusNotFound,
+		http.StatusMethodNotAllowed,
+		http.StatusRequestTimeout,
+		http.StatusConflict,
+		http.StatusRequestEntityTooLarge,
+		http.StatusUnsupportedMediaType,
+		http.StatusUnprocessableEntity,
+		http.StatusTooManyRequests,
+		http.StatusUnavailableForLegalReasons,
+		http.StatusInternalServerError,
+		http.StatusNotImplemented,
+		http.StatusBadGateway,
+		http.StatusServiceUnavailable,
+		http.StatusGatewayTimeout,
+		509,
+		529,
+	} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			fresh(t)
 			pause := retryPause

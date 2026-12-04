@@ -83,7 +83,7 @@ func TestKeptConversationAskedAgainBeforeItMoves(t *testing.T) {
 	}{
 		{"overloaded once, Auto", "", "", 1, 503, false, "a", 2},
 		{"overloaded once, Use before expiry", provider.Pace, "", 1, 503, false, "a", 2},
-		{"overloaded once, Session", "", provider.AffinitySession, 1, 503, false, "a", 2},
+		{"overloaded once, Session", "", provider.AffinitySession, 1, 503, false, "b", 1},
 		{"overloaded twice", "", "", 2, 503, false, "b", 2},
 		{"rate limited", "", "", 1, 429, false, "b", 1},
 		{"a new conversation", "", "", 1, 503, true, "b", 1},
