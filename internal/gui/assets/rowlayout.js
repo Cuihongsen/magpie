@@ -23,16 +23,17 @@ function settleGrid(grid) {
 
 function settleIcon(row) {
   if (row.matches(".tile.two")) {
-    alignIcon(row, row.querySelector(".nm .n"));
+    const title = row.querySelector(".nm .n");
+    alignIcon(row, title, title?.textContent.trim());
     return;
   }
   const icon = row.querySelector(":scope > :is(.ic, .pm-logo, .ag-handle)");
   const stacked = row.classList.contains("stat") || row.querySelector(":scope > .who.with-models, :scope > .who > .sub:not(:empty)");
   row.classList.toggle("icon-top", !!(icon && stacked));
-  if (icon && stacked) alignIcon(row, row.querySelector(":scope > .who > .name"));
+  if (icon && stacked) alignIcon(row, row.querySelector(":scope > .who > .name"), row.classList.contains("stat") ? "H" : "");
 }
 
-function alignIcon(row, title) {
+function alignIcon(row, title, inkSample = "") {
   if (!title || !measure) return;
   const style = getComputedStyle(title);
   const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
@@ -40,11 +41,22 @@ function alignIcon(row, title) {
     measure.font = font;
     capitals.set(font, measure.measureText("H"));
   }
-  const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent, actualBoundingBoxAscent: capital } = capitals.get(font);
+  const metrics = capitals.get(font);
+  const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent, actualBoundingBoxAscent: capital } = metrics;
   if (!Number.isFinite(ascent + descent + capital)) return;
   const lineHeight = parseFloat(style.lineHeight) || ascent + descent;
-  const top = Math.max(0, (lineHeight + ascent - descent) / 2 - capital);
-  row.style.setProperty("--row-icon-top", `${top}px`);
+  let top = (lineHeight + ascent - descent) / 2 - capital;
+  if (inkSample) {
+    const text = document.createRange();
+    text.selectNodeContents(title);
+    const line = text.getClientRects()[0];
+    if (line?.height) {
+      measure.font = font;
+      const ink = inkSample === "H" ? capital : measure.measureText(inkSample).actualBoundingBoxAscent;
+      if (ink > 0) top = line.top - title.getBoundingClientRect().top + ascent - ink;
+    }
+  }
+  row.style.setProperty("--row-icon-top", `${Math.max(0, top)}px`);
 }
 
 for (const grid of document.querySelectorAll(FORM_GRIDS)) settleGrid(grid);

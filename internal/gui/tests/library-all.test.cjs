@@ -12,6 +12,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach, openPage } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const HOME = "/Users/loosheng";
@@ -105,7 +106,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       page.on("pageerror", (e) => errors.push(e.message));
       await page.route("http://magpie.test/**", server(lang, posts, fail, fixture));
       await page.goto("http://magpie.test/");
-      await page.locator('button[data-view="library"]').click();
+      await openPage(page, "library");
       await page.locator("#view-library .lib-body:not(.lib-skel) .lib-row").first().waitFor();
       return page;
     };
@@ -115,6 +116,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     });
     // clicked where it is, and the page not moved by it
     const click = async (page, loc) => {
+      await reach(page, loc);
       const top = await page.evaluate(() => document.querySelector("#view-library").scrollTop);
       await loc.click();
       assert.equal(await page.evaluate(() => document.querySelector("#view-library").scrollTop), top);

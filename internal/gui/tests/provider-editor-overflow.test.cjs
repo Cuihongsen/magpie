@@ -109,7 +109,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           const body = e.closest(".ebody"), b = body.getBoundingClientRect(), text = document.createRange();
           text.selectNodeContents(e.querySelector("span"));
           const r = text.getBoundingClientRect();
-          return { client: body.clientWidth, scroll: body.scrollWidth, left: body.scrollLeft, right: r.right, edge: b.left + body.clientWidth };
+          const edge = b.left + body.clientWidth;
+          const over = body.scrollWidth <= body.clientWidth + 1 ? [] : [...body.querySelectorAll("*")].flatMap((node) => {
+            const box = node.getBoundingClientRect();
+            const overflow = box.right + body.scrollLeft - edge;
+            return box.width && overflow > 1 ? [[node.tagName, node.id || node.className.baseVal || node.className, Math.round(overflow)]] : [];
+          }).slice(0, 12);
+          return { client: body.clientWidth, scroll: body.scrollWidth, left: body.scrollLeft, right: r.right, edge, over };
         });
         if (id === "codex") await screenshot(page, `${engine}-${width}-${lang}-provider-free`);
         assert.ok(bounds.scroll <= bounds.client + 1, `${id}'s editor has no horizontal overflow: ${JSON.stringify(bounds)}`);

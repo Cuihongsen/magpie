@@ -21,6 +21,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach } = require("./reader.cjs");
 
 const assets = path.resolve(process.env.MAGPIE_ASSETS || path.join(__dirname, "../assets"));
 const now = Date.now();
@@ -103,7 +104,7 @@ const scale = 2;
 // a row counted when it is at least half as far from the ground as the
 // bar's strongest (a resting account's row is faded)
 async function measure(page, li) {
-  await li.locator(":scope > .bar").scrollIntoViewIfNeeded();
+  await reach(page, li.locator(":scope > .bar"));
   const m = await li.evaluate((l) => {
     const b = l.querySelector(":scope > .bar").getBoundingClientRect(), r = l.getBoundingClientRect(), cs = getComputedStyle(l);
     const end = r.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight);

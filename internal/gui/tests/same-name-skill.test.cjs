@@ -17,6 +17,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach } = require("./reader.cjs");
 const { strings } = require("./strings.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
@@ -132,7 +133,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await v.locator(".lib-foundhead .label").textContent(), tr(lang, "In your agents"));
         assert.ok((await wide(page)) <= 0, "the page runs off sideways");
         assert.equal(await v.locator(".lib-skill").filter({ has: page.locator(".name", { hasText: /^aside-browser/ }) }).count(), 0, "the library's isn't Claude Code's");
-        await row.getByRole("button", { name: use, exact: true }).click();
+        const useLibrary = row.getByRole("button", { name: use, exact: true });
+        await reach(page, useLibrary);
+        await useLibrary.click();
         await page.locator("#status").filter({ hasText: used }).waitFor();
         assert.deepEqual(posts, [{ what: "skills/use-library-all", body: { own: { claude: ["aside-browser"] } } }]);
         await row.waitFor({ state: "detached" });
@@ -147,7 +150,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const row = page.locator("#view-library .lib-samename");
         await row.waitFor();
         assert.deepEqual(await row.locator("button.action").allTextContents(), [use, own]);
-        await row.getByRole("button", { name: own, exact: true }).click();
+        const keepOwn = row.getByRole("button", { name: own, exact: true });
+        await reach(page, keepOwn);
+        await keepOwn.click();
         await page.locator("#status").filter({ hasText: tr(lang, "{agent} keeps its own {name}", { agent: "Claude Code", name: "aside-browser" }) }).waitFor();
         assert.deepEqual(posts, [{ what: "skills/keep-own-all", body: { own: { claude: ["aside-browser"] } } }]);
         // still listed, its own, now with Use alone

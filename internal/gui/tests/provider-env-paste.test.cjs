@@ -245,10 +245,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(await ed.locator(".base-url").inputValue(), "https://api.moonshot.cn/anthropic");
       assert.equal(await ed.locator(".pair input[type=password]").first().inputValue(), own);
       // the tweet's own example has no address: it opens, saying so
-      await page.goto("http://magpie.test/?view=providers");
-      await page.locator("#addProvider").click();
-      await page.waitForFunction(() => typeof pastedProvider === "function");
-      const took = await page.locator("#addSheet .find").evaluate((i, s) => {
+      const next = await page.context().newPage();
+      next.setDefaultTimeout(5000);
+      next.setDefaultNavigationTimeout(60000);
+      next.on("pageerror", (e) => errors.push(e.message));
+      await next.route("**/*", serve(lang, []));
+      await next.goto("http://magpie.test/?view=providers");
+      await next.locator("#addProvider").click();
+      await next.waitForFunction(() => typeof pastedProvider === "function");
+      const took = await next.locator("#addSheet .find").evaluate((i, s) => {
         const dt = new DataTransfer();
         dt.setData("text/plain", s);
         const e = new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true });
@@ -256,9 +261,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         return e.defaultPrevented;
       }, `export xxx_BASE_URL="example-xx" export xxxAUTH_TOKEN="sk-xxxxxxxxxxxx"`);
       assert.equal(took, true);
-      await ed.waitFor();
-      assert.equal(await ed.locator(".base-url").inputValue(), "");
-      assert.match(await ed.locator(".editor-error.note").textContent(), new RegExp(w.noURL));
+      const nextEditor = next.locator(".editor");
+      await nextEditor.waitFor();
+      assert.equal(await nextEditor.locator(".base-url").inputValue(), "");
+      assert.match(await nextEditor.locator(".editor-error.note").textContent(), new RegExp(w.noURL));
       assert.deepEqual(errors, []);
     });
 
