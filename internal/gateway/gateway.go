@@ -5613,8 +5613,14 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// is the request's too. A member asked while it rested in
 			// the last handOnEvery isn't handed it, so a group down whole
 			// isn't asked every member a request (#1799)
-			if m, more, ok := nextBrief(briefLeft, isGroup || busyFor(c, hw.code(), hw.errBody())); ok {
-				cands, briefLeft = append(slices.Clip(cands), m), more
+			groupFailure := failure(hw.code(), hw.errBody())
+			brief := busyFor(c, hw.code(), hw.errBody())
+			if isGroup {
+				brief = groupFailure != failQuota && groupFailure != failCredit
+			}
+			if m, _, ok := nextBrief(briefLeft, brief); ok {
+				cands = append(slices.Clip(cands), m)
+				briefLeft = nil
 				last = false
 			}
 		}

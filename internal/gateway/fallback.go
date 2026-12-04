@@ -4070,7 +4070,13 @@ func (h *holdWriter) failed() bool {
 		return false
 	}
 	if h.groupFailover && h.code() < 600 && (h.ctx == nil || h.ctx.Err() == nil) {
-		return true
+		body := wordsOf(h.errBody())
+		requestShape := h.code() == http.StatusBadRequest &&
+			bodyHas(body, "invalid_request_error") &&
+			(bodyHas(body, "invalid request parameters") || bodyHas(body, "invalid parameter"))
+		if !overflowed(h.code(), body) && !requestShape && !(h.code() == http.StatusBadRequest && bodyHas(body, claudeTUIErrLead)) {
+			return true
+		}
 	}
 	return retryable(h.code(), h.errBody()) || h.modelState || wbModelState(h.p, h.code(), h.errBody())
 }

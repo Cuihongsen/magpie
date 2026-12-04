@@ -140,18 +140,32 @@ func TestGroupRateLimitedBothStillEndsInTheLimit(t *testing.T) {
 	}
 }
 
-// Any upstream status failure in a routing group advances to the next
-// member left out for a short rest, including a 400 from the first member.
+// A provider-specific status failure in a routing group advances to the
+// next member left out for a short rest.
 func TestGroupRequestErrorAsksTheMemberLeftOut(t *testing.T) {
 	for name, body := range map[string]string{
-		"invalid":  `{"error":{"message":"invalid request: messages must not be empty","type":"invalid_request_error"}}`,
-		"too long": `{"error":{"message":"This model's maximum context length is 8192 tokens. However, your messages resulted in 9000 tokens.","type":"invalid_request_error","code":"context_length_exceeded"}}`,
+		"unauthorized": `{"error":{"message":"invalid api key"}}`,
+		"forbidden":    `{"error":{"message":"subscription expired"}}`,
+		"too long":     `{"error":{"message":"This model's maximum context length is 8192 tokens. However, your messages resulted in 9000 tokens.","type":"invalid_request_error","code":"context_length_exceeded"}}`,
 	} {
 		for rn, rest := range map[string]Rest{"rate": momentsRate, "outage": {Why: failOther, Status: http.StatusBadGateway, By: "backoff"}} {
 			t.Run(name+"/"+rn, func(t *testing.T) {
-				a, b := &rateUp{status: http.StatusBadRequest, body: body}, &rateUp{}
+				status := http.StatusUnauthorized
+				if name == "forbidden" {
+					status = http.StatusForbidden
+				}
+				if name == "too long" {
+					status = http.StatusBadRequest
+				}
+				a, b := &rateUp{status: status, body: body}, &rateUp{}
 				s := rateLeftGroup(t, rest, 0, a, b)
 				code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
+				if name == "too long" {
+					if code != http.StatusBadRequest || !strings.Contains(body, "context_length_exceeded") || b.asked() != 0 {
+						t.Fatalf("context overflow should reach the agent: %d %s, b asked %d", code, body, b.asked())
+					}
+					return
+				}
 				if code != http.StatusOK || !strings.Contains(body, "answered") || b.asked() != 1 {
 					t.Fatalf("a refused the request (%s): %d %s, b asked %d", name, code, body, b.asked())
 				}
