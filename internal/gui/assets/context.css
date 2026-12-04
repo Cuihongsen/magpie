@@ -35,6 +35,7 @@ i.dot.free { background: var(--k-free); box-shadow: inset 0 0 0 1px color-mix(in
    over the title or the state (packinggoods on Discord: in a narrow window
    the provider's icon sat on the end of "Context window") */
 .ctx-route { gap: 6px; font-size: 12px; overflow: hidden; }
+.ctx-route:has(.ctx-who .ic) { min-inline-size: 14px; }
 .ctx-who { flex: none; color: var(--fg-2); font-weight: calc(500 + var(--ui-shift, 0)); white-space: nowrap; }
 /* the line's middle is the text's, but its letters sit lower in it: an
    icon goes down to them, the model's to its lowercase id's middle, the
@@ -157,7 +158,7 @@ i.dot.free { background: var(--k-free); box-shadow: inset 0 0 0 1px color-mix(in
 .ctx-fold .tw svg { transition: transform .2s var(--ease, ease); }
 .ctx-card.shut .ctx-fold .tw svg { transform: rotate(-90deg); }
 .ctx-short { display: none; flex: none; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
-.ctx-card.shut .ctx-short { display: inline; }
+.ctx-card.shut .ctx-short { display: inline; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the padding is the open card's, so the title stays where it is when it
    opens and the page doesn't follow it (it moved 4px with a 10px one) */
 .ctx-card.shut > :not(.ctx-head) { display: none; }
@@ -177,7 +178,6 @@ i.dot.free { background: var(--k-free); box-shadow: inset 0 0 0 1px color-mix(in
 .ctx-card.shut.max420 .ctx-end { flex: none; }
 .ctx-card.shut.max420 .ctx-state { padding: 0 7px; }
 .ctx-card.shut.max420 .ctx-state-w { display: none; }
-.ctx-card.shut.max420 .ctx-short { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ctx-stack { display: none; flex: 1 1 0; min-width: 24px; max-width: 360px; height: var(--px6); border-radius: 3px; background: var(--k-free); overflow: hidden; }
 .ctx-card.shut .ctx-stack { display: flex; }
 .ctx-stack i { flex: none; height: 100%; background: var(--k); transition: width .3s var(--ease, ease); }
