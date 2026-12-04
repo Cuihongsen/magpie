@@ -30,6 +30,7 @@ function server(lang) {
     if (url.pathname === "/api/groups") return json({ groups: [], pools: [] });
     if (url.pathname === "/api/gateway/trace") return json({ routes: [] });
     if (url.pathname === "/api/plugins/updates") return json({ checked: "2026-10-01T00:00:00Z", waiting: waiting(), updated: [] });
+    if (url.pathname === "/api/plugins/npm") return json({ npm: Object.fromEntries(installed.map((entry) => [entry.spec, { version: entry.latest }])) });
     // the page asks for the market in parts (#488)
     if (url.pathname === "/api/plugins/market" || url.pathname === "/api/plugins" || url.pathname === "/api/plugins/listings") { const m = { listings: [{ package: "opencode-copilot-auth", name: "Copilot", icon: "copilot", providers: ["github-copilot"], community: true, summary: { en: "Copilot", zh: "Copilot" }, npm: { version: "0.0.9" } }], state: { bun: true, bunVersion: "1.3.0", plugins: installed } }; return json(url.pathname === "/api/plugins" ? m.state : url.pathname === "/api/plugins/listings" ? { listings: m.listings } : m); }
     if (url.pathname === "/api/plugins/upgrade") { upgrades.push(JSON.parse(route.request().postData() || "{}")); installed[0].version = "0.0.9"; return json({}); }
@@ -51,16 +52,23 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
     t.after(() => browser.close());
     for (const lang of ["en", "zh"]) {
-      await t.test(lang, async () => {
+      await t.test(lang, async (variant) => {
         const w = L[lang];
         upgrades.length = 0;
-        const page = await (await browser.newContext({ viewport: { width: 980, height: 820 } })).newPage();
+        const context = await browser.newContext({ viewport: { width: 980, height: 820 } });
+        variant.after(() => context.close());
+        const page = await context.newPage();
         page.setDefaultTimeout(5000);
         page.setDefaultNavigationTimeout(60000);
         const errors = [];
         page.on("pageerror", (e) => errors.push(e.message));
         await page.route("**/*", server(lang));
         await page.goto("http://magpie.test/?view=plugins");
+        const discover = page.locator('#view-plugins .lib-tabs button[data-seg="discover"]');
+        await discover.waitFor({ state: "attached" });
+        const label = (await discover.textContent()).trim();
+        const sidebar = page.locator('.nav-sub[data-view="plugins"]:not(.leaving)').getByRole("tab", { name: label, exact: true });
+        await discover.and(page.locator(":visible")).or(sidebar).first().press("Enter");
         const card = page.locator('#view-plugins .pm-card[data-pkg="opencode-copilot-auth"]').first();
         const up = card.locator("button.pm-act.pm-up");
         await up.waitFor();

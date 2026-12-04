@@ -8851,7 +8851,7 @@ skelWatch();
 // its name on the field's first line (app.css, .at-top). Marked here: a
 // :has(+ …) rule held WebKit ~9s a layout on Codex's editor.
 const ROW_GRIDS = ".editor, .modal .editor.framed > .ebody, .editor .more .inner, .connect";
-const TEXTY = "input:not([type=checkbox], [type=radio], [type=hidden], [type=range], [type=color], [type=file]), textarea";
+const TEXTY = "input:not([type=checkbox], [type=radio], [type=hidden], [type=range], [type=color], [type=file]), textarea, .fallback:has(> .fbl:empty)";
 function textFirst(n) {
   for (let i = 0; i < 4 && n; i++, n = n.firstElementChild) if (n.matches(TEXTY)) return true;
   return false;

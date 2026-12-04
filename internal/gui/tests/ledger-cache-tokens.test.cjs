@@ -94,7 +94,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             const detail = async (i) => {
               await reader.reach(page, rows.nth(i));
               const was = await top(), at = await page.evaluate(() => [scrollX, scrollY]);
-              const box = await reader.openRequest(page, rows.nth(i));
+              await rows.nth(i).press("Enter");
+              const box = page.locator("#ledReqPane .led-detail");
+              await box.waitFor();
               assert.deepEqual(await page.evaluate(() => [scrollX, scrollY]), at);
               const got = await box.evaluate((b, dt) => {
                 const d = [...b.querySelectorAll("dt")].find((x) => x.textContent === dt);

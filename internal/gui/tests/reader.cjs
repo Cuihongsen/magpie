@@ -59,8 +59,9 @@ async function reach(page, locator) {
       const e = es.length === 1 ? es[0] : null, view = e?.closest(".view");
       if (!view) return null;
       const b = e.getBoundingClientRect(), v = view.getBoundingClientRect();
-      const x = b.left + b.width / 2, y = b.top + b.height / 2;
-      const inside = b.top >= v.top && b.bottom <= v.bottom, hit = document.elementFromPoint(x, y);
+      const left = Math.max(0, b.left, v.left), right = Math.min(innerWidth, b.right, v.right);
+      const x = (left + right) / 2, y = b.top + b.height / 2;
+      const inside = left < right && b.top >= v.top && b.bottom <= v.bottom, hit = document.elementFromPoint(x, y);
       return { clear: inside && !!hit && (e === hit || e.contains(hit)), down: y > v.top + v.height / 2 };
     });
     // drawn again between two looks, or not drawn yet: look again

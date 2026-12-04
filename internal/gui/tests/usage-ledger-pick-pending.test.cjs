@@ -13,6 +13,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { openUsageTab } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const now = Date.now();
@@ -76,7 +77,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await page.route("**/*", server(lang, held));
       await page.goto("http://magpie.test/");
       await page.locator('[data-view="usage"]').first().click();
-      await page.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+      await openUsageTab(page, "requests");
       await page.locator("#ledWrap .led tbody tr").first().waitFor();
       const all = await page.evaluate(() => t("All agents"));
       const rows = () => page.locator("#ledWrap .led-row").count();
