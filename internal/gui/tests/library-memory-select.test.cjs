@@ -163,8 +163,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await count(5);
         await page.locator(`${view} .lib-memselect`).click();
         await page.locator(`${view} .lib-mempickbar`).waitFor();
-        await page.locator(`${view} .lib-mems .lib-mem[data-id="a1"]`).click();
-        await page.locator(`${view} .lib-mems .lib-mem[data-id="a2"]`).click();
+        await page.locator(`${view} .lib-mems .lib-mem[data-id="a1"] .lib-pickbox`).press("Space");
+        await page.locator(`${view} .lib-mems .lib-mem[data-id="a2"] .lib-pickbox`).press("Space");
         assert.deepEqual(await picked(), ["a1", "a2"]);
         await page.locator(`${view} .lib-mempickbar .lib-memto`).press("Enter");
         await count(3);

@@ -82,10 +82,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     t.after(() => browser.close());
     for (const lang of Object.keys(L)) {
       for (const width of [980, 440]) {
-        await t.test(lang + " " + width, async () => {
+        await t.test(lang + " " + width, async (st) => {
           const w = L[lang];
           const open = async (gh, urls) => {
             const ctx = await browser.newContext({ viewport: { width, height: 860 } });
+            st.after(() => {
+              for (const fixture of gh) fixture?.go?.();
+              return ctx.close();
+            });
             const page = await ctx.newPage();
             page.setDefaultTimeout(5000);
             page.setDefaultNavigationTimeout(60000);
@@ -106,7 +110,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           // held: the bar says it is looking
           const wait = held();
           const { ctx, page, view, errors } = await open([wait]);
-          t.after(() => ctx.close());
           const look = view.locator(".pm-bar .pm-ghlook");
           await look.waitFor();
           assert.equal((await look.innerText()).trim(), w.look);
@@ -142,24 +145,25 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.waitForFunction(() => !document.querySelector(".pm-arrive"));
           await shot(view, `came-${engine}-${lang}-${width}`);
           assert.deepEqual(errors, []);
+          await ctx.close();
 
           // failed: said so, and Try again asks again
           const again = held();
           const f = await open(["fail", again]);
-          t.after(() => f.ctx.close());
           const fLine = f.view.locator(".pm-ghwarn");
           await fLine.waitFor();
           assert.match(await fLine.innerText(), w.failed);
           assert.equal(await ghCards(f.view).count(), 0);
           await shot(f.view, `failed-${engine}-${lang}-${width}`);
           const before = await scrolls(f.page);
-          await fLine.getByRole("button", { name: w.again }).click();
+          await fLine.getByRole("button", { name: w.again }).press("Enter");
           await f.view.locator(".pm-bar .pm-ghlook").waitFor();
           assert.equal(await scrolls(f.page), before, "nothing scrolls on Try again");
           again.go();
           await ghCards(f.view).first().waitFor();
           assert.equal(await f.view.locator(".pm-ghwarn").count(), 0);
           assert.deepEqual(f.errors, []);
+          await f.ctx.close();
 
           // magpie answers, but GitHub couldn't give it the list: said
           // with why
@@ -167,7 +171,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           const urls = [];
           const later = held();
           const e = await open([{ json: { repos: [], topic: "magpie-plugin", error: why, missing: 12 } }, later], urls);
-          t.after(() => e.ctx.close());
           const eLine = e.view.locator(".pm-ghwarn");
           await eLine.waitFor();
           const said = await eLine.innerText();
@@ -184,27 +187,27 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await eq.fill("");
           await eLine.waitFor();
           // Try again has magpie ask GitHub at once
-          await eLine.getByRole("button", { name: w.again }).click();
+          await eLine.getByRole("button", { name: w.again }).press("Enter");
           await e.view.locator(".pm-ghlook").waitFor();
           later.go();
           await ghCards(e.view).first().waitFor();
           assert.deepEqual(urls, ["/api/plugins/github", "/api/plugins/github?again=1"]);
           assert.equal(await e.view.locator(".pm-ghwarn").count(), 0);
           assert.deepEqual(e.errors, []);
+          await e.ctx.close();
 
           // some came, some couldn't be read: the cards, and a line over
           // them saying so with Try again, which keeps the cards meanwhile
           const urls2 = [];
           const later2 = held();
           const m = await open([{ json: { repos: REPOS, topic: "magpie-plugin", error: why, missing: 12 } }, later2], urls2);
-          t.after(() => m.ctx.close());
           const mLine = m.view.locator(".pm-ghwarn");
           await mLine.waitFor();
           assert.match(await mLine.innerText(), w.more);
           assert.equal(await ghCards(m.view).count(), 2);
           assert.ok(await mLine.evaluate((s) => s.scrollWidth <= s.clientWidth + 1), "the line fits");
           await shot(m.view, `partial-${engine}-${lang}-${width}`);
-          await mLine.getByRole("button", { name: w.again }).click();
+          await mLine.getByRole("button", { name: w.again }).press("Enter");
           await m.view.locator(".pm-bar .pm-ghlook").waitFor();
           assert.equal(await ghCards(m.view).count(), 2, "cards kept while asking");
           later2.go();
@@ -213,13 +216,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.equal(await ghCards(m.view).count(), 2);
           assert.deepEqual(urls2, ["/api/plugins/github", "/api/plugins/github?again=1"]);
           assert.deepEqual(m.errors, []);
+          await m.ctx.close();
 
           // GitHub too slow, as magpie tells it (why: "slow"): the line
           // says so in the reader's language, not Go's "no answer in 8s",
           // and the error as it came is its hover (the Kiko03O1 reply on
           // X: ui 设计能不能好看点); Try again reads as a button, in the accent
           const s = await open([{ json: { repos: REPOS, topic: "magpie-plugin", error: "no answer in 8s", why: "slow", missing: 7 } }]);
-          t.after(() => s.ctx.close());
           const sLine = s.view.locator(".pm-ghwarn");
           await sLine.waitFor();
           assert.match(await sLine.innerText(), w.slow);
@@ -231,11 +234,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             return button && getComputedStyle(button).color === accent;
           }, await tone("--accent"));
           assert.deepEqual(s.errors, []);
+          await s.ctx.close();
 
           // a failed ask after a list was had: the list stands, and the
           // line says it is from before
           const k = await open([{ json: { repos: REPOS, topic: "magpie-plugin" } }, { json: { repos: [], topic: "magpie-plugin", error: "GitHub's search: 403 rate limit" } }]);
-          t.after(() => k.ctx.close());
           await ghCards(k.view).first().waitFor();
           await k.page.evaluate(() => window.loadPlugins());
           await k.view.locator(".pm-ghwarn").waitFor();
