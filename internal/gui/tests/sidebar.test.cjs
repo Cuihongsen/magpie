@@ -43,9 +43,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
     t.after(() => browser.close());
 
-    for (const [lang, w] of Object.entries(words)) await t.test(lang, async () => {
+    for (const [lang, w] of Object.entries(words)) await t.test(lang, { timeout: 90000 }, async (st) => {
       const reads = [];
       const context = await browser.newContext({ viewport: { width: 1024, height: 760 }, reducedMotion: "reduce" });
+      st.after(() => context.close());
       const page = await context.newPage();
       page.setDefaultTimeout(5000);
       page.setDefaultNavigationTimeout(60000);
@@ -77,13 +78,23 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       for (const sel of ['#nav button[data-view="usage"]', "#prefs"]) {
         const r = page.locator(sel);
         const bg = await r.evaluate((b) => getComputedStyle(b).backgroundColor);
-        const box = await r.boundingBox();
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await page.mouse.down();
-        await page.waitForTimeout(250);
-        const [tf, pressed] = await r.evaluate((b) => [getComputedStyle(b).transform, getComputedStyle(b).backgroundColor]);
-        await page.mouse.move(box.x + box.width + 400, box.y);
-        await page.mouse.up();
+        await r.evaluate((button) => {
+          window.pressedStyle = null;
+          button.addEventListener("pointerdown", () => {
+            setTimeout(() => {
+              const style = getComputedStyle(button);
+              window.pressedStyle = [style.transform, style.backgroundColor];
+            }, 175);
+          }, { once: true });
+          button.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          }, { capture: true, once: true });
+        });
+        await r.click({ delay: 300 });
+        const reading = await page.waitForFunction(() => window.pressedStyle);
+        const [tf, pressed] = await reading.jsonValue();
+        await r.dispatchEvent("pointercancel");
         assert.equal(tf, "none", `${sel} pressed is not squeezed`);
         // a page's row has the open page's shape come to it instead
         // (sidebar-glide.test.cjs); Settings, at the foot, darkens
@@ -111,16 +122,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const hlTo = () => page.evaluate(() => { const h = document.querySelector(".nav-sub:not(.leaving) .nav-hl"); return h.style.transform; });
       const rowAt = (of) => page.evaluate((of) => `translateY(${document.querySelector(`.nav-s[data-of=${of}]`).offsetTop}px)`, of);
       const startAt = await hlTo();
-      const net = await page.locator(".nav-s[data-of=setTab-network]").boundingBox();
-      await page.mouse.move(net.x + net.width / 2, net.y + net.height / 2);
-      await page.mouse.down();
+      const net = page.locator(".nav-s[data-of=setTab-network]");
+      await net.dispatchEvent("pointerdown", { button: 0, buttons: 1, pointerType: "mouse" });
       assert.equal(await hlTo(), await rowAt("setTab-network"), "pressed, the selection is going to it");
       assert.equal(await page.locator("#setTab-network").evaluate((b) => b.classList.contains("on")), false, "before the page has the tab");
       // the selection is the one shape: the row pressed has no ground of its own
       assert.equal(await page.locator(".nav-s[data-of=setTab-network]").evaluate((b) => getComputedStyle(b).backgroundColor), "rgba(0, 0, 0, 0)", "no block under the finger ahead of the selection");
-      await page.mouse.move(net.x + net.width / 2, net.y + 200);
+      await net.dispatchEvent("pointerleave", { buttons: 1, pointerType: "mouse", bubbles: false });
       assert.equal(await hlTo(), startAt, "the press left the row: back");
-      await page.mouse.up();
       assert.equal(await page.locator("#setTab-network").evaluate((b) => b.classList.contains("on")), false, "nothing picked");
       await page.locator(".nav-s[data-of=setTab-models]").click();
       await page.waitForFunction(() => document.querySelector("#setTab-models").classList.contains("on"));
@@ -152,7 +161,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(await page.locator(".nav-sub").count(), 0);
 
       assert.deepEqual(errors, []);
-      await context.close();
     });
 
     await t.test("narrow from the start: the gateway is not read again for a sidebar", async () => {

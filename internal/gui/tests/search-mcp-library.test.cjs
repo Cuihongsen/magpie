@@ -145,7 +145,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           const go = row(page).locator(".who button.search-mcp-lib");
           assert.equal((await go.textContent()).trim(), w("Turn on the Library"));
           assert.equal(await wide(page), 0);
-          await go.click();
+          await go.press("Enter");
           await page.waitForFunction((s) => document.querySelector("#searchMcpRow button.search-mcp-lib")?.textContent.trim() === s, w("Give agents Magpie Web Search…"));
           assert.deepEqual(posts, [{ id: "library", on: true }]);
           assert.deepEqual(page.errors, []);

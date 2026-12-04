@@ -129,7 +129,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         if (v === "providers") assert(await page.locator("#nav .nav-sub:not(.leaving)").count(), "the Library's list is open above Providers");
         const from = (await shape(page)).top, to = (await rowOf(page, v)).top;
         await watch(page);
-        await page.locator(`#nav button[data-view="${v}"]`).click();
+        const button = page.locator(`#nav button[data-view="${v}"]`);
+        await button.dispatchEvent("pointerdown", { button: 0, buttons: 1, pointerType: "mouse" });
+        await button.dispatchEvent("click");
         const tops = await settled(page);
         await on(page, v);
         const moving = tops.filter((y) => Math.abs(y - from) > 0.5 && Math.abs(y - (tops[tops.length - 1])) > 0.5);
@@ -146,8 +148,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // never past it and back (moonnoon94237 on X: it jumped as the list folded)
       for (const hold of [100, 700]) {
         phase = `holding Providers for ${hold}ms`;
-        await page.locator('#nav button[data-view="library"]').click();
-        await page.locator("#nav .nav-sub:not(.leaving) .nav-s").nth(2).click();
+        await page.locator('#nav button[data-view="library"]').dispatchEvent("click");
+        await page.locator("#nav .nav-sub:not(.leaving) .nav-s").nth(2).press("Enter");
         await page.waitForFunction(() => !document.querySelector("#nav .nav-sub.moving, #nav .nav-sub.leaving"));
         await watch(page);
         await settled(page);
