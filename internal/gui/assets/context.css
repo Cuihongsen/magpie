@@ -35,7 +35,7 @@ i.dot.free { background: var(--k-free); box-shadow: inset 0 0 0 1px color-mix(in
    over the title or the state (packinggoods on Discord: in a narrow window
    the provider's icon sat on the end of "Context window") */
 .ctx-route { gap: 6px; font-size: 12px; overflow: hidden; }
-.ctx-route:has(.ctx-who .ic) { min-inline-size: 14px; }
+.ctx-route.with-agent { min-inline-size: 14px; }
 .ctx-who { flex: none; color: var(--fg-2); font-weight: calc(500 + var(--ui-shift, 0)); white-space: nowrap; }
 /* the line's middle is the text's, but its letters sit lower in it: an
    icon goes down to them, the model's to its lowercase id's middle, the

@@ -111,7 +111,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             assert.equal(await val.getAttribute("title"), x(ALL), `${at}: the ranking's tooltip`);
             assert.ok(!(await rank.textContent()).includes(x(CALLS)), `${at}: the ranking says requests in full`);
             // the chart's tooltip over the column: the model, the rest, the total and its requests
-            const column = page.locator("#ledChart rect.col.all").last();
+            const column = page.locator("#ledChart rect.col").first();
             await reach(page, column);
             await column.hover();
             const tip = page.locator("#ledChart .tip");

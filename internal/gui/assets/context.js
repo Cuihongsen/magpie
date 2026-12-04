@@ -778,7 +778,7 @@
       head.append(el("span", "grow"));
       // whose request it is and the model it went to; in a narrow card the
       // agent's name goes first, its icon stays
-      const route = el("span", "ctx-route");
+      const route = el("span", r.agent ? "ctx-route with-agent" : "ctx-route");
       if (r.agent) {
         const who = el("span", "ctx-who");
         who.append(agentIcon(r.agent), el("span", "ctx-who-n", agentLabel(r.agent)));

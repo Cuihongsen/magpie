@@ -51,7 +51,7 @@ for (const engine of ["chromium", "webkit"]) {
         });
         await page.goto("http://magpie.test/");
         await page.locator('[data-view="usage"]').first().click();
-        await page.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+        await reader.openUsageTab(page, "requests");
         await page.locator(".led-row").first().waitFor();
         const cells = page.locator(".led-row .where");
         const localName = lang === "zh" ? "本地会话" : "Local session";

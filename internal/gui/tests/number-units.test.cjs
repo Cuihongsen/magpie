@@ -14,7 +14,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { openPart } = require("./reader.cjs");
+const { openPart, openUsageTab, settingsDrawn, watchSettingsReads, wheelTo } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const midnight = new Date();
@@ -109,7 +109,7 @@ async function check(p, card, western, what) {
 // every other count the Usage page shows, in the one unit or the other
 const has = (x, western) => western ? !/[万亿]/.test(x) && /\d[KMB]\b/.test(x) : !/\d[KMB]\b/.test(x) && /[万亿]/.test(x);
 async function rest(p, western, what) {
-  await p.locator(":is(#usageTab .opt, .nav-s):visible").nth(0).click();
+  await openUsageTab(p, "usage");
   await p.locator("#stats .kpi b").first().waitFor();
   const tiles = await p.locator("#stats .kpi").allInnerTexts();
   assert.equal(tiles[0].split("\n")[0], western ? "1.54B" : "15.4 亿", what + ": the Overview's tokens");
@@ -119,19 +119,19 @@ async function rest(p, western, what) {
   assert(tiles.some((x) => /(hit rate|命中率) 66\.01%/.test(x)), `${what}: the Overview's hit rate in ${JSON.stringify(tiles)}`);
   assert.equal((await p.locator("#chart .peak").textContent()).trim(), western ? "1.46B" : "14.6 亿", what + ": the Overview chart's peak");
 
-  await p.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+  await openUsageTab(p, "requests");
   await p.locator("#ledChart svg").waitFor();
   const sum = (await p.locator("#ledSum").textContent()).trim();
   assert(has(sum, western), `${what}: the Requests summary "${sum}"`);
   assert(sum.includes(western ? "15M" : "1540 万"), `${what}: the Requests summary "${sum}"`);
 
-  await p.locator(":is(#usageTab .opt, .nav-s):visible").nth(2).click();
+  await openUsageTab(p, "sessions");
   await p.waitForFunction(() => !document.querySelector("#sessStats .kpi.stale") && /\d/.test(document.querySelectorAll("#sessStats .kpi b")[1]?.textContent || ""));
   const st = await p.locator("#sessStats .kpi").allInnerTexts();
   assert.equal(st[1].split("\n")[0], western ? "1.54B" : "15.4 亿", what + ": the Sessions tokens");
   assert(st[0].includes(western ? "500M" : "5 亿"), `${what}: the Sessions median "${st[0]}"`);
   assert(has(st[3], western), `${what}: the Sessions cache "${st[3]}"`);
-  await p.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+  await openUsageTab(p, "requests");
 }
 
 const settingsView = (p) => p.locator("#view-settings").evaluate((v) => v.scrollTop);
@@ -151,9 +151,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         p.setDefaultNavigationTimeout(60000);
         p.on("pageerror", (e) => errors.push(e.message));
         await p.route("**/*", serve(lang, store, false));
+        await watchSettingsReads(p);
         const requests = async () => {
           await p.locator('[data-view="usage"]').first().click();
-          await p.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+          await openUsageTab(p, "requests");
           await p.locator("#ledChart svg").waitFor();
         };
 
@@ -167,6 +168,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await p.locator("#prefs").click();
 
         await openPart(p, "usage");
+        await settingsDrawn(p);
         await p.locator("#currencySegs .opt").first().waitFor();
         if (lang === "en") {
           assert.equal(await p.locator("#unitsRow").isHidden(), true, "no Number units row in English");
@@ -176,11 +178,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.deepEqual((await segs.allTextContents()).map((x) => x.trim()), ["英文（K / M / B）", "中文（万 / 亿）"]);
           assert.equal(await segs.nth(0).evaluate((b) => b.classList.contains("on")), true, "K/M/B starts picked");
           // scrolled down by a real wheel, a pick moves nothing
-          await p.locator("#currencySegs").hover();
-          for (let i = 0; i < 20 && !(await settingsView(p)); i++) { await p.mouse.wheel(0, 200); await p.waitForTimeout(20); }
+          const viewBox = await p.locator("#view-settings").boundingBox();
+          await wheelTo(p, segs.nth(1), viewBox.y + 30);
           const before = await settingsView(p);
           assert(before > 0, "the settings list must be long enough to scroll");
-          await segs.nth(1).click();
+          const button = await segs.nth(1).boundingBox();
+          await p.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
           await p.locator("#unitsSegs .opt.on", { hasText: "万 / 亿" }).waitFor();
           await p.waitForTimeout(300);
           assert.equal(await settingsView(p), before, "picking units must not scroll the settings page");
