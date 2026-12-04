@@ -838,8 +838,8 @@ body.window .row .ic { width: 22px; height: 22px; }
    X, 11-30: 「设置中选项文本有的垂直居中，有的是歪的」;
    settings-name-centre.test.cjs). */
 .row.icon-top > :is(.ic, .pm-logo, .who) { align-self: flex-start; }
-.row.icon-top:not(.stat) > :is(.ic, .pm-logo) { margin-top: 4.75px; margin-bottom: -4.75px; }
-.row.icon-top > .ag-handle { align-self: flex-start; margin-top: calc(1.75px + var(--who-top, 0px)); }
+.row.icon-top:not(.stat) > :is(.ic, .pm-logo) { margin-top: var(--row-icon-top, 4.75px); margin-bottom: calc(-1 * var(--row-icon-top, 4.75px)); }
+.row.icon-top > .ag-handle { align-self: flex-start; margin-top: calc(var(--row-icon-top, 4.75px) - 3px + var(--who-top, 0px)); }
 .empty-state { padding: 36px 20px; text-align: center; color: var(--muted); }
 .empty-state b { display: block; color: var(--fg); font-weight: calc(500 + var(--ui-shift, 0)); margin-bottom: 4px; }
 
@@ -1580,7 +1580,7 @@ body.masked :hover > .acct-eye, body.masked .pq-card:hover .acct-eye, body.maske
 .row.stat .who { flex: 0 0 180px; }
 /* the logo meets the top of the name's letters, not the middle of a name and
    the line under it, which wraps to several lines (the owner, 11-21) */
-.row.stat > .ic { align-self: flex-start; margin-top: 4px; }
+.row.stat > .ic { align-self: flex-start; margin-top: var(--row-icon-top, 4px); }
 /* the line under a name (a sign-in's id, its calls, credits and speed) is
    read whole at every width, not cut where the column ends */
 .row.stat .who .sub { white-space: normal; overflow-wrap: anywhere; }
@@ -4049,7 +4049,7 @@ body.window .ag-sk-icon { width: 22px; height: 22px; border-radius: 6px; }
    name's half-leading and the room over its letters at 13px are 4.25px
    for Latin capitals and 3 to 3.5px for CJK. A whole pixel, as the logo
    is drawn on one (partner-tile-top.test.cjs) */
-.tile.two .ic { width: 22px; height: 22px; margin-top: 4px; }
+.tile.two .ic { width: 22px; height: 22px; margin-top: var(--row-icon-top, 4px); }
 .tile .col { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .tile .sub { min-width: 0; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet .grid.two-line-tiles { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 12px; }
