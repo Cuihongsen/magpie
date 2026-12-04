@@ -112,8 +112,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.equal((await look.innerText()).trim(), w.look);
           assert.equal(await look.getAttribute("role"), "status");
           // the GitHub origin picked: cards still to come
-          await view.locator(".pm-bar .pm-pop").first().click();
-          await page.locator(".proto-menu .pm-item", { hasText: w.section }).click();
+          await view.locator(".pm-bar .pm-pop").first().press("Enter");
+          await page.locator(".proto-menu .pm-item", { hasText: w.section }).press("Enter");
           await view.locator(".pm-card.ghost").first().waitFor();
           assert.equal(await view.locator(".pm-card.ghost").count(), 3);
           // the light moves: a ghost's bar is animated, and each card a beat after the last

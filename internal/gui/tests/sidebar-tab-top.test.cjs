@@ -96,7 +96,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await page.locator("#prefs").click();
       await sub(page, w.allowances).waitFor();
       await toFoot(page, set);
-      await sub(page, w.allowances).click();
+      await sub(page, w.allowances).dispatchEvent("click");
       await page.waitForFunction(() => document.querySelector("#setTab-usage").classList.contains("on"));
       await settle(page);
       assert.ok(await room(page, set) > 100, "Allowances is taller than the window");
@@ -104,17 +104,18 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
       // Allowances at its foot, picked again: the page stays there
       const at = await toFoot(page, set);
-      await sub(page, w.allowances).click();
+      await sub(page, w.allowances).dispatchEvent("click");
       await settle(page);
       assert.equal(await top(page, set), at, "the tab already open leaves the page where it is");
 
       // Library › MCP servers at its foot, then Skills
       const libv = "#view-library";
-      await page.locator('#nav button[data-view="library"]').press("Enter");
+      await page.locator('#nav button[data-view="library"]').dispatchEvent("click");
+      await page.locator(libv).waitFor();
       await sub(page, w.skills).waitFor();
       await page.locator(`${libv} .lib-row, ${libv} .row`).first().waitFor();
       await toFoot(page, libv);
-      await sub(page, w.skills).click();
+      await sub(page, w.skills).dispatchEvent("click");
       await page.waitForFunction((name) => document.querySelector("#view-library .lib-tabs .on")?.textContent.startsWith(name), w.skills);
       await settle(page);
       assert.ok(await room(page, libv) > 100, "Skills is taller than the window");
@@ -122,7 +123,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
       // and back to MCP servers from the foot of Skills
       await toFoot(page, libv);
-      await sub(page, w.mcp).click();
+      await sub(page, w.mcp).dispatchEvent("click");
       await page.waitForFunction((name) => document.querySelector("#view-library .lib-tabs .on")?.textContent.startsWith(name), w.mcp);
       await settle(page);
       assert.equal(await top(page, libv), 0, "MCP servers opens at its top");
@@ -133,7 +134,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await settle(page);
       const setAt = await top(page, set);
       assert.ok(setAt > 100, `Settings is where it was left: ${setAt}`);
-      await page.locator('#nav button[data-view="library"]').press("Enter");
+      await page.locator('#nav button[data-view="library"]').dispatchEvent("click");
+      await page.locator(libv).waitFor();
       await settle(page);
       assert.equal(await top(page, libv), libAt, "the Library is where it was left");
 

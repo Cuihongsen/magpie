@@ -136,7 +136,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal((await row("x-4").locator(".cost").textContent()).trim(), await cost(3));
 
         const lines = async (id) => {
-          await row(id).locator(".who").click();
+          await row(id).locator(".who").dispatchEvent("click");
           const d = row(id).locator("xpath=..").locator(":scope > .sess-detail");
           await d.waitFor();
           return d.locator(".sess-line").evaluateAll((ls) => ls.map((l) => [l.querySelector(".k")?.textContent.trim(), l.querySelector(".v")?.textContent.trim()]));

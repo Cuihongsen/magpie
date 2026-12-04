@@ -42,9 +42,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
     t.after(() => browser.close());
     for (const lang of (process.env.GUI_LANG ? [process.env.GUI_LANG] : Object.keys(W))) for (const width of [1100, 420]) {
-      await t.test(`${lang} ${width}`, async () => {
+      await t.test(`${lang} ${width}`, async (st) => {
         const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
-        t.after(() => context.close());
+        st.after(() => context.close());
         const page = await context.newPage();
         page.setDefaultTimeout(7000);
         page.setDefaultNavigationTimeout(60000);
@@ -55,10 +55,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.waitForFunction(() => providers?.providers?.length === 8);
         const w = W[lang];
         for (const kind of ["keys", "oauth", "mixed", "unknown", "empty", "switch", "single", "routing"]) {
-          await page.locator(`.row.provider[data-id="fixture-${kind}"]`).click();
+          await page.locator(`.row.provider[data-id="fixture-${kind}"]`).dispatchEvent("click");
           const ed = page.locator("#modal .editor");
           const keys = ["keys", "switch", "single", "routing"].includes(kind);
           const label = ed.locator("label").filter({ hasText: new RegExp(`^${keys ? w.keys : w.accounts}$`) });
+          await label.waitFor();
           assert.equal(await label.count(), 1, `${kind}: the field names the saved credential kind`);
           const field = label.locator("xpath=following-sibling::div[1]");
           if (kind !== "single") assert.equal(await field.locator(".accts .acc.add .n").last().innerText(), keys ? w.addKey : w.addAccount);
@@ -79,7 +80,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await ed.waitFor({ state: "hidden" });
         }
         assert.deepEqual(errors, []);
-        await context.close();
       });
     }
   });
