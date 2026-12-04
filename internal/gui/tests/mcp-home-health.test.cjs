@@ -16,6 +16,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const { I18N } = require("./strings.cjs").strings(); // i18n.js's and the plugins'
@@ -119,7 +120,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           const rowOf = (name) => page.locator("#view-library .lib-server", { has: page.locator(`.lib-health[data-server="${name}"]`) });
           const ed = page.locator("#modal .lib-editor");
           const sw = ed.getByRole("switch", { name: w("Through the MCP router"), exact: true });
-          const open = async (name) => { await rowOf(name).locator(".name").click(); await ed.waitFor(); };
+          const open = async (name) => {
+            const server = rowOf(name).locator(".name");
+            await reach(page, server);
+            await server.click();
+            await ed.waitFor();
+          };
           const cancel = async () => { await ed.locator(":scope > .bar button", { hasText: w("Cancel") }).click(); await ed.waitFor({ state: "detached" }); };
           // the router off, a fine server has nothing to choose
           await open("files");

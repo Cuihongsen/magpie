@@ -149,7 +149,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     await page.locator("#prefs").click();
     await page.locator("#view-settings").waitFor();
     await page.waitForFunction(() => document.querySelector("#fullContextSegs .opt"));
-    await page.locator('#nav button[data-view="agents"]').click();
+    await page.locator('#nav button[data-view="agents"]').press("Enter");
     await link(page, "codex").click();
     await f.compactAsked.promise;
     assert.equal(await page.locator(row("codex") + " .ag-exp").count(), 0, "a cold controls module still delays measurement");
@@ -210,7 +210,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     const f = await openPage(t, engine), { page } = f;
     await link(page, "codex").click();
     await f.settingsAsked.promise;
-    await page.locator('#nav button[data-view="providers"]').click();
+    await page.locator('#nav button[data-view="providers"]').press("Enter");
     await page.locator("#view-providers").waitFor();
     f.settings.release(); f.compact.release(); f.contextWindow.release();
     await page.waitForFunction(() => !document.querySelector('.row.agent[data-id="codex"] .ag-link').hasAttribute("aria-busy"));

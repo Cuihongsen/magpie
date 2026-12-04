@@ -13,6 +13,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach } = require("./reader.cjs");
 
 const assets = path.resolve(process.env.MAGPIE_ASSETS || path.join(__dirname, "../assets"));
 const providers = {
@@ -85,7 +86,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const y = await page.evaluate(() => document.scrollingElement.scrollTop);
         // in the one model picker, the Agents page's: never a menu of its own
         const choose = async (find, name) => {
-          await btn.click();
+          await reach(page, btn);
+          await btn.press("Enter");
           const pop = page.locator("#pop.model-picker:not([hidden])");
           await pop.waitFor();
           assert.equal(await page.locator(".proto-menu").count(), 0, "a menu of the page's own");
@@ -111,7 +113,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // System One's snippets take a decision model, picked among those alone
         await connect.locator(".segs").first().locator(".opt", { hasText: "System One" }).click();
         await shows("cf/@cf/typesafe/jev");
-        await btn.click();
+        await reach(page, btn);
+        await btn.press("Enter");
         const pop = page.locator("#pop.model-picker:not([hidden])");
         await pop.waitFor();
         const names = await pop.locator("#list li[data-i] .option-words > .v").allTextContents();

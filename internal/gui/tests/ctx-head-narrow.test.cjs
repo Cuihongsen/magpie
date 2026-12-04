@@ -124,13 +124,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
   test(`${engine}: the context window's head keeps its parts apart at every width`, async (t) => {
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
     t.after(() => browser.close());
+    const context = await browser.newContext({ viewport: { width: widths[0], height: 900 } });
     for (const lang of langs) {
       // the reporter's (no agent, live, the window not known) and its neighbours
       for (const [agent, live, window] of [[null, true, 0], ["claude", true, 0], ["claude", false, 0], ["claude", false, 272000], [null, true, 272000]]) {
         await t.test(`${lang} ${agent || "no agent"} ${live ? "live" : "counted"} ${window ? "window " + window : "window not known"}`, async (variant) => {
-          const context = await browser.newContext({ viewport: { width: widths[0], height: 900 } });
-          variant.after(() => context.close());
           const page = await context.newPage();
+          variant.after(() => page.close());
           await page.addInitScript(() => { try { localStorage.setItem("magpie.ctxShut", "0"); } catch {} });
           page.setDefaultTimeout(5000);
           page.setDefaultNavigationTimeout(60000);
@@ -142,7 +142,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           for (const shut of [false, true]) {
             if (shut) {
               await page.setViewportSize({ width: widths[0], height: 900 });
-              await page.locator(".rt-ctx .ctx-fold").click();
+              await page.locator(".rt-ctx .ctx-fold").press("Enter");
               await page.locator(".rt-ctx .ctx-card.shut").waitFor();
             }
             for (const w of widths) {
