@@ -15,14 +15,15 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { reach, pickItem } = require("./reader.cjs");
+const { reach } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 async function commitTune(page, button, action) {
   await reach(page, button);
-  const completed = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api/tune/${action}`);
-  await pickItem(page, button);
-  await completed;
+  await Promise.all([
+    page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api/tune/${action}`),
+    button.press("Enter"),
+  ]);
 }
 const curve = (lo, hi, best) => {
   const pts = [];

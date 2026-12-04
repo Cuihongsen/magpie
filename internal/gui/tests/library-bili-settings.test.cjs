@@ -164,7 +164,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const ta = v.locator(".lib-bili-phil textarea");
         await ta.waitFor();
         await ta.fill("Keep every file path verbatim.");
-        await v.locator(".lib-bili-phil .lib-acts button").click();
+        await Promise.all([
+          page.waitForResponse((response) => response.request().method() === "POST"
+            && new URL(response.url()).pathname === "/api/library/bili/settings"
+            && response.request().postDataJSON().philosophy === "Keep every file path verbatim."),
+          v.locator(".lib-bili-phil .lib-acts button").press("Enter"),
+        ]);
         await page.waitForFunction(() => document.querySelector("#view-library .lib-bili-phil textarea")?.value === "Keep every file path verbatim." && !document.querySelector("#view-library .lib-bili-phil textarea").disabled);
         assert.deepEqual(st.posts.at(-1), { philosophy: "Keep every file path verbatim." });
         assert.equal(await more.evaluate((d) => d.open), true, "Advanced closed again on its own");
@@ -174,7 +179,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await mk.getAttribute("aria-checked"), "true");
         const mname = (await v.locator(".lib-bili-marks .name").textContent()).trim();
         if (lang !== "en") assert.notEqual(mname, "Show compression markers");
-        await mk.click();
+        await mk.press("Enter");
         await page.waitForFunction(() => document.querySelector("#view-library .lib-bili-marks .lib-switch")?.getAttribute("aria-checked") === "false");
         assert.deepEqual(st.posts.at(-1), { markers: false });
         assert.equal(await more.evaluate((d) => d.open), true, "Advanced closed again on its own");

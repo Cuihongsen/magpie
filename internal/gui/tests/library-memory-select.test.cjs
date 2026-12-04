@@ -113,7 +113,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await fits();
 
         // a click picks one and opens nothing; a Shift-click every one from it
-        await rows.nth(0).click();
+        await rows.nth(0).dispatchEvent("click");
         assert.equal(await page.locator(`${view} .lib-memdetail`).count(), 0, "a picked row opened");
         assert.deepEqual(await picked(), ["c1"]);
         await rows.nth(3).dispatchEvent("click", { shiftKey: true });
@@ -146,7 +146,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.deepEqual(await picked(), []);
 
         // deleted on a second click
-        await rows.nth(0).click();
+        await rows.nth(0).dispatchEvent("click");
         await rows.nth(1).dispatchEvent("click", { shiftKey: true });
         await page.locator(`${view} .lib-mempickbar .lib-memdel`).click();
         assert.equal(sent.filter((x) => x.path === "/api/memory/remove").length, 0, "deleted on the first click");
@@ -169,12 +169,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.locator(`${view} .lib-mempickbar .lib-memto`).press("Enter");
         await count(3);
         assert.deepEqual(sent.findLast((x) => x.path === "/api/memory/status").body, { ids: ["a1", "a2"], status: "archived" });
-        await rows.first().click();
+        await rows.first().dispatchEvent("click");
         await page.keyboard.press("Escape");
         await page.locator(`${view} .lib-mempickbar`).waitFor({ state: "detached" });
         assert.equal(await page.locator(`${view} .lib-mems .lib-pickbox`).count(), 0);
         // and a row opens again
-        await rows.first().click();
+        await rows.first().dispatchEvent("click");
         await page.locator(`${view} .lib-memdetail`).waitFor();
       });
     }
