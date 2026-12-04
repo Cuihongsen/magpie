@@ -178,11 +178,19 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await waitOn(page, "agents");
 
       // reduced motion: there at once
-      phase = "switching to reduced motion";
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.waitForFunction(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
-      await page.locator('#nav button[data-view="providers"]').dispatchEvent("click");
-      await on(page, "providers");
+      phase = "opening a page with reduced motion";
+      const reduced = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
+      st.after(() => reduced.close());
+      const reducedPage = await reduced.newPage();
+      reducedPage.setDefaultTimeout(5000);
+      reducedPage.setDefaultNavigationTimeout(60000);
+      reducedPage.on("pageerror", (e) => errors.push(e.message));
+      await reducedPage.route("**/*", serve(lang, web));
+      await reducedPage.goto("http://magpie.test/?view=agents");
+      await waitOn(reducedPage, "agents");
+      assert.equal(await reducedPage.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches), true);
+      await reducedPage.locator('#nav button[data-view="providers"]').dispatchEvent("click");
+      await on(reducedPage, "providers");
       assert.deepEqual(errors, []);
     });
 
