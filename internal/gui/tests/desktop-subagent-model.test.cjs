@@ -9,6 +9,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { openFirstRoutingDay } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const models = [
@@ -239,7 +240,7 @@ for (const engine of engines) {
         // A narrow window covers the list with the story, so reopen it afresh.
         for (const [i, said] of [[0, w.moved], [1, w.kept], [2, w.effortStory]]) {
           await page.goto("http://magpie.test/?view=routing");
-          await page.locator(".rt-days .rt-day").nth(1).click();
+          await openFirstRoutingDay(page);
           await page.locator(".rt-req").nth(1).waitFor();
           await page.locator(".rt-req").nth(i).evaluate((e) => e.click());
           await page.waitForFunction((i) => document.querySelectorAll(".rt-req")[i]?.getAttribute("aria-pressed") === "true", i);

@@ -14,7 +14,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { reach } = require("./reader.cjs");
+const { reach, openFirstRoutingDay } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const now = new Date();
@@ -89,13 +89,7 @@ const fits = (page) => page.locator(".rt-bodies").evaluate((b) => {
 });
 
 async function openHistory(page) {
-  const history = page.locator(".rt-days > .rt-day:not(.rt-day-more)").nth(1);
-  await history.waitFor({ state: "attached", timeout: 15000 });
-  if (await history.isVisible()) await history.press("Enter");
-  else {
-    await page.locator(".rt-days > .rt-day-more").press("Enter");
-    await page.locator(".proto-menu .pm-item").first().press("Enter");
-  }
+  await openFirstRoutingDay(page);
   await page.locator(".rt-req").nth(routes.length - 1).waitFor();
 }
 

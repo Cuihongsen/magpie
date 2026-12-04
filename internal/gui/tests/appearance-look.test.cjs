@@ -149,15 +149,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     }, sel);
     const same = (r, want, what) => assert.deepEqual(r.got, r.got.map(() => want), what);
     // what is chosen eases to its colour (.18s): read it once it stands still
-    const settled = async (page, sel) => {
-      let last = "";
+    const settled = async (page, sel, expected) => {
+      let reading;
       for (let i = 0; i < 40; i++) {
-        const r = await inks(page, sel), now = JSON.stringify(r);
-        if (now === last) return r;
-        last = now;
+        reading = await inks(page, sel);
+        if (reading.got.every((color) => color === reading[expected])) return reading;
         await page.waitForTimeout(100);
       }
-      return JSON.parse(last);
+      return reading;
     };
 
     test(`${engine}: ${theme}, a colour picked shows on what is chosen, in the window`, async (t) => {
@@ -167,7 +166,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const { page, errors } = await open(browser, st, 1200);
       await page.waitForFunction(() => document.body.classList.contains("side-nav"));
       const sel = ["#themeSegs .opt.on", "#birdSegs .opt.on", "body.side-nav #prefs.on svg"];
-      const before = await settled(page, sel);
+      const before = await settled(page, sel, "fg");
       same(before, before.fg, "magpie's own look: what is chosen is in the text's ink");
       // 「主题深色依然还是灰色」: the chosen option's thumb is tinted too,
       // and is its own grey, exactly as before, with no accent
@@ -180,14 +179,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.locator(`#accentPick .swatch[data-accent="${v}"]`).click();
         const want = varOf(v, "--mark", theme === "dark");
         await page.waitForFunction((w) => getComputedStyle(document.documentElement).getPropertyValue("--mark").trim() === w, want);
-        const r = await settled(page, sel);
+        const r = await settled(page, sel, "mark");
         assert.notEqual(r.mark, r.fg);
         same(r, r.mark, `${v}: what is chosen is in the colour picked`);
         assert.deepEqual(await grounds(), thumbs.map(() => rgbOf(varOf(v, "--mark-fill", theme === "dark"))), `${v}: the chosen thumb is tinted`);
       }
       await page.locator('#accentPick .swatch[data-accent=""]').click();
       await page.waitForFunction(() => !document.getElementById("lookCSS")?.textContent);
-      const back = await settled(page, sel);
+      const back = await settled(page, sel, "fg");
       same(back, back.fg, "back to magpie's own");
       assert.deepEqual(await grounds(), thumbs.map(() => card), "back to magpie's own thumb");
       assert.deepEqual(errors, []);
@@ -199,7 +198,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       for (const [query, width, sel] of [["view=agents", 900, ["#nav button.on"]], ["mode=panel", 380, [".ptabs button.on"]]]) {
         for (const accent of ["", "#0d9488"]) {
           const { page, errors } = await open(browser, { theme, accent }, width, query, sel[0]);
-          const r = await settled(page, sel);
+          const r = await settled(page, sel, accent ? "mark" : "fg");
           if (accent) assert.notEqual(r.mark, r.fg);
           same(r, accent ? r.mark : r.fg, `${query} ${accent || "default"}`);
           assert.deepEqual(errors, []);

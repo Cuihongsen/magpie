@@ -411,6 +411,16 @@ async function openUsageTab(page, id) {
   await subPick(page, menu, label);
 }
 
+async function openFirstRoutingDay(page) {
+  const day = page.locator(".rt-days > .rt-day:not(.rt-day-more)").nth(1);
+  await day.waitFor({ state: "attached", timeout: 15000 });
+  if (await day.isVisible()) await day.press("Enter");
+  else {
+    await page.locator(".rt-days > .rt-day-more").press("Enter");
+    await page.locator(".proto-menu .pm-item").first().press("Enter");
+  }
+}
+
 async function watchViewScroll(page, viewId, rowId) {
   await page.addInitScript(({ viewId, rowId }) => {
     const scroll = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
@@ -446,4 +456,4 @@ function recordNavigationErrors(page, engine, errors) {
   });
 }
 
-module.exports = { openPage, openRequest, closeRequest, provPrefsProviders, openProvPrefs, inEditor, settled, inView, reach, wheelTo, click, openPart, openLibTab, openUsageTab, watchSettingsReads, settingsDrawn, agentRow, openAgentSettings, pickItem, recordNavigationErrors, watchViewScroll, viewWheelPoint };
+module.exports = { openPage, openRequest, closeRequest, provPrefsProviders, openProvPrefs, inEditor, settled, inView, reach, wheelTo, click, openPart, openLibTab, openUsageTab, openFirstRoutingDay, watchSettingsReads, settingsDrawn, agentRow, openAgentSettings, pickItem, recordNavigationErrors, watchViewScroll, viewWheelPoint };
