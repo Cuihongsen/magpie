@@ -160,7 +160,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await p.route("**/*", serve(lang, false));
         await p.goto("http://magpie.test/");
         await p.locator('[data-view="usage"]').first().click();
-        await p.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+        await reader.openUsageTab(p, "requests");
         const rows = p.locator("#ledWrap .led tbody tr.led-row");
         await rows.first().waitFor();
         const ipOf = (d) => d.locator("dt").evaluateAll((dts, label) => {

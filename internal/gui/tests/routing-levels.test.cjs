@@ -16,6 +16,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const all = ["none", "low", "medium", "high", "xhigh", "max"];
@@ -118,13 +119,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.deepEqual(await chips().allTextContents(), ["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
       assert.deepEqual(await lit(), ["low", "high", "max"]);
       const at = () => page.evaluate(() => [...document.querySelectorAll("*")].filter((e) => e.scrollTop).map((e) => [e.id || e.className, e.scrollTop]).join(";") + "|" + Math.round(document.querySelector(".rt-gedit").getBoundingClientRect().top));
-      await row().evaluate((x) => x.scrollIntoView({ block: "center" })); // by the test, as the reader would
-      await page.waitForTimeout(200);
+      await reach(page, chips().first());
       const before = await at();
       const widths = () => chips().evaluateAll((cs) => cs.map((c) => c.getBoundingClientRect().width));
       const wide = await widths();
-      for (const v of ["xhigh", "medium", "none"]) await chips().filter({ hasText: new RegExp(`^${v}$`) }).click();
-      await chips().filter({ hasText: /^none$/ }).click(); // off again
+      for (const [value, on] of [["xhigh", true], ["medium", true], ["none", true], ["none", false]]) {
+        const chip = chips().filter({ hasText: new RegExp(`^${value}$`) });
+        await chip.press("Enter");
+        await chip.and(page.locator(`[aria-pressed="${on}"]`)).waitFor();
+      }
       assert.equal(await at(), before, "the clicks moved nothing");
       assert.deepEqual(await lit(), ["low", "medium", "high", "xhigh", "max"]);
       assert.deepEqual(await widths(), wide, "a chip keeps its width picked or not");

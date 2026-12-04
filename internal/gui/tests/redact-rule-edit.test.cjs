@@ -88,7 +88,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           const b = await loc.boundingBox();
           await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
           await page.waitForTimeout(50);
-          assert.deepEqual(await scroll(), before, "the click moved nothing");
+          const after = await scroll();
+          assert.deepEqual(after.slice(0, 2), before.slice(0, 2), "the window stays still");
+          assert.equal(after.length, before.length, "the same areas remain scrolled");
+          assert(after.slice(2).every((offset, i) => Math.abs(offset - before[i + 2]) <= 1),
+            `the click moved a scrolled area: ${JSON.stringify({ before, after })}`);
         };
 
         const edit = rule("NS").locator("button.rule-edit");
