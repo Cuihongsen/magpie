@@ -21,6 +21,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { openFirstRoutingDay } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const own = [{ value: "gpt-5.5", label: "GPT-5.5", ref: "openai/gpt-5.5" }];
@@ -285,7 +286,7 @@ for (const engine of engines) {
         // (each from the list afresh: a narrow window shows the story over it)
         for (const [i, said] of [[0, w.moved], [1, w.kept], [2, w.sealed]]) {
           await page.goto("http://magpie.test/?view=routing");
-          await page.locator(".rt-days .rt-day").nth(1).click();
+          await openFirstRoutingDay(page);
           await page.locator(".rt-req").nth(1).waitFor();
           await page.locator(".rt-req").nth(i).evaluate((e) => e.click());
           await page.waitForTimeout(300);

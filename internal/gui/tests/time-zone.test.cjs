@@ -15,7 +15,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { openPart } = require("./reader.cjs");
+const { openPart, reach, settingsDrawn, watchSettingsReads } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const LA = "America/Los_Angeles";
@@ -126,6 +126,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         page.on("pageerror", (e) => errors.push(e.message));
         await page.route("**/*", server(lang, saved, shim));
 
+        await watchSettingsReads(page);
         await page.goto("http://magpie.test/?view=usage");
         await page.locator("#usageCost b").waitFor();
         // unset: the browser's own zone, Tokyo, and no shim
@@ -134,6 +135,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
         await page.locator("#prefs").click();
         await openPart(page, "usage");
+        await settingsDrawn(page);
         await page.locator("#timeZoneVal .pref-pick").waitFor({ state: "attached" });
         const more = page.locator("#usageMore");
         assert.equal(await more.evaluate((d) => d.open), false, "Advanced starts folded");
@@ -146,6 +148,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(label, { en: "Time zone", zh: "时区", "zh-TW": "時區", ja: "タイムゾーン", de: "Zeitzone" }[lang]);
         assert.equal(await pick.getAttribute("aria-label"), label);
 
+        await reach(page, pick);
         await pick.click();
         const menu = page.locator(".sess-menu");
         await menu.waitFor();
@@ -160,6 +163,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
         // loaded again where it was, in Settings › Usage: boot.js names the
         // zone and the page reads it
+        await settingsDrawn(page);
         await pick.waitFor();
         assert.match(page.url(), /view=settings&tab=usage/);
         assert.equal(await page.evaluate(() => window.bootPrefs.timeZone), LA);
@@ -168,6 +172,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal((await pick.textContent()).trim(), LA);
 
         // System again: saved as none, and the browser's zone is back
+        await reach(page, pick);
         await pick.click();
         await menu.waitFor();
         const back = page.waitForEvent("load");

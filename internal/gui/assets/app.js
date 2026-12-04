@@ -862,6 +862,7 @@ function renderAgents() {
         label.animate([{ opacity: 0, transform: "translateY(3px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.22, 1, .36, 1)" });
       }
       if (showAllAgents) unrollInView(fold, more, e);
+      else if (held?.v === more.closest(".view")) held.keepRoom = true;
     };
     // the button, then what it unrolls: the rest come in under it, and the
     // rows above stay where they are (the scroll unrolling above the button
@@ -23293,7 +23294,7 @@ function hold(h) {
     if (want > max && h.top) want = max;
     // room only while a third of the window still shows the view, never a
     // blank page; the browser's own clamp stands instead
-    if (want > max && contentEnd(v) - want < v.clientHeight / 3) want = max;
+    if (want > max && contentEnd(v) - want < (h.keepRoom ? 1 : v.clientHeight / 3)) want = max;
     if (want > max) setRoom(v, want + v.clientHeight - contentEnd(v));
     v.scrollTop = Math.round(want);
   }

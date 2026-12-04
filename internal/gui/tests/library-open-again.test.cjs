@@ -12,6 +12,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { openPage } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const HOME = "/Users/szoxidy";
@@ -81,14 +82,17 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await opened(1);
         await page.evaluate(() => { document.querySelector("#view-library .lib-server").dataset.kept = "1"; });
 
-        // its nav clicked while on it: read again, the same rows
-        await nav.click();
+        const reopen = async () => {
+          if (await nav.getAttribute("aria-expanded") !== null) await openPage(page, "agents");
+          await openPage(page, "library");
+        };
+        await reopen();
         await opened(2);
         assert.equal(await srow("exa").getAttribute("data-kept"), "1", "the row was drawn over again, nothing changed");
 
         // a server added meanwhile: it shows on the next opening
         state.servers = [...state.servers, sv("context7", "https://mcp.context7.com/mcp", [])];
-        await nav.click();
+        await reopen();
         await srow("context7").waitFor();
         assert.equal(await srow("exa").count(), 1);
         assert.deepEqual(errors, []);
