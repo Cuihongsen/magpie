@@ -4069,16 +4069,25 @@ func (h *holdWriter) failed() bool {
 	if h.passing || h.code() < 400 {
 		return false
 	}
+	raw := h.errBody()
+	if retryable(h.code(), raw) || h.modelState || wbModelState(h.p, h.code(), raw) {
+		return true
+	}
 	if h.groupFailover && h.code() < 600 && (h.ctx == nil || h.ctx.Err() == nil) {
-		body := wordsOf(h.errBody())
-		requestShape := h.code() == http.StatusBadRequest &&
-			bodyHas(body, "invalid_request_error") &&
-			(bodyHas(body, "invalid request parameters") || bodyHas(body, "invalid parameter"))
-		if !overflowed(h.code(), body) && !requestShape && !(h.code() == http.StatusBadRequest && bodyHas(body, claudeTUIErrLead)) {
+		body := wordsOf(raw)
+		message := strings.ToLower(string(body))
+		requestShape := h.code() == http.StatusBadRequest || h.code() == http.StatusUnprocessableEntity
+		requestShape = requestShape && (strings.Contains(message, "invalid request parameters") ||
+			strings.Contains(message, "invalid parameter") ||
+			strings.Contains(message, "missing required parameter") ||
+			strings.Contains(message, "field required"))
+		lengthRefusal := overflowed(h.code(), body) || saysLength(h.code(), raw)
+		claudeTUIRefusal := h.code() == http.StatusBadRequest && bodyHas(body, claudeTUIErrLead)
+		if !requestShape && !lengthRefusal && !claudeTUIRefusal && h.code() != http.StatusNotAcceptable {
 			return true
 		}
 	}
-	return retryable(h.code(), h.errBody()) || h.modelState || wbModelState(h.p, h.code(), h.errBody())
+	return false
 }
 
 // mayAskAgain tells whether a failure now is still held, for the request
