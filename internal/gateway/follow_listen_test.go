@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"net/http"
 	"os"
 	"strconv"
 	"sync"
@@ -30,12 +31,29 @@ func TestGatewayFollowsSharingChangedElsewhere(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
+	var portBusy atomic.Bool
+	listen := ListenTCP
+	ListenTCP = func(network, address string) (net.Listener, error) {
+		if _, candidatePort, _ := net.SplitHostPort(address); portBusy.Load() && candidatePort == port {
+			return nil, syscall.EADDRINUSE
+		}
+		return listen(network, address)
+	}
+	t.Cleanup(func() { ListenTCP = listen })
 	s := New()
 	stop, done := listening(t, s)
-	defer func() { stop(); <-done }()
+	defer func() {
+		stop()
+		if err := <-done; err != nil {
+			t.Errorf("gateway exited: %v", err)
+		}
+	}()
 	at := func() net.Addr {
 		s.lnMu.Lock()
 		defer s.lnMu.Unlock()
+		if s.ln == nil {
+			return nil
+		}
 		return s.ln.Addr()
 	}
 	// the state it waits for, not a duration: 20s leaves room for a
@@ -62,12 +80,31 @@ func TestGatewayFollowsSharingChangedElsewhere(t *testing.T) {
 	}
 	delete(m, "lan")
 	b, _ = json.Marshal(m)
+	portBusy.Store(true)
 	if err := os.WriteFile(settings.Path(), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	for deadline := time.Now().Add(10 * time.Second); at() != nil; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the gateway did not notice both binds failing")
+		}
+	}
+	if l, ok := ReadListening(); ok {
+		t.Fatalf("gateway.json still advertises an unavailable listener: %+v", l)
+	}
+	portBusy.Store(false)
 	waitAt("sharing turned off by hand", "127.0.0.1:"+port)
 	if l, ok := ReadListening(); !ok || l.Addr != "127.0.0.1:"+port {
 		t.Errorf("gateway.json says %+v %v, want 127.0.0.1:%s", l, ok, port)
+	}
+	client := &http.Client{Timeout: 5 * time.Second}
+	res, err := client.Get("http://127.0.0.1:" + port + "/v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("the recovered gateway returned %s", res.Status)
 	}
 
 	// and on again, from a save of this process that didn't move it

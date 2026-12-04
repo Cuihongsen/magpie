@@ -511,12 +511,28 @@ func (s *Server) Relisten() error {
 	migrateLANKeyBestEffort()
 	s.lnMu.Lock()
 	defer s.lnMu.Unlock()
-	if s.ln == nil {
+	if s.notAccepting.Load() || s.ln == nil && s.lnPending == nil {
 		return nil // not serving
 	}
 	// where it listens now is what a command in another shell is told
-	defer func() { recordListening(s.ln.Addr()) }()
+	defer func() {
+		if s.ln != nil {
+			recordListening(s.ln.Addr())
+		} else {
+			forgetListening()
+		}
+	}()
 	to := listenAddr()
+	if s.lnPending != nil {
+		ln, err := s.listen(to)
+		if err != nil {
+			return err
+		}
+		s.ln = ln
+		close(s.lnPending)
+		s.lnPending = nil
+		return nil
+	}
 	// 0.0.0.0 reads back as [::]: by string it was never the same, and
 	// every look closed and opened the socket again
 	if listensAt(s.ln.Addr(), to) {
@@ -540,14 +556,32 @@ func (s *Server) Relisten() error {
 	s.ln.Close()
 	ln, err := s.listen(to)
 	if err != nil {
-		if ln, _ = s.listen(was); ln == nil {
-			return err
+		restored, restoreErr := s.listen(was)
+		s.ln = restored
+		if restoreErr != nil {
+			s.lnPending = make(chan struct{})
+			return errors.Join(err, restoreErr)
 		}
-		s.ln = ln
 		return err
 	}
 	s.ln = ln
 	return nil
+}
+
+func (s *Server) awaitListener(ctx context.Context) net.Listener {
+	for {
+		s.lnMu.Lock()
+		ln, pending := s.ln, s.lnPending
+		s.lnMu.Unlock()
+		if pending == nil {
+			return ln
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-pending:
+		}
+	}
 }
 
 // lanGuard: a request from an address the allow list (allow.go) leaves out

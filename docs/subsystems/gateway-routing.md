@@ -123,6 +123,10 @@ when the file notification was missed.
 If binding fails because the address is in use, the watcher retries within
 a second even without another file change
 (`TestGatewayRetriesTransientListenerConflict`).
+When neither the new address nor the previous address can be bound, the
+gateway clears its listening note and resumes accepting new connections
+once the watcher binds the saved address
+(`TestGatewayFollowsSharingChangedElsewhere`).
 
 | Part | Responsibility | Source |
 | --- | --- | --- |

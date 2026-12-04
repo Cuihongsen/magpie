@@ -38,10 +38,10 @@ func (s *Server) followSavedAddr(ctx context.Context) {
 		every := filememo.OthersEvery()
 		if !s.notAccepting.Load() {
 			s.lnMu.Lock()
-			ln := s.ln
+			ln, pending := s.ln, s.lnPending != nil
 			s.lnMu.Unlock()
 			to := listenAddr()
-			if ln == nil || listensAt(ln.Addr(), to) {
+			if !pending && (ln == nil || listensAt(ln.Addr(), to)) {
 				failed = ""
 			} else if err := s.Relisten(); err != nil {
 				// said once a place, not on every look while it stays taken
@@ -49,7 +49,7 @@ func (s *Server) followSavedAddr(ctx context.Context) {
 					log.Printf("gateway: can't move to %s as settings say: %v", to, err)
 				}
 				failed = to
-				if addrInUse(err) {
+				if pending || addrInUse(err) {
 					every = min(every, time.Second)
 				}
 			} else {

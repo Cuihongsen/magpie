@@ -662,8 +662,9 @@ type Server struct {
 	codexSpawns codexSpawns
 	// the listener, swapped when the gateway is shared on the network or
 	// taken off it (see Relisten)
-	lnMu sync.Mutex
-	ln   net.Listener
+	lnMu      sync.Mutex
+	ln        net.Listener
+	lnPending chan struct{}
 	// front is Front's handler, built once
 	frontOnce sync.Once
 	front     http.Handler
@@ -951,6 +952,18 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	s.lnMu.Unlock()
 	recordListening(ln.Addr())
 	defer forgetListening()
+	defer func() {
+		s.lnMu.Lock()
+		defer s.lnMu.Unlock()
+		if s.ln != nil {
+			s.ln.Close()
+			s.ln = nil
+		}
+		if s.lnPending != nil {
+			close(s.lnPending)
+			s.lnPending = nil
+		}
+	}()
 	// the keys out of credit a magpie before this one rested go on
 	// resting, and climb on from their rung (rest_store.go)
 	loadRests()
@@ -1150,23 +1163,20 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	}()
 	for {
 		err := srv.Serve(ln)
-		// or stopAccepting closed it: what this one took finishes once ctx ends
-		if err == nil || errors.Is(err, http.ErrServerClosed) || s.notAccepting.Load() {
-			s.unread.stop()
-			<-drained
-			// ctx has ended, and with it every loop started beside the
-			// server: none writes into the config folder once this returns
-			bg.end()
-			return nil
+		if err != nil && !errors.Is(err, http.ErrServerClosed) && !s.notAccepting.Load() {
+			if next := s.awaitListener(ctx); next != nil && next != ln && ctx.Err() == nil && !s.notAccepting.Load() {
+				ln = next
+				continue
+			}
+			if ctx.Err() == nil && !s.notAccepting.Load() {
+				return err
+			}
 		}
-		// Relisten closed it to move the gateway: serve the one it opened
-		s.lnMu.Lock()
-		next := s.ln
-		s.lnMu.Unlock()
-		if next == ln {
-			return err
-		}
-		ln = next
+		// stopAccepting may have closed the listener before ctx ends.
+		s.unread.stop()
+		<-drained
+		bg.end()
+		return nil
 	}
 }
 
