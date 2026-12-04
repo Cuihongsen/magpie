@@ -17532,14 +17532,13 @@ function panelQuotaFocus(id) {
 // period
 function panelUseFocus(per) {
   if (mode !== "panel" || !PANEL_USE_PERIODS.some(([id]) => id === per)) return;
-  const moved = per !== panelUsePeriod;
-  if (moved) {
+  if (per !== panelUsePeriod) {
     panelUsePeriod = per;
     panelUseDay = "";
+    panelUseAt = -Infinity;
     try { localStorage.setItem("magpie.panelUsePeriod", per); } catch {}
   }
   setPanelTab("stats"); // which reads it again when what it read is old
-  if (moved && panelTab === "stats") loadPanelUse().catch(() => {});
 }
 
 if (mode === "panel") {

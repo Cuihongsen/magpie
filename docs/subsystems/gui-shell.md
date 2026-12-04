@@ -73,6 +73,13 @@ itself to the visible viewport when opened. The compatibility checks in
 `old-webkit.test.cjs` cover the styles and open each page in WebKit with
 newer built-ins removed.
 
+### Usage opened from the menu bar
+
+A click on a menu-bar usage total opens the panel's Usage tab at that
+period. `panelUseFocus` marks a changed period stale, and `panelUseShown`
+refreshes it when the tab opens. One read is enough to load the selected
+period. `tray-totals.test.cjs` covers this path.
+
 ### Download source field keeps its row in place
 
 `renderUpdateMirror` in [`updatesource.js`](../../internal/gui/assets/updatesource.js)

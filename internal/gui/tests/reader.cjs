@@ -391,11 +391,13 @@ async function closeRequest(page) {
 // on a phone's tab bar where it is past the fifth, More and then its row in
 // More's menu (phonetabs.js).
 async function openPage(page, view) {
-  const tab = page.locator(`#nav [data-view="${view}"]`);
-  if (await tab.isVisible()) await tab.click();
+  const tab = page.locator(`#nav [data-view="${view}"]:visible`);
+  const more = page.locator("#nav .nav-more:visible");
+  await tab.or(more).first().waitFor();
+  if (await tab.isVisible()) await tab.press("Enter");
   else {
-    await page.locator("#nav .nav-more").click();
-    await page.locator(`.nav-more-menu .pm-item[data-v="${view}"]`).click();
+    await more.press("Enter");
+    await page.locator(`.nav-more-menu .pm-item[data-v="${view}"]`).press("Enter");
   }
   await page.locator(`#view-${view}`).waitFor();
 }
