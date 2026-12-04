@@ -116,6 +116,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
         await page.goto("http://magpie.test/?view=routing");
         await page.locator(".rt-act .bar").first().waitFor();
+        await page.locator(".rt-accts li.on").first().waitFor();
         for (const sel of [".rt-accts li:not(.nobar) > .bar", ".rt-act > .bar"]) {
           const r = await bars(page, sel);
           assert.ok(r.seen.length > 0, `${at}: Routing draws ${sel}`);
