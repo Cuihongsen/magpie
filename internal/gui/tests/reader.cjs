@@ -183,7 +183,7 @@ const settingsDrawn = (page) => page.waitForFunction(() => load.done && __settin
 // and the part is picked there, from the keyboard too.
 async function openPart(page, id) {
   const name = await subName(page, "#setTabs", { id: "setTab-" + id });
-  if (name === null) return page.locator(`:is(#setTab-${id}, .nav-s[data-of=setTab-${id}]):visible`).press("Enter");
+  if (name === null) return page.locator(`:is(#setTab-${id}, .nav-sub:not(.leaving) .nav-s[data-of=setTab-${id}]):visible`).press("Enter");
   await subPick(page, page.locator("#view-settings .sub-menu"), name);
 }
 // openLibTab opens a tab of the Library by its words (its count after
@@ -391,7 +391,7 @@ async function closeRequest(page) {
 // on a phone's tab bar where it is past the fifth, More and then its row in
 // More's menu (phonetabs.js).
 async function openPage(page, view) {
-  const tab = page.locator(`#nav [data-view="${view}"]:visible`);
+  const tab = page.locator(`#nav > button[data-view="${view}"]:visible`);
   const more = page.locator("#nav .nav-more:visible");
   await tab.or(more).first().waitFor();
   if (await tab.isVisible()) await tab.press("Enter");

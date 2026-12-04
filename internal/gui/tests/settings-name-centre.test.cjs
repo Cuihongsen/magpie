@@ -109,7 +109,7 @@ for (const engine of engines) {
         assert.ok(parts.length >= 7, `Settings shows ${parts.join(", ")}`);
         for (const part of parts) {
           await openPart(page, part);
-          await page.waitForFunction((p) => document.getElementById("setPage-" + p)?.hidden === false, part);
+          await page.locator("#setPage-" + part).waitFor();
           const got = await page.evaluate(rows, part);
           checked += got.length;
           resting += got.filter((g) => g.resting).length;

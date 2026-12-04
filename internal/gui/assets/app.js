@@ -24121,6 +24121,7 @@ var NAV_SUBS = {
 // each tab's mark, from navicons.js (loaded with the first list)
 var NAV_SUB_IC;
 function navSubItems(v) { return [...(NAV_SUBS[v]?.()?.querySelectorAll(":scope > button") || [])].filter((b) => !b.hidden); }
+const navSubKey = (tab) => tab.id || tab.dataset.seg;
 var navSubsAt = "";
 function navSubs() {
   if (mode !== "window") return;
@@ -24136,7 +24137,7 @@ function navSubs() {
   const at = view === "settings" ? $("#prefs") : nav.querySelector(`button[data-view="${view}"]`);
   // the open page's row folds its list (navicons.js navFold), and says so
   const folds = side && at && items.length > 1, shut = folds && navList("Folded").includes(view);
-  const sig = [side, view, locale, pluginUpdates, shut, ...items.map((b) => b.textContent.trim() + (b.classList.contains("on") ? "*" : ""))].join("|");
+  const sig = [side, view, locale, pluginUpdates, shut, ...items.map((b) => navSubKey(b) + ":" + b.textContent.trim() + (b.classList.contains("on") ? "*" : ""))].join("|");
   if (sig === navSubsAt) return;
   navSubsAt = sig;
   window.navFoldRows?.(at, folds, shut);
@@ -24164,8 +24165,9 @@ function navSubs() {
     }
     box.setAttribute("aria-label", (at.querySelector("span[data-t]") || at.querySelector("span"))?.textContent || "");
     for (const s of box.querySelectorAll(".nav-s, .nav-sl")) s.remove();
-    (window.navSections?.(view, items, t) || items.map((b, i) => [b, i])).forEach(([b, i, head]) => {
+    (window.navSections?.(view, items, t) || items.map((b) => [b])).forEach(([b, head]) => {
       if (head) box.append(el("span", "nav-sl", head));
+      const key = navSubKey(b);
       const [name, n] = b.textContent.trim().split(" · ");
       const s = el("button", "nav-s");
       s.type = "button";
@@ -24188,7 +24190,7 @@ function navSubs() {
       s.onclick = (e) => {
         navSubGlide(box, s);
         for (const o of box.querySelectorAll(".nav-s")) o.classList.toggle("cur", o === s);
-        const b = navSubItems(view)[i];
+        const b = navSubItems(view).find((tab) => navSubKey(tab) === key);
         if (!b) return;
         const other = !b.classList.contains("on");
         b.click();

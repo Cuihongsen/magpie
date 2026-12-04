@@ -93,8 +93,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(squash(await stage("李雷").locator("em").textContent()), w.stage);
         assert.equal(await stage("李雷").locator(".bar i").evaluate((i) => i.style.width), left ? "29%" : "71%");
         const act = page.locator(".rt-act", { hasText: "李雷" }).first();
-        await act.waitFor();
-        assert.ok(squash(await act.locator(".st").textContent()).startsWith(w.stage), await act.locator(".st").textContent());
+        const credits = act.locator(".wq .v");
+        await credits.waitFor();
+        assert.equal(squash(await credits.textContent()), w.stage);
         // an account counted in shares alone: the share only
         const plain = page.locator(".rt-act", { hasText: "韩梅梅" }).first();
         assert.ok(squash(await plain.locator(".st").textContent()).startsWith(w.plain), await plain.locator(".st").textContent());

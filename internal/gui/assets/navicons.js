@@ -21,14 +21,14 @@ window.navSubIc = (v, b) => {
   e.append(s);
   return e;
 };
-// the tabs [tab, its place in the strip, its section's name where one starts],
+// the tabs [tab, its section's name where one starts],
 // in sections in order, each in the strip's order
 window.navSections = (view, items, t) => {
   const gs = window.NAV_SUB_GROUPS[view], grp = (b) => gs?.[b.dataset.seg], ranks = gs ? [...new Set(Object.values(gs))] : [];
   const named = new Set(items.map(grp)).size > 1;
   let sect;
-  return items.map((b, i) => [b, i]).sort(([a], [b]) => ranks.indexOf(grp(a)) - ranks.indexOf(grp(b)))
-    .map(([b, i]) => [b, i, named && grp(b) !== sect ? t((sect = grp(b)) || "") : ""]);
+  return [...items].sort((a, b) => ranks.indexOf(grp(a)) - ranks.indexOf(grp(b)))
+    .map((b) => [b, named && grp(b) !== sect ? t((sect = grp(b)) || "") : ""]);
 };
 // The open page's row folds its list and unfolds it, as a Mac sidebar's
 // disclosure (hkwok06 on X: Settings' list unrolled, and only another page
