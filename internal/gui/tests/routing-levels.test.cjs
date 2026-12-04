@@ -135,6 +135,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // just clicked off, as minimal, never picked; every picked one
       // ticked, in a colour no unpicked one has
       await page.mouse.move(2, 2);
+      await page.evaluate(() => document.activeElement.blur());
       const looks = () => chips().evaluateAll((cs) => cs.map((c) => {
         const s = getComputedStyle(c), b = getComputedStyle(c, "::before");
         return { v: c.textContent, pressed: c.getAttribute("aria-pressed"), tick: b.content !== "none" && b.visibility === "visible",

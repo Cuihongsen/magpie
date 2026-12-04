@@ -13,7 +13,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { reach, watchSettingsReads, settingsDrawn } = require("./reader.cjs");
+const { reach, settled, watchSettingsReads, settingsDrawn } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const words = {
@@ -87,7 +87,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           const before = await scroll();
           const b = await loc.boundingBox();
           await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-          await page.waitForTimeout(50);
+          await settled(page);
           const after = await scroll();
           assert.deepEqual(after.slice(0, 2), before.slice(0, 2), "the window stays still");
           assert.equal(after.length, before.length, "the same areas remain scrolled");

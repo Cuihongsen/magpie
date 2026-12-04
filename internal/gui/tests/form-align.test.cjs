@@ -17,6 +17,7 @@ const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
 const { formRows } = require("./form-align.cjs");
 const { fixture } = require("./fixtures/caller-keys.cjs");
+const { recordNavigationErrors } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const base = { icon: "generic", chat: "", responses: "", anthropic: "", catalog: "", routing: "", models: [{ id: "m1", name: "m1", on: true }, { id: "m2", name: "m2", on: true }], agents: [], fallback: [], headers: {}, key: { set: false, masked: "" }, keyList: [], proxy: "", balanceToken: { takes: false, set: false }, searches: false, unredacted: false };
@@ -72,7 +73,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const page = await ctx.newPage();
         page.setDefaultTimeout(6000);
         page.setDefaultNavigationTimeout(60000);
-        page.on("pageerror", (e) => errors.push(`${at}: ${e.message}`));
+        recordNavigationErrors(page, engine, errors);
         await page.route("**/*", serve(lang, web));
         const wide = width >= 900;
 

@@ -49,5 +49,6 @@ window.editRedactRule = function (r, n, row) {
   const head = $("#redactList").lastElementChild;
   head.classList.add("rule-row", "rule-editing");
   head.querySelector(".val").classList.add("rule-add");
+  head.lastElementChild.dataset.unrolls = "";
   if (d.err) head.querySelector(".sub").classList.add("err");
 };
