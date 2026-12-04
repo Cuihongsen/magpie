@@ -55,7 +55,9 @@ func TestCodexConversationIsSummedWhole(t *testing.T) {
 	}
 	t.Cleanup(func() { PriceOf = was })
 
-	now := time.Now().UTC().Truncate(time.Second)
+	zone := Local()
+	date := time.Now().In(zone).AddDate(0, 0, -1)
+	now := time.Date(date.Year(), date.Month(), date.Day(), 12, 0, 0, 0, zone).UTC()
 	spawn := func(parent string, depth int) string {
 		return fmt.Sprintf(`{"subagent":{"thread_spawn":{"parent_thread_id":%q,"depth":%d}}}`, parent, depth)
 	}
@@ -175,7 +177,7 @@ func TestCodexConversationIsSummedWhole(t *testing.T) {
 			cost += s.Cost
 		}
 	}
-	st := StatsFor(7)
+	st := StatsAt(7, now)
 	r := st.Sum("", "")
 	if r.Tokens != each || math.Abs(r.Cost-cost) > 1e-9 {
 		t.Fatalf("the range sums %+v $%v, the sessions' own %+v $%v", r.Tokens, r.Cost, each, cost)

@@ -15,7 +15,7 @@ on:
           - macos-26
           - macos-15
       listener_regression:
-        description: Repeat the gateway listener and queued stream regressions with the race detector
+        description: Repeat the focused gateway and session regressions with the race detector
         type: boolean
         default: false
 
@@ -39,6 +39,8 @@ jobs:
           go-version-file: go.mod
       - name: Repeat gateway listener and queued stream regressions under race detection
         run: go test -race -tags nogui ./internal/gateway -run '^(TestGatewayFollowsSharingChangedElsewhere|TestGatewayRetriesTransientListenerConflict|TestQueuedUpstreamKeepsResponsesClientAlive)$' -count=20
+      - name: Repeat the session overview regression under race detection
+        run: go test -race -tags nogui ./internal/sessions -run '^TestCodexConversationIsSummedWhole$' -count=20
 
   test:
     if: ${{ !inputs.listener_regression }}
