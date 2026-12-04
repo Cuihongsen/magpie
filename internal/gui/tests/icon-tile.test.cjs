@@ -66,11 +66,11 @@ test("the tile logos' rule names every logo solid to its edges, and no other", a
       }, url);
       if (isTile(r)) found.add(name);
     }
-    for (const n of found) assert.ok(listed.has(n), `${n} is solid to its edges but not in app.css's tile rule`);
-    for (const n of listed) {
-      assert.ok(all.has(n), `the tile rule names ${n}, which icons/ doesn't have`);
-      assert.ok(found.has(n), `the tile rule names ${n}, which is not solid to its edges`);
-    }
+    assert.deepEqual({
+      missingFromRule: [...found].filter((name) => !listed.has(name)),
+      missingFromAssets: [...listed].filter((name) => !all.has(name)),
+      notSolid: [...listed].filter((name) => all.has(name) && !found.has(name)),
+    }, { missingFromRule: [], missingFromAssets: [], notSolid: [] });
   } finally {
     await browser.close();
   }

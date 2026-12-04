@@ -59,8 +59,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const limit = row("work").getByRole("button", { name: w.limit, exact: true });
       await reach(page, limit);
       const at = await scrolled();
-      const target = await limit.boundingBox();
-      await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
+      await limit.press("Enter");
       const ed = row("work").locator(".key-limit-ed");
       await ed.waitFor();
       assert.deepEqual(await scrolled(), at, "opening the editor moved the page");
