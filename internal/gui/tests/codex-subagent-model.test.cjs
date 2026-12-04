@@ -21,7 +21,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { openFirstRoutingDay } = require("./reader.cjs");
+const { openFirstRoutingDay, reach } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const own = [{ value: "gpt-5.5", label: "GPT-5.5", ref: "openai/gpt-5.5" }];
@@ -82,6 +82,7 @@ function server(lang, sets) {
       const body = req.postDataJSON();
       sets.push(body);
       cur = JSON.parse(JSON.stringify(cur));
+      cur.savedRevision = sets.length;
       const fields = cur.agents.find((a) => a.id === body.agent).fields;
       fields.find((f) => f.key === body.field).value = body.value;
       // as the backend does: a pick here takes Codex's own away
@@ -167,6 +168,11 @@ for (const engine of engines) {
         page.setDefaultTimeout(5000);
         page.setDefaultNavigationTimeout(60000);
         const errors = [], sets = [];
+        const choose = async (item) => {
+          const revision = sets.length + 1;
+          await item.click();
+          await page.waitForFunction((revision) => state.savedRevision === revision, revision);
+        };
         page.on("pageerror", (e) => errors.push(e.message));
         await page.route("**/*", server(lang, sets));
         t.after(async () => {
@@ -225,20 +231,20 @@ for (const engine of engines) {
         // Lead's pick, already the choice, still takes away the model
         // Codex's config starts subagents on (luckymanjc on Discord: it sent
         // nothing, and every subagent stayed on gpt-6.1-terra)
-        await page.locator("#pop #list li").first().click();
+        await choose(page.locator("#pop #list li").first());
         await page.waitForFunction(() => !document.querySelector('.row.agent[data-id="codex@wsl:Ubuntu-24.04"] .field.extra.set[data-key="subagent_model"]'));
         assert.deepEqual(sets, [{ agent: wsl, field: "subagent_model", value: "" }]);
         assert.equal(await square.getAttribute("aria-label"), w.unset + "\n" + w.line);
         assert.equal(await page.evaluate(() => scrollY), y, "the pick scrolled the page");
         await square.click();
         await page.locator("#pop:not([hidden]) #list li").first().waitFor();
-        await page.locator("#pop #list li", { hasText: "GPT-6 Astra" }).first().click();
+        await choose(page.locator("#pop #list li", { hasText: "GPT-6 Astra" }).first());
         await page.waitForFunction(() => document.querySelector('.row.agent[data-id="codex@wsl:Ubuntu-24.04"] .field.extra.set[data-key="subagent_model"]'));
         assert.deepEqual(sets.at(-1), { agent: wsl, field: "subagent_model", value: "codex/gpt-6-astra" });
         // with nothing left in Codex's config, Lead's pick again sends nothing
         await square.click();
         await page.locator("#pop:not([hidden]) #list li").first().waitFor();
-        await page.locator("#pop #list li").first().click();
+        await choose(page.locator("#pop #list li").first());
         await page.waitForFunction(() => !document.querySelector('.row.agent[data-id="codex@wsl:Ubuntu-24.04"] .field.extra.set[data-key="subagent_model"]'));
         await square.click();
         await page.locator("#pop:not([hidden]) #list li").first().waitFor();
@@ -247,7 +253,7 @@ for (const engine of engines) {
         assert.equal(sets.length, 3, JSON.stringify(sets));
         await square.click();
         await page.locator("#pop:not([hidden]) #list li").first().waitFor();
-        await page.locator("#pop #list li", { hasText: "GPT-6 Astra" }).first().click();
+        await choose(page.locator("#pop #list li", { hasText: "GPT-6 Astra" }).first());
         await page.waitForFunction(() => document.querySelector('.row.agent[data-id="codex@wsl:Ubuntu-24.04"] .field.extra.set[data-key="subagent_model"]'));
         assert.equal(await square.getAttribute("aria-label"), w.set + "\n" + w.setLine);
 
@@ -255,7 +261,7 @@ for (const engine of engines) {
         // Codex's config no longer has one
         await square.click();
         await page.locator("#pop:not([hidden]) #list li").first().waitFor();
-        await page.locator("#pop #list li").first().click();
+        await choose(page.locator("#pop #list li").first());
         await page.waitForFunction(() => !document.querySelector('.row.agent[data-id="codex@wsl:Ubuntu-24.04"] .field.extra.set[data-key="subagent_model"]'));
         assert.deepEqual(sets.at(-1), { agent: wsl, field: "subagent_model", value: "" });
         assert.equal(await square.getAttribute("aria-label"), w.unset + "\n" + w.line);
@@ -266,17 +272,19 @@ for (const engine of engines) {
         const pick = page.locator("#codexSubagentModelRow button");
         await pick.waitFor();
         assert.equal((await page.locator("#codexSubagentModelRow .name").textContent()).trim(), w.row);
+        await reach(page, pick);
         await pick.click();
         await page.locator("#pop:not([hidden]) #list li").first().waitFor();
-        await page.locator("#pop #list li", { hasText: "GPT-6 Astra" }).first().click();
+        await choose(page.locator("#pop #list li", { hasText: "GPT-6 Astra" }).first());
         await page.locator("#codexSubagentModelRow button", { hasText: "GPT-6 Astra" }).waitFor();
         assert.deepEqual(sets.at(-1), { agent: "codex", field: "subagent_model", value: "codex/gpt-6-astra" });
         assert.equal(await page.locator("#codexSubagentModelRow .who").getAttribute("title"), w.setLine);
         // said under its name too, not only on hover (HoGee_xxl on X)
         assert.equal(await page.locator("#codexSubagentModelRow .who .sub").textContent(), w.setLine);
+        await reach(page, pick);
         await pick.click();
         await page.locator("#pop:not([hidden]) #list li").first().waitFor();
-        await page.locator("#pop #list li").first().click();
+        await choose(page.locator("#pop #list li").first());
         await page.locator("#codexSubagentModelRow button", { hasText: w.def }).waitFor();
         assert.equal(await page.locator("#codexSubagentModelRow .who .sub").count(), 1);
         assert((await page.locator("#codexSubagentModelRow .who .sub").textContent()).startsWith(w.line), "the row's note says what Same as the lead does");
