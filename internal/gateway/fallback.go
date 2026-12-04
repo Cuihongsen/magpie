@@ -2974,7 +2974,7 @@ type holdWriter struct {
 	header        http.Header
 	status        int
 	passing       bool
-	held    bytes.Buffer
+	held          bytes.Buffer
 
 	stream     bool      // a stream held until its first content
 	since      time.Time // when it began
