@@ -56,7 +56,7 @@ line; agents connected to magpie lose it when it quits.
   paste.
 - **Providers with one field.** Pick a preset (Anthropic, OpenAI, Gemini,
   Amazon Bedrock and its Mantle endpoint, DeepSeek, Kimi, GLM, MiniMax, StepFun, LongCat, Qwen, Baidu Qianfan, Tencent Cloud Token Plan,
-  Huawei Cloud MaaS, Volcengine Ark, Mistral, Groq, Nous Portal, xAI, OpenRouter, Synthetic, ai&, Together,
+  Huawei Cloud MaaS, Volcengine Ark, Mistral, Groq, Nous Portal, Meta Model API, xAI, OpenRouter, Synthetic, ai&, Together,
   Fireworks, Fireworks Nexus, SiliconFlow, NVIDIA NIM, ModelScope, AiHubMix, PipeLLM, 302.AI, Ollama, LM Studio…),
   paste a key, done. Custom vendors need a name and a base URL. magpie never
   reads keys from your shell environment.
@@ -174,6 +174,7 @@ line; agents connected to magpie lose it when it quits.
 | PopAgent     | the data `providerSettings.document` in its defaults domain `ai.popagent.app` (macOS; the account's own, whatever HOME says) | provider (a custom provider with a fixed id, keyless at `<gateway>/agent/popagent/v1`, magpie's models in its model picker; the rest of the document kept byte for byte; refused while PopAgent runs, as it writes its providers back whenever one changes in it) |
 | Tinycast     | the data `aiConnections` in its defaults domain `com.abueammar.tinycast` (macOS; the account's own, whatever HOME says) | provider (an `openAICompatible` connection with a fixed id, keyless at `<gateway>/agent/tinycast/v1`, magpie's models with their reasoning levels in its AI chat's model picker; the user's connections kept byte for byte; Tinycast reads it at start, so the row offers a Restart) |
 | PI-Desktop   | `pi.sqlite` (SQLite, its `providers` table; the key in `secrets/`, AES-256-GCM under `secrets/.machine-key`) in `$PI_DESKTOP_DATA_DIR`, else the data root of `PI-Desktop/storage-location.json` in the app data folder (`~/Library/Application Support`, `%APPDATA%`, `$XDG_CONFIG_HOME` or `~/.config`), else `~/.pi-desktop` | provider (a `magpie` row on Chat Completions at the gateway's `/v1` with PI-Desktop's own key, magpie's models in its `config_json`; the user's name, on/off and other settings of the row kept; a running PI-Desktop lists it once restarted) |
+| GitHub Copilot | `data.db` (SQLite, its `model_providers` and `provider_models` tables) in `$COPILOT_HOME`, else `~/.copilot`, the folder Copilot CLI keeps its settings in (every OS) | provider (a `custom` provider `magpie` on Chat Completions at the gateway's `/v1`, keyless with an `Authorization` header naming GitHub Copilot, and one row per magpie model; the user's name, other settings and headers, their own providers and the models they added are kept; a running GitHub Copilot lists it once restarted) |
 | LiveAgent    | `config.json` (JSONC, K-brain's) in `$LIVEAGENT_HOME`, else `$K_BRAIN_HOME`, else the folder `~/.liveagent/data-dir.json` points to, else `~/.liveagent` (every OS) | provider (`magpie`, `magpie-responses` and `magpie-anthropic` entries in its `providers`, each model on the one of the API it is served on natively: Chat Completions and Responses at the gateway's `/v1` as OpenAI providers whose request format the user can switch in LiveAgent and magpie keeps, Anthropic Messages at its root; magpie's models in its model picker; a model or provider of magpie's deleted in LiveAgent stays out; a default still K-brain's own demo model becomes magpie's first; refused while LiveAgent or its `k-brain` backend runs, as it writes its settings back whenever one changes) |
 | T3 Code      | `~/.t3/userdata/settings.json` (`$T3CODE_HOME/userdata`) | provider (a `magpie` provider instance on Claude Code, magpie's models as its custom models; a `magpie-codex` instance on Codex, whose `launchArgs` are Codex's own `-c` overrides to magpie and a `magpie-codex-models.json` catalog beside the settings. The harness is picked in T3's model picker) |
 | OpenMausBot  | `~/.openmausbot/config.json` (`$OMB_DATA_DIR`) | provider (a `magpie` engine in `instances`: OpenMausBot's own Claude endpoint shape, Claude Code with `ANTHROPIC_BASE_URL` at the gateway and magpie's models as its `endpointModels`, in its own `CLAUDE_CONFIG_DIR` under `providers/magpie`; with no `claude` CLI for OpenMausBot to run (one named on magpie's engine counts, and is kept), OpenMausBot's own OpenAI-compatible engine instead, back to the Claude endpoint once one is found: `openai-compat`, `url` the gateway's `/v1`, magpie's key and models as `managedModels`. With no `instances` saved, OpenMausBot's default engines are written beside it. OpenMausBot reads it when it starts) |
@@ -383,6 +384,7 @@ magpie provider test deepseek           # one tiny request per API, with latency
 magpie provider key deepseek sk-…       # replace the key
 pbpaste | magpie provider key deepseek -   # read it from stdin, out of the shell's history (--stdin too; add takes - as well)
 magpie provider rm deepseek
+magpie provider budget deepseek day 5    # past $5 a day (week, month; ¥140 in yuan; off) routing passes it over
 magpie models                           # the catalog agents see
 magpie claude deepseek/deepseek-chat    # use it
 ```
@@ -1269,7 +1271,7 @@ can't drift:
 | Route | What it does |
 | --- | --- |
 | `GET providers` | the Providers list, as the app shows it (keys masked) |
-| `POST provider/{action}` | `save`, `delete`, `on`, `off`, `name`, `efforts`, `images`, `arrange`, `route`, `affinity`, `sink`, `usefirst`, `test`, `models`, `list`, and each key's or account's setting (`accountcap`, `accountname`, `windowcap`, `accountweight`, `keyspendcap`, `keyexpiring`, …) |
+| `POST provider/{action}` | `save`, `delete`, `on`, `off`, `name`, `efforts`, `images`, `arrange`, `route`, `affinity`, `sink`, `usefirst`, `test`, `models`, `list`, and each key's or account's setting (`accountcap`, `accountname`, `windowcap`, `accountweight`, `keyspendcap`, `budget`, `keyexpiring`, …) |
 | `POST keys/{action}`, `POST login/{action}`, `GET login/usage` | a provider's keys, and its signed-in accounts |
 | `POST signin` `{"agent": …}`, `GET signin/{id}`, `POST signin/{id}/cancel`, `POST signin/{id}/callback` | OAuth sign-in: the answer holds the vendor's page and the code to type there. Nothing is opened on this computer and no password is taken |
 | `GET gateway-keys[/models\|/mcp\|/account-windows]`, `POST gateway-keys/{action}` | gateway keys: `add-key`, `rename-key`, `rotate-key`, `limit-key`, `models-key`, `accounts-key`, `mcp-key`, `access-key`, `on-key`, `off-key`, `remove-key`, … |

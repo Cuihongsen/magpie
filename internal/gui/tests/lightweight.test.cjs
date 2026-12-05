@@ -73,6 +73,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(await row.locator(".sub").innerText(), w.sub);
       const opt = (name) => row.locator("#lightweightSegs .opt", { hasText: name });
       assert.equal(await row.locator("#lightweightSegs .opt.on").innerText(), w.off, "off for a user who never chose");
+      // wheeled into sight, as a reader does, before the scroll is recorded:
+      // rows added above (Routing savings among them) took it past the
+      // window's foot (y 1339 of 1200), and a scrollIntoView from the test
+      // was back at 0 half a second later
+      await reach(page, row.locator("#lightweightSegs"));
       const where = () => page.evaluate(() => [scrollX, scrollY, document.scrollingElement.scrollTop, ...[...document.querySelectorAll("*")].filter((e) => e.scrollTop).map((e) => e.scrollTop)]);
       const click = async (loc) => {
         await page.waitForFunction(() => prefsBusy === 0);

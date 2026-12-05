@@ -740,6 +740,10 @@ type Settings struct {
 	// puts it in as it quits, and Settings' version row still offers it.
 	NoUpdatePill bool   `json:"noUpdatePill,omitempty"`
 	UpdateSkip   string `json:"updateSkip,omitempty"`
+	// NoWhatsNew keeps the release notes from opening by themselves after
+	// an update (Alex on Discord); Settings' What's new row still opens
+	// them.
+	NoWhatsNew bool `json:"noWhatsNew,omitempty"`
 	// NoAutoUpdate stops magpie asking for a newer version by itself, and
 	// so downloading one (#472): only Settings' Check, or magpie update,
 	// asks then. UpdateEvery is how often it asks otherwise, in minutes:
@@ -1331,6 +1335,18 @@ type Settings struct {
 	// PluginPageOrder is how the sidebar lists the plugins' pages, by page
 	// key, as they were dragged there; a page it doesn't name follows.
 	PluginPageOrder []string `json:"pluginPageOrder,omitempty"`
+	// PluginPagesFolded folds the sidebar's Plugins group, the plugins'
+	// own pages, under its heading (chen on Discord, 12-05). Kept here,
+	// not in the browser, so it holds over an update (a Docker image
+	// pulled again on the same /config) and in another browser.
+	PluginPagesFolded bool `json:"pluginPagesFolded,omitempty"`
+	// ProviderGroups are the groups the user made on the Providers page to
+	// tidy a long list (#7230), each folded or open as it was left. They
+	// change how that page shows the list and nothing else: routing, the
+	// providers' ids and the order they are tried in never read them.
+	// Kept here, not in the browser, so every browser (Docker's GUI opened
+	// from several) and a new image on the same /config show them alike.
+	ProviderGroups []ProviderGroup `json:"providerGroups,omitempty"`
 	// PanelUsageHidden are the subscriptions, by provider id, that the tray
 	// panel's Allowances tab leaves out (H20 on Discord). It is what the
 	// panel shows, nothing more: routing, caps, the Usage page and the menu
@@ -1579,8 +1595,9 @@ type Settings struct {
 	// model's own: that is ModelTiers (provider.FastOffered).
 	ModelFastOffered map[string]bool `json:"modelFastOffered,omitempty"`
 	// ModelKinds is what the user said a model makes, by "<provider
-	// id>/<model id>": "image" or "video", for a provider set up with a
-	// base URL whose own model list doesn't say so (shen-joe, #1399).
+	// id>/<model id>": "image", "video", "speech" or "transcription", for
+	// a provider set up with a base URL whose own model list doesn't say
+	// so (shen-joe, #1399).
 	// Absent leaves it to the vendor's list and the model's name (see
 	// provider.SetModelKind).
 	ModelKinds map[string]string `json:"modelKinds,omitempty"`
@@ -2454,13 +2471,6 @@ func LoadChecked() (Settings, error) {
 	return loadChecked()
 }
 
-// LoadCurrent reads only a complete current settings file.
-func LoadCurrent() (Settings, error) {
-	fileMu.RLock()
-	defer fileMu.RUnlock()
-	return loadSettings(false)
-}
-
 // Shared is Load without a copy of its own: the settings every caller of
 // Shared is given for the same settings.json, for a look made on each
 // gateway request (redaction, wires, efforts, images). Only for reading:
@@ -2573,10 +2583,6 @@ func load() Settings {
 
 // loadChecked is LoadChecked, called with fileMu held.
 func loadChecked() (Settings, error) {
-	return loadSettings(true)
-}
-
-func loadSettings(allowFallback bool) (Settings, error) {
 	var s Settings
 	// read again only once the file changed: a look at the agents asks for
 	// the settings for every model of every agent (hundreds of reads, a
@@ -2587,14 +2593,14 @@ func loadSettings(allowFallback bool) (Settings, error) {
 	}
 	b, err := through("settings", Path(), func(b []byte) ([]byte, error) { return b, nil })
 	if err != nil {
-		if allowFallback && os.IsNotExist(err) {
+		if os.IsNotExist(err) {
 			// a new install: With window is its default
 			s.DockSettled = true
 			return s.normal(), nil
 		}
 		return s.settleDock().normal(), fmt.Errorf("could not read settings at %s: %w", Path(), err)
 	}
-	return parseSettings(b, allowFallback)
+	return parse(b)
 }
 
 // Defaults are the settings of a new install, with no settings.json:
@@ -2630,14 +2636,14 @@ var parsed struct {
 	normed bool
 }
 
+// Parse is settings.json's contents b read as Load reads them, for a
+// caller that decides by one read of the file it has checked itself.
+func Parse(b []byte) (Settings, error) { return parse(b) }
+
 // parse is settings.json's contents b read as Settings, from its last good
 // generation when b doesn't parse. Each call has a Settings of its own to
 // change: the one kept for the same bytes is cloned, never handed out.
 func parse(b []byte) (Settings, error) {
-	return parseSettings(b, true)
-}
-
-func parseSettings(b []byte, allowFallback bool) (Settings, error) {
 	parsed.Lock()
 	if parsed.raw != nil && bytes.Equal(parsed.raw, b) {
 		s := parsed.s
@@ -2657,9 +2663,6 @@ func parseSettings(b []byte, allowFallback bool) (Settings, error) {
 		parsed.raw, parsed.s, parsed.norm, parsed.normed = bytes.Clone(b), s, Settings{}, false
 		parsed.Unlock()
 		return s.clone().normal(), nil
-	}
-	if !allowFallback {
-		return Settings{}, fmt.Errorf("could not read settings at %s: %w", Path(), perr)
 	}
 	// one left all zero by a crash (#1505) is its last good generation
 	bak, ferr := lastgood.Fallback(Path(), b, validSettings)
@@ -2738,22 +2741,14 @@ func GatewayAddr() string {
 	return SavedAddr()
 }
 
-// GatewayAddr returns the address for this settings snapshot.
-func (s Settings) GatewayAddr() string {
-	if a := os.Getenv("MAGPIE_ADDR"); a != "" {
-		return a
-	}
-	return localGatewayAddr(s.Port)
-}
-
 // SavedAddr is GatewayAddr with MAGPIE_ADDR left aside: the address of the
 // magpie whose settings these are, which one the variable moves (magpie-dev,
 // a sandbox) runs beside.
-func SavedAddr() string {
-	return localGatewayAddr(Shared().Port)
-}
+func SavedAddr() string { return SavedAddrOf(Shared()) }
 
-func localGatewayAddr(p int) string {
+// SavedAddrOf is SavedAddr by the settings s.
+func SavedAddrOf(s Settings) string {
+	p := s.Port
 	if p == 0 || CheckPort(p) != nil {
 		p = DefaultPort
 	}
@@ -2765,6 +2760,16 @@ func localGatewayAddr(p int) string {
 func Save(s Settings) error {
 	defer lockFile()()
 	return save(s, false)
+}
+
+// ProviderGroup is one of the user's groups on the Providers page: a name,
+// the providers in it by id (one provider is in one group at most), and
+// whether it is folded under its heading.
+type ProviderGroup struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Members []string `json:"members,omitempty"`
+	Folded  bool     `json:"folded,omitempty"`
 }
 
 // SessionReads is the user's answer to which agents' session files magpie
