@@ -418,7 +418,7 @@ func TestQueuedUpstreamKeepsResponsesClientAlive(t *testing.T) {
 		var release atomic.Bool
 		upBody := &queuedSSEBody{
 			release: &release,
-			gap:     20 * time.Millisecond,
+			gap:     30 * time.Millisecond,
 			tail: []byte("data: " + `{"id":"c1","model":"m1","choices":[{"index":0,"delta":{"content":"hello"},"finish_reason":null}]}` + "\n\n" +
 				"data: " + `{"id":"c1","model":"m1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}` + "\n\ndata: [DONE]\n\n"),
 		}

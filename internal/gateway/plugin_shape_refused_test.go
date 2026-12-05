@@ -116,11 +116,12 @@ func TestPluginShapeRefusalAsksTheNextMember(t *testing.T) {
 
 	mark.Store(false)
 	next.n = 0
-	if rec, r := ask("agy"); rec.Code != 400 || !strings.Contains(rec.Body.String(), "not a link to one") || next.n != 0 || len(r.Tries) != 1 {
-		t.Fatalf("the plugin saying nothing: %d %s (next asked %d, tries %+v); want its 400, the group ended there", rec.Code, rec.Body, next.n, r.Tries)
+	if rec, r := ask("agy"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "hello") || next.n != 1 || len(r.Tries) != 2 {
+		t.Fatalf("the plugin saying nothing: %d %s (next asked %d, tries %+v); want the next member asked", rec.Code, rec.Body, next.n, r.Tries)
 	}
 
-	if rec, r := ask("relayed"); rec.Code != 400 || next.n != 0 || len(r.Tries) != 1 {
-		t.Fatalf("a vendor saying it: %d %s (next asked %d, tries %+v); want its 400, the group ended there", rec.Code, rec.Body, next.n, r.Tries)
+	next.n = 0
+	if rec, r := ask("relayed"); rec.Code != 200 || next.n != 1 || len(r.Tries) != 2 {
+		t.Fatalf("a vendor saying it: %d %s (next asked %d, tries %+v); want the next member asked", rec.Code, rec.Body, next.n, r.Tries)
 	}
 }
