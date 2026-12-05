@@ -592,5 +592,9 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 			}
 		}
 	}
+	// internal migration marker: never sent by a page
+	if _, sent := fields["checkinDefaultOn"]; !sent {
+		in.CheckinDefaultOn = cur.CheckinDefaultOn
+	}
 	return in, nil
 }
