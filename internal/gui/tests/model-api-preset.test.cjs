@@ -14,6 +14,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { sheetIn, sheetDone } = require("./model-sheet.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const base = { icon: "generic", catalog: "", agents: [], fallback: [], headers: {}, keyList: [], balanceToken: { takes: false, set: false }, proxy: "" };
@@ -136,6 +137,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await rclick(chip("DeepSeek V4.1 Flash"));
       await rowMenu.getByRole("menuitem", { name: w.resp }).waitFor();
       await page.keyboard.press("Escape");
+      await sheetDone(page);
       await page.locator(".editor").getByRole("button", { name: w.save, exact: true }).click();
       for (let i = 0; i < 40 && !posts.length; i++) await page.waitForTimeout(50);
       assert.deepEqual(posts[0]?.modelPrefs, { "deepseek-v4.1-flash": { api: "responses" } });
@@ -150,18 +152,25 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         page.waitForRequest("**/modellimits.js"),
         page.locator(".editor").getByRole("button", { name: lang === "en" ? "Model settings" : "模型设置" }).click(),
       ]);
+      await page.locator(".msheet").waitFor();
       await page.locator(".editor .mnames .mapi").waitFor();
 
-      // one API: nothing to pick
+      // one API: nothing to pick; Escape closes the sheet, then the editor
       await page.keyboard.press("Escape");
+      await page.locator(".msheet").waitFor({ state: "detached" });
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.querySelector("#modal").hidden);
       await page.locator(".editor").waitFor({ state: "hidden" });
       releaseLimits();
       await page.waitForFunction(() => typeof window.modelLimitsFill === "function");
       await open("Solo");
       await rclick(chip("solo-1"));
       await rowMenu.waitFor();
-      // its test, Copy model ID, image input and proxy, no API to pick
-      assert.equal(await rowMenu.getByRole("menuitem").count(), 4, "the test, the copy, image input and proxy only");
+      // its test, Copy model ID, image input, proxy and settings, no API to pick
+      assert.equal(await rowMenu.getByRole("menuitem").count(), 5, "the test, the copy, image input, proxy and settings only");
+      assert.deepEqual(await rowMenu.getByRole("menuitem").allTextContents(), lang === "en"
+        ? ["Test this model", "Copy model ID", "Turn on image input", "Proxy: Provider's proxy…", "Model settings…"]
+        : ["测试此模型", "复制模型 ID", "开启图片输入", "代理：供应商代理…", "模型设置…"]);
       assert.equal(await rowMenu.getByRole("menuitem", { name: /Asked on|协议/ }).count(), 0, "no API to pick");
       assert.deepEqual(errors, []);
     });
