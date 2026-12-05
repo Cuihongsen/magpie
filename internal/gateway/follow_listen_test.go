@@ -278,7 +278,7 @@ func TestGatewayRetriesTransientListenerConflict(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	running.Go(func() { s.followSavedAddr(ctx) })
+	running.Go(func() { s.followSavedAddr(ctx, filememo.OthersEvery) })
 	deadline = time.Now().Add(10 * time.Second)
 	for {
 		s.lnMu.Lock()
@@ -395,7 +395,7 @@ func TestFollowSavedAddrLooksBeforeItWaits(t *testing.T) {
 	done := make(chan struct{})
 	// no look of its own for a day, and no write of this process's to
 	// wake it: only the look it takes before waiting can move it
-	go func() { defer close(done); s.followSavedAddr(ctx) }()
+	go func() { defer close(done); s.followSavedAddr(ctx, func() time.Duration { return 24 * time.Hour }) }()
 	defer func() {
 		cancel()
 		<-done
