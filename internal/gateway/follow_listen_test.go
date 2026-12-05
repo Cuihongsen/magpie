@@ -106,8 +106,10 @@ func TestGatewayFollowsSharingChangedElsewhere(t *testing.T) {
 			t.Fatal(err)
 		}
 		filememo.Look(settings.Path())
-		if err := s.Relisten(); err == nil {
-			t.Fatalf("an incomplete settings write %q was accepted", incomplete)
+		// a whole-read look skips a file caught mid-write; the write's
+		// end wakes the loop again (#9094)
+		if err := s.Relisten(); err != nil {
+			t.Fatalf("a look refused an incomplete settings write %q: %v", incomplete, err)
 		}
 		if !listensAt(at(), "0.0.0.0:"+port) {
 			t.Fatalf("incomplete settings moved the listener to %v", at())
@@ -278,7 +280,7 @@ func TestGatewayRetriesTransientListenerConflict(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	running.Go(func() { s.followSavedAddr(ctx) })
+	running.Go(func() { s.followSavedAddr(ctx, filememo.OthersEvery) })
 	deadline = time.Now().Add(10 * time.Second)
 	for {
 		s.lnMu.Lock()
@@ -395,7 +397,7 @@ func TestFollowSavedAddrLooksBeforeItWaits(t *testing.T) {
 	done := make(chan struct{})
 	// no look of its own for a day, and no write of this process's to
 	// wake it: only the look it takes before waiting can move it
-	go func() { defer close(done); s.followSavedAddr(ctx) }()
+	go func() { defer close(done); s.followSavedAddr(ctx, func() time.Duration { return 24 * time.Hour }) }()
 	defer func() {
 		cancel()
 		<-done
@@ -412,5 +414,94 @@ func TestFollowSavedAddrLooksBeforeItWaits(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("sharing turned off before the loop started: still listening on %s, want 127.0.0.1:%s", at(), port)
 		}
+	}
+}
+
+// settings.json caught mid-write by another program, empty or cut short,
+// is no say on where the gateway listens (#9094): settings read the last
+// good generation in its place, another port here, and a look woken by
+// the write's first step moved the gateway there. On ubuntu CI that was
+// the defaults' 127.0.0.1:3425, where it then stayed.
+func TestFollowLeavesAMidWriteSettingsAlone(t *testing.T) {
+	fresh(t)
+	t.Setenv("MAGPIE_ADDR", "")
+	var (
+		s     *Server
+		port  string
+		stop  context.CancelFunc
+		done  <-chan error
+		tries int
+	)
+	for {
+		tries++
+		// the last good generation names another free port: where a read
+		// of the half-written file would send the gateway
+		_, other, _ := net.SplitHostPort(freeAddr(t))
+		_, port, _ = net.SplitHostPort(freeAddr(t))
+		st := settings.Load()
+		st.LAN = false
+		st.Port, _ = strconv.Atoi(other)
+		if err := settings.Save(st); err != nil {
+			t.Fatal(err)
+		}
+		st.Port, _ = strconv.Atoi(port)
+		if err := settings.Save(st); err != nil {
+			t.Fatal(err)
+		}
+		s = New()
+		var err error
+		if stop, done, err = listeningOrRefused(t, s); err == nil {
+			break
+		} else if !addrInUse(err) || tries == 5 {
+			t.Fatalf("the gateway didn't listen on a freed port, try %d: %v", tries, err)
+		}
+	}
+	defer func() { stop(); <-done }()
+	at := func() net.Addr {
+		s.lnMu.Lock()
+		defer s.lnMu.Unlock()
+		return s.ln.Addr()
+	}
+	want := "127.0.0.1:" + port
+	for deadline := time.Now().Add(20 * time.Second); !listensAt(at(), want); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("listening on %s, want %s", at(), want)
+		}
+	}
+	whole, err := os.ReadFile(settings.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		b    []byte
+	}{
+		{"empty", nil},
+		{"cut short", whole[:len(whole)/2]},
+	} {
+		if err := os.WriteFile(settings.Path(), c.b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		// the look itself, as the loop makes it on the write's wake
+		s.moveToSavedAddr("")
+		if !listensAt(at(), want) {
+			t.Fatalf("settings.json %s: moved to %s, want %s", c.name, at(), want)
+		}
+		// the move's own read: a look that found the file whole, then
+		// Relisten reading it mid-write (#9094 again, ubuntu CI at
+		// 4700f8a21a: moved to 127.0.0.1:3425)
+		if err := s.Relisten(); err != nil {
+			t.Fatalf("settings.json %s: Relisten: %v", c.name, err)
+		}
+		if !listensAt(at(), want) {
+			t.Fatalf("settings.json %s, read by Relisten: moved to %s, want %s", c.name, at(), want)
+		}
+	}
+	if err := os.WriteFile(settings.Path(), whole, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.moveToSavedAddr("")
+	if !listensAt(at(), want) {
+		t.Fatalf("settings.json whole again: listening on %s, want %s", at(), want)
 	}
 }

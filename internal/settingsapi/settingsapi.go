@@ -46,13 +46,13 @@ var Keys = []string{
 	"workbuddyCheckin", "traeCheckin", "minimaxCheckin", "qoderCheckin", "checkinAt",
 	// models: replies, vision, images, search
 	"replyModel", "conciseOutput", "noLoopGuard", "claudeLeanPrompt", "claudeNoExtraUsage", "claudeRegionHold", "claudeWaysOut", "claudePrintMode", "refusalRetries", "retryAfterCap",
-	"vision", "visionEffort", "imageGen", "videoGen", "imageTimeout", "imageResolution", "classifyTimeout", "translate", "groupDraft",
+	"vision", "visionEffort", "imageGen", "videoGen", "speechToText", "textToSpeech", "imageTimeout", "imageResolution", "classifyTimeout", "translate", "groupDraft",
 	// what every routing group does that says nothing of its own, and
 	// where every provider's requests go on to after its own fallbacks
 	"groupSink", "groupFirstToken", "groupPatience", "fallback",
 	"searcher", "searcherThen", "searcherEffort", "searchFirst",
 	// updates
-	"noUpdatePill", "noAutoUpdate", "updateEvery", "noAutoDownload", "autoRestart", "updateChannel",
+	"noUpdatePill", "noWhatsNew", "noAutoUpdate", "updateEvery", "noAutoDownload", "autoRestart", "updateChannel",
 }
 
 // Choices are the values a setting with a closed set takes, for
@@ -195,6 +195,10 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	// nor whether updates download by themselves (#2296)
 	if _, sent := fields["noAutoDownload"]; !sent {
 		in.NoAutoDownload = cur.NoAutoDownload
+	}
+	// nor whether the release notes open by themselves after an update
+	if _, sent := fields["noWhatsNew"]; !sent {
+		in.NoWhatsNew = cur.NoWhatsNew
 	}
 	// nor whether replies ask for a shorter final answer, drawn by the
 	// gateway's settings script (#8530)
@@ -421,12 +425,14 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.RequestArchiveLocal, in.RequestArchiveLocalMB = cur.RequestArchiveLocal, cur.RequestArchiveLocalMB
 	// used or left is the Usage page's toggle as much as Settings', set on its own
 	in.QuotaLeft = cur.QuotaLeft
-	in.QuotaReads = cur.QuotaReads           // set on its own (quota-reads)
-	in.SearchAll = cur.SearchAll             // set on its own (search-all)
-	in.SearchCount = cur.SearchCount         // and so is this (search-count)
-	in.PageReader = cur.PageReader           // and this (page-reader)
-	in.UsageOrder = cur.UsageOrder           // the Usage page's, dragged there
-	in.PluginPageOrder = cur.PluginPageOrder // the sidebar plugin pages, dragged there
+	in.QuotaReads = cur.QuotaReads               // set on its own (quota-reads)
+	in.SearchAll = cur.SearchAll                 // set on its own (search-all)
+	in.SearchCount = cur.SearchCount             // and so is this (search-count)
+	in.PageReader = cur.PageReader               // and this (page-reader)
+	in.UsageOrder = cur.UsageOrder               // the Usage page's, dragged there
+	in.PluginPageOrder = cur.PluginPageOrder     // the sidebar plugin pages, dragged there
+	in.PluginPagesFolded = cur.PluginPagesFolded // and folded under their heading (plugin-pages/fold)
+	in.ProviderGroups = cur.ProviderGroups       // the Providers page's own groups (providers/groups)
 	// and what the tray panel's Allowances tab leaves out, set there
 	in.PanelUsageHidden = cur.PanelUsageHidden
 	// and the clients the Usage page's Agents list leaves out, set there
@@ -542,6 +548,12 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 		if gateway.DrawerMissingOf(v) != "" {
 			return in, fmt.Errorf("no model %s to generate images", v)
 		}
+	}
+	if v := strings.TrimSpace(in.SpeechToText); v != "" && v != "off" && v != cur.SpeechToText && gateway.AudioMissingOf(catalog.ServesTranscription, v) != "" {
+		return in, fmt.Errorf("no model %s to turn speech into text", v)
+	}
+	if v := strings.TrimSpace(in.TextToSpeech); v != "" && v != "off" && v != cur.TextToSpeech && gateway.AudioMissingOf(catalog.ServesSpeech, v) != "" {
+		return in, fmt.Errorf("no model %s to read text aloud", v)
 	}
 	if v := strings.TrimSpace(in.VideoGen); v != "" && v != cur.VideoGen && gateway.VideomakerMissingOf(v) != "" {
 		return in, fmt.Errorf("no model %s to make videos", v)

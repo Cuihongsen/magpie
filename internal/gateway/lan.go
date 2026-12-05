@@ -35,31 +35,18 @@ import (
 // (127.0.0.1 behind Tailscale Serve, one interface's address) is kept
 // while shared too: sharing asks remote callers for a gateway key, and
 // never widens the listener past the address the user chose (#1112).
-func listenAddr() string {
-	return listenAddrOf(settings.Load())
-}
+func listenAddr() string { return listenAddrOf(settings.Load()) }
 
-func currentListenAddr() (string, error) {
-	if pinnedHost() != "" {
-		return os.Getenv("MAGPIE_ADDR"), nil
-	}
-	st, err := settings.LoadCurrent()
-	if err != nil {
-		return "", err
-	}
-	return listenAddrOf(st), nil
-}
-
+// listenAddrOf is listenAddr by the settings st.
 func listenAddrOf(st settings.Settings) string {
-	address := st.GatewayAddr()
-	if st.LAN && pinnedHost() == "" {
-		_, port, err := net.SplitHostPort(address)
-		if err != nil {
-			port = strconv.Itoa(settings.DefaultPort)
-		}
-		return net.JoinHostPort("0.0.0.0", port)
+	a := os.Getenv("MAGPIE_ADDR")
+	if a == "" {
+		a = settings.SavedAddrOf(st)
 	}
-	return address
+	if st.LAN && pinnedHost() == "" {
+		return "0.0.0.0:" + portOf(a)
+	}
+	return a
 }
 
 // pinnedHost is the host MAGPIE_ADDR names, "" when it isn't set or names
@@ -80,8 +67,11 @@ func pinnedHost() string {
 }
 
 // Port is the gateway's port.
-func Port() string {
-	_, p, err := net.SplitHostPort(Addr())
+func Port() string { return portOf(Addr()) }
+
+// portOf is the port of the gateway's address a.
+func portOf(a string) string {
+	_, p, err := net.SplitHostPort(a)
 	if err != nil {
 		return strconv.Itoa(settings.DefaultPort)
 	}
@@ -541,30 +531,26 @@ func (s *Server) Relisten() error {
 	migrateLANKeyBestEffort()
 	s.lnMu.Lock()
 	defer s.lnMu.Unlock()
-	if s.notAccepting.Load() || s.ln == nil && s.lnPending == nil {
+	if s.ln == nil {
 		return nil // not serving
-	}
-	to, err := currentListenAddr()
-	if err != nil {
-		return err
 	}
 	// where it listens now is what a command in another shell is told,
 	// and nothing while it listens nowhere
 	defer func() {
-		if s.offline() || s.ln == nil {
+		if s.offline() {
 			forgetListening()
 			return
 		}
 		recordListening(s.ln.Addr())
 	}()
-	if s.lnPending != nil {
-		ln, err := s.listen(to)
-		if err != nil {
-			return err
-		}
-		s.ln = ln
-		close(s.lnPending)
-		s.lnPending = nil
+	// one read of settings.json decides the move, the port included: a
+	// look that found the file whole, then a read here that caught another
+	// program's write of it (truncated first) moved the gateway to the
+	// defaults' 127.0.0.1:3425, or to the last good generation's place
+	// (#9094 again, ubuntu CI at 4700f8a21a). The write's end wakes
+	// followSavedAddr, which moves it then.
+	to, whole := savedListenAddr()
+	if !whole {
 		return nil
 	}
 	// 0.0.0.0 reads back as [::]: by string it was never the same, and
@@ -588,9 +574,7 @@ func (s *Server) Relisten() error {
 	// another port (Settings' port changed): the new one is taken up before
 	// the old one lets go, so one the gateway can't have leaves it serving
 	// where it was, unless that is wider than where it goes
-	_, previousPort, _ := net.SplitHostPort(was)
-	_, nextPort, _ := net.SplitHostPort(to)
-	if previousPort != nextPort {
+	if _, p, _ := net.SplitHostPort(was); p != portOf(to) {
 		ln, err := s.listen(to)
 		if err != nil {
 			if !stay {
@@ -681,22 +665,6 @@ func (s *Server) listenOnceFreed(addr string) (net.Listener, error) {
 		}
 		time.Sleep(wait)
 		wait = min(2*wait, 100*time.Millisecond)
-	}
-}
-
-func (s *Server) awaitListener(ctx context.Context) net.Listener {
-	for {
-		s.lnMu.Lock()
-		ln, pending := s.ln, s.lnPending
-		s.lnMu.Unlock()
-		if pending == nil {
-			return ln
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-pending:
-		}
 	}
 }
 
@@ -1027,6 +995,13 @@ func accountOf(p provider.Provider) string {
 func appendUsage(r *http.Request, rec usage.Record) {
 	if rec.Session == "" {
 		rec.Session = sessionOf(r.Header)
+	}
+	if rec.Session == "" {
+		// an advisor call magpie made, in the session it was made for
+		var native string
+		if rec.Session, native = advisedFor(r); rec.NativeSession == "" {
+			rec.NativeSession = native
+		}
 	}
 	if rec.Subagent == "" {
 		rec.Subagent, rec.ParentAgent = subagentOf(r.Header)

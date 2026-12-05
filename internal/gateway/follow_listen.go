@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"context"
-	"errors"
 	"log"
 	"net"
 	"os"
@@ -12,6 +11,8 @@ import (
 
 	"github.com/yetone/magpie/internal/beat"
 	"github.com/yetone/magpie/internal/filememo"
+	"github.com/yetone/magpie/internal/lastgood"
+	"github.com/yetone/magpie/internal/settings"
 )
 
 // listensAt is whether a listener at a is where to says: the same host and
@@ -39,42 +40,22 @@ func listensAt(a net.Addr, to string) bool {
 // starts this loop, and a change made in between woke nobody, so the
 // gateway stayed where it was until the next look, a minute away while
 // changes are watched (#8062).
-func (s *Server) followSavedAddr(ctx context.Context) {
+func (s *Server) followSavedAddr(ctx context.Context, every func() time.Duration) {
 	failed := ""
-	for ctx.Err() == nil {
+	for {
+		// subscribed before the look, so a write during it wakes it again
 		written := filememo.Written()
-		every := filememo.OthersEvery()
-		if !s.notAccepting.Load() {
-			s.lnMu.Lock()
-			ln, pending := s.ln, s.lnPending != nil
-			s.lnMu.Unlock()
-			to, readErr := currentListenAddr()
-			if readErr != nil {
-				if !errors.Is(readErr, os.ErrNotExist) {
-					every = min(every, time.Second)
-				}
-			} else if !pending && (ln == nil || listensAt(ln.Addr(), to)) {
-				failed = ""
-			} else if err := s.Relisten(); err != nil {
-				if failed != to {
-					log.Printf("gateway: can't move to %s as settings say: %v", to, err)
-				}
-				failed = to
-				if pending || addrInUse(err) {
-					every = min(every, time.Second)
-				}
-			} else {
-				failed = ""
-				log.Printf("gateway: listening on %s, as settings say now", to)
-			}
-			if s.isOffline() {
-				every = min(every, offlineLook)
-			}
+		failed = s.moveToSavedAddr(failed)
+		wait := every()
+		// listening nowhere after a move off the network it couldn't
+		// make: the port is likely freed in a moment, and agents wait
+		if s.isOffline() {
+			wait = offlineLook
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-beat.Next(every):
+		case <-beat.Next(wait):
 		case <-written:
 		}
 	}
@@ -89,10 +70,17 @@ func (s *Server) moveToSavedAddr(failed string) string {
 	if s.notAccepting.Load() {
 		return failed
 	}
+	// settings.json caught mid-write by another program (an editor, or
+	// os.WriteFile, truncates it first) is empty or cut short, and settings
+	// reads its last good generation or the defaults in its place: no say
+	// on where to listen (#9094). The write's end wakes the loop again.
+	to, whole := savedListenAddr()
+	if !whole {
+		return failed
+	}
 	s.lnMu.Lock()
 	ln := s.ln
 	s.lnMu.Unlock()
-	to := listenAddr()
 	if ln == nil || listensAt(ln.Addr(), to) {
 		return ""
 	}
@@ -104,6 +92,25 @@ func (s *Server) moveToSavedAddr(failed string) string {
 	}
 	log.Printf("gateway: listening on %s, as settings say now", to)
 	return ""
+}
+
+// savedListenAddr is listenAddr by one read of settings.json, and false
+// while the file is there but isn't one whole JSON value now (caught
+// mid-write) or can't be read. No file is the defaults' place: removed on
+// purpose, they are its settings.
+func savedListenAddr() (string, bool) {
+	b, err := os.ReadFile(settings.Path())
+	if os.IsNotExist(err) {
+		return listenAddrOf(settings.Defaults()), true
+	}
+	if err != nil || !lastgood.JSON(b) {
+		return "", false
+	}
+	st, err := settings.Parse(b)
+	if err != nil {
+		return "", false
+	}
+	return listenAddrOf(st), true
 }
 
 // offlineLook is how often followSavedAddr tries again to listen where
