@@ -395,7 +395,7 @@ func TestFollowSavedAddrLooksBeforeItWaits(t *testing.T) {
 	done := make(chan struct{})
 	// no look of its own for a day, and no write of this process's to
 	// wake it: only the look it takes before waiting can move it
-	go func() { defer close(done); s.followSavedAddr(ctx, func() time.Duration { return 24 * time.Hour }) }()
+	go func() { defer close(done); s.followSavedAddr(ctx) }()
 	defer func() {
 		cancel()
 		<-done

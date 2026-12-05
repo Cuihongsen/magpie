@@ -259,7 +259,7 @@ func TestSharingOffNeverStaysShared(t *testing.T) {
 	held.Store(false)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { defer close(done); s.followSavedAddr(ctx, func() time.Duration { return 24 * time.Hour }) }()
+	go func() { defer close(done); s.followSavedAddr(ctx) }()
 	defer func() { cancel(); <-done }()
 	for deadline := time.Now().Add(20 * time.Second); !listensAt(at(), loop); time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
