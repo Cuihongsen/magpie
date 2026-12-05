@@ -76,11 +76,18 @@ func TestPluginCheckinRunsAsTheBuiltinsDo(t *testing.T) {
 	now := time.Date(2026, 10, 6, 10, 0, 0, 0, beijing)
 	loop := pluginCheckiner{now: func() time.Time { return now }, only: func(id string) bool { return PluginCheckinOn(settings.Load(), id) }}
 
-	// off (as it is by default): nothing pressed
+	// off when explicitly turned off: nothing pressed
+	s := settings.Load()
+	s.CheckinDefaultOn = true
+	s.PluginCheckins = map[string]bool{"fakeco": false}
+	if err := settings.Save(s); err != nil {
+		t.Fatal(err)
+	}
 	if rs := loop.checkinNow(ctx, false); len(rs) != 0 || len(pressed(t, presses)) != 0 {
 		t.Fatalf("while off: %+v, pressed %q", rs, pressed(t, presses))
 	}
-	s := settings.Load()
+	s = settings.Load()
+	s.CheckinDefaultOn = true
 	s.PluginCheckins = map[string]bool{"fakeco": true}
 	if err := settings.Save(s); err != nil {
 		t.Fatal(err)
@@ -223,7 +230,8 @@ func TestPluginCheckinTakesOverTheVendors(t *testing.T) {
 		{settings.Settings{WorkBuddyCheckin: true}, "workbuddy", true},
 		{settings.Settings{TraeCheckin: true}, TraeCNID, true},
 		{settings.Settings{MiniMaxCheckin: true}, MiniMaxCodeGlobalID, true},
-		{settings.Settings{QoderCheckin: true}, "fakeco", false},
+		{settings.Settings{QoderCheckin: true}, "fakeco", true},
+		{settings.Settings{CheckinDefaultOn: true, PluginCheckins: map[string]bool{"fakeco": false}}, "fakeco", false},
 		{settings.Settings{PluginCheckins: map[string]bool{"fakeco": true}}, "fakeco", true},
 	} {
 		if got := PluginCheckinOn(c.s, c.id); got != c.want {
