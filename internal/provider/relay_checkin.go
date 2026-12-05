@@ -421,16 +421,12 @@ func SetRelayCheckin(id string, on bool) error {
 	return settings.Edit(func(s *settings.Settings) error {
 		m := map[string]bool{}
 		for k, v := range s.RelayCheckins {
-			if v && k != id {
-				m[k] = true
-			}
+			m[k] = v
 		}
-		if on {
-			m[id] = true
+		if m == nil {
+			m = map[string]bool{}
 		}
-		if len(m) == 0 {
-			m = nil
-		}
+		m[id] = on
 		s.RelayCheckins = m
 		return nil
 	})
