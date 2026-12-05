@@ -106,8 +106,10 @@ func TestGatewayFollowsSharingChangedElsewhere(t *testing.T) {
 			t.Fatal(err)
 		}
 		filememo.Look(settings.Path())
-		if err := s.Relisten(); err == nil {
-			t.Fatalf("an incomplete settings write %q was accepted", incomplete)
+		// a whole-read look skips a file caught mid-write; the write's
+		// end wakes the loop again (#9094)
+		if err := s.Relisten(); err != nil {
+			t.Fatalf("a look refused an incomplete settings write %q: %v", incomplete, err)
 		}
 		if !listensAt(at(), "0.0.0.0:"+port) {
 			t.Fatalf("incomplete settings moved the listener to %v", at())

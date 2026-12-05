@@ -174,6 +174,25 @@ Setup-go 的 module/build cache 会让后续推送走增量。
 `github.repository == 'yetone/magpie'` 守卫；`docker-daily` 和
 `docker-stable` 本来就有这个守卫。
 
+## 官方 v0.1.5702 / v0.1.5760 合并
+
+2026-12-06 在 `PR #31`（v0.1.5697 之后的合并，实际并入官方 `v0.1.5702`）
+合入 `main` 后，fork 继续同步到官方 `v0.1.5760`（区间 87 个提交）。
+冲突只在 `internal/gateway/lan.go` 与 `internal/settings/settings.go`：
+
+- 上游把“设置文件被外部改写后迁移监听地址”改成一次整份读取
+  （`savedListenAddr`，`#9094`）。fork 早先为此加的
+  `LoadCurrent`/`parseSettings`/`currentListenAddr`/`Settings.GatewayAddr`
+  被它取代并删除。
+- fork 的 `lnPending`/`awaitListener` 监听器交接脚手架从未被赋值，
+  实际是死代码；本次删除，恢复上游的 serve 循环与 `Relisten`。
+- 上游 `followSavedAddr` 增加 `every` 参数，调用点与相关测试按上游签名调整；
+  “半写入的 settings.json 被跳过而不是报错”按上游语义断言。
+
+保留的本地定制：渠道 `crazyRetry`/`errorCooldownSeconds`、combined-token
+恢复、路由组重试语义、仅 macOS 与 Windows 的构建矩阵，以及本文件记录。
+验证只以 GitHub Actions 的 `Test` 与 `Fork package` 记录为准；本机未编译、
+未运行测试、未格式化。
 ## 官方 v0.1.4758 合并
 
 在已合入 `v0.1.4749` 的维护分支上继续合并官方 `v0.1.4758`。
