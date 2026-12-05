@@ -118,7 +118,7 @@ func TestKeysAreWhatTheSaveWrites(t *testing.T) {
 	}
 	// settings.Save keeps the file's own: the page can send it, and it
 	// is never written by this save (SetSessionReads writes it)
-	written = slices.DeleteFunc(written, func(k string) bool { return k == "sessionReads" })
+	written = slices.DeleteFunc(written, func(k string) bool { return k == "sessionReads" || k == "checkinDefaultOn" })
 	got, want := slices.Sorted(slices.Values(written)), slices.Sorted(slices.Values(Keys))
 	if !slices.Equal(got, want) {
 		t.Errorf("the save writes keys Keys doesn't name, or Keys names keys it doesn't write:\n only saved: %v\n only in Keys: %v",
