@@ -174,10 +174,10 @@ Setup-go 的 module/build cache 会让后续推送走增量。
 `github.repository == 'yetone/magpie'` 守卫；`docker-daily` 和
 `docker-stable` 本来就有这个守卫。
 
-## 官方 v0.1.5702 / v0.1.5760 合并
+## 官方 v0.1.5702 / v0.1.5764 合并
 
 2026-12-06 在 `PR #31`（v0.1.5697 之后的合并，实际并入官方 `v0.1.5702`）
-合入 `main` 后，fork 继续同步到官方 `v0.1.5760`（区间 87 个提交）。
+合入 `main` 后，fork 继续同步到官方 `v0.1.5764`：先合 `v0.1.5760`（自 v0.1.5702 起 87 个提交），再把稳定版 `v0.1.5762..v0.1.5764`（5 个提交、47 文件）折进同一分支。
 冲突只在 `internal/gateway/lan.go` 与 `internal/settings/settings.go`：
 
 - 上游把“设置文件被外部改写后迁移监听地址”改成一次整份读取
