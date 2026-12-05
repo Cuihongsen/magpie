@@ -431,7 +431,7 @@ func TestQueuedUpstreamKeepsResponsesClientAlive(t *testing.T) {
 				Request:    r,
 			}, nil
 		})}
-		rec := &timedSSERecorder{ResponseRecorder: httptest.NewRecorder(), release: &release, last: time.Now()}
+		rec := &timedSSERecorder{ResponseRecorder: httptest.NewRecorder(), release: &release, hold: 1500 * time.Millisecond, last: time.Now()}
 		req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"fake/m1","stream":true,"input":"hi"}`))
 		req.Header.Set("Content-Type", "application/json")
 		done := make(chan struct{})
@@ -496,6 +496,7 @@ type timedSSERecorder struct {
 	beforeAnswer int
 	answered     bool
 	release      *atomic.Bool
+	hold         time.Duration
 	first        time.Time
 	last         time.Time
 	span         time.Duration
@@ -512,13 +513,15 @@ func (r *timedSSERecorder) Write(p []byte) (int, error) {
 		}
 		if !r.answered {
 			r.beforeAnswer++
-			if r.beforeAnswer == 40 {
-				r.release.Store(true)
-			}
 		}
 		now := time.Now()
 		if r.first.IsZero() {
 			r.first = now
+		}
+		// The queue is held past the quiet cutoff even when the client
+		// hears its first 40 events sooner, as Qoder's queue outlasts it.
+		if !r.answered && r.beforeAnswer >= 40 && now.Sub(r.first) >= r.hold {
+			r.release.Store(true)
 		}
 		r.maxGap = max(r.maxGap, now.Sub(r.last))
 		r.last = now
