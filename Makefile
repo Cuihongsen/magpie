@@ -25,7 +25,7 @@ TAGS     = production
 # bindings still reach such a call. magpie never runs gRPC, and nothing
 # serves the /debug pages the tracing registers (lean_test.go).
 LEAN     = grpcnotrace
-TARGETS  = darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64 windows/arm64 android/arm64
+TARGETS  = darwin/arm64 darwin/amd64 windows/amd64 windows/arm64
 
 # The GUI links the platform webview through cgo, so it is built natively.
 # `nogui` builds the terminal-only magpie, which cross-compiles anywhere.

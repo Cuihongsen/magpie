@@ -61,6 +61,25 @@ func TestForkLatestReadsItsOwnRelease(t *testing.T) {
 	}
 }
 
+func TestForkAssetFollowsTheSystem(t *testing.T) {
+	wasGUI := GUI
+	t.Cleanup(func() { GUI = wasGUI })
+	GUI = true
+	for _, c := range []struct {
+		goos, goarch string
+		want         string
+	}{
+		{goos: "darwin", goarch: "arm64", want: "magpie-darwin-arm64.zip"},
+		{goos: "windows", goarch: "amd64", want: "magpie-windows-amd64.exe"},
+		{goos: "windows", goarch: "arm64", want: "magpie-windows-arm64.exe"},
+	} {
+		onSystem(t, c.goos, c.goarch, false)
+		if got := forkAsset(); got != c.want {
+			t.Errorf("%s/%s: forkAsset = %s, want %s", c.goos, c.goarch, got, c.want)
+		}
+	}
+}
+
 func TestForkLatestRejectsUntrustedRelease(t *testing.T) {
 	pub, priv, err := ed25519.GenerateKey(nil)
 	if err != nil {

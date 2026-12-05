@@ -378,7 +378,7 @@ func TestErrorCooldownIgnoresCachedRevokedReply(t *testing.T) {
 	}
 	attempt := &errorCooldownAttempt{provider: configured.ID}
 	ctx := context.WithValue(context.Background(), errorCooldownAttemptKey{}, attempt)
-	response, err := New().forward(ctx, configured, provider.Chat, "/chat/completions", body, http.Header{})
+	response, err := New().forward(ctx, configured, provider.Chat, "m", "/chat/completions", body, http.Header{})
 	if err != nil {
 		t.Fatal(err)
 	}

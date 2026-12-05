@@ -74,7 +74,7 @@ func TestErrorCooldownTracksFinalZhipuResponse(t *testing.T) {
 			server.client = &http.Client{Transport: cooldownZhipuTransport(test.outcome, nil, &calls)}
 			attempt := &errorCooldownAttempt{provider: configured.ID}
 			ctx := context.WithValue(context.Background(), errorCooldownAttemptKey{}, attempt)
-			response, err := server.forward(ctx, configured, provider.Chat, "/chat/completions",
+			response, err := server.forward(ctx, configured, provider.Chat, "glm-5.1", "/chat/completions",
 				[]byte(`{"model":"glm-5.1","messages":[{"role":"user","content":"hi"}]}`), http.Header{})
 			if err != nil {
 				t.Fatal(err)
