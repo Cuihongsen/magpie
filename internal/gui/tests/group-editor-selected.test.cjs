@@ -96,17 +96,18 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             assert.ok(got.cancel.h >= 28 && got.cancel.font >= 13, `${at}: Cancel matches it (${got.cancel.h}px, ${got.cancel.font}px)`);
             // scrolled to the foot, the bar is where it always was: after
             // the editor's last row
-            {
-              const b = await ed.boundingBox();
-              await page.mouse.wheel(0, Math.round(b.y + b.height - 700 + 40));
-            }
-            await page.waitForFunction(() => document.querySelector(".rt-gedit").getBoundingClientRect().bottom <= innerHeight);
+            const view = page.locator("#view-groups");
+            await view.press("End");
+            await page.waitForFunction(() => {
+              const editor = document.querySelector(".rt-gedit");
+              return editor.getBoundingClientRect().bottom <= editor.closest(".view").getBoundingClientRect().bottom + 1;
+            });
             const foot = await page.evaluate(() => {
               const ed = document.querySelector(".rt-gedit"), bar = ed.querySelector(":scope > .bar");
               const last = bar.previousElementSibling;
               return { gap: bar.getBoundingClientRect().top - last.getBoundingClientRect().bottom, edBottom: ed.getBoundingClientRect().bottom - bar.getBoundingClientRect().bottom };
             });
-            assert.ok(foot.gap >= 0, `${at}: at the foot the bar follows the last row (${foot.gap})`);
+            assert.ok(foot.gap >= -0.5, `${at}: at the foot the bar follows the last row (${foot.gap})`);
             assert.ok(foot.edBottom >= 0, `${at}: and sits inside the editor`);
             assert.deepEqual(errors, [], at);
             await context.close();

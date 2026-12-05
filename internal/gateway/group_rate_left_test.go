@@ -140,21 +140,34 @@ func TestGroupRateLimitedBothStillEndsInTheLimit(t *testing.T) {
 	}
 }
 
-// What the request itself is refused for isn't asked of the member left
-// out: a 400 and a conversation too long reach the agent from the one
-// asked, as before.
-func TestGroupRequestRefusedDoesNotAskTheMemberLeftOut(t *testing.T) {
+// A provider-specific status failure in a routing group advances to the
+// next member left out for a short rest.
+func TestGroupRequestErrorAsksTheMemberLeftOut(t *testing.T) {
 	for name, body := range map[string]string{
-		"invalid":  `{"error":{"message":"invalid request: messages must not be empty","type":"invalid_request_error"}}`,
-		"too long": `{"error":{"message":"This model's maximum context length is 8192 tokens. However, your messages resulted in 9000 tokens.","type":"invalid_request_error","code":"context_length_exceeded"}}`,
+		"unauthorized": `{"error":{"message":"invalid api key"}}`,
+		"forbidden":    `{"error":{"message":"subscription expired"}}`,
+		"too long":     `{"error":{"message":"This model's maximum context length is 8192 tokens. However, your messages resulted in 9000 tokens.","type":"invalid_request_error","code":"context_length_exceeded"}}`,
 	} {
 		for rn, rest := range map[string]Rest{"rate": momentsRate, "outage": {Why: failOther, Status: http.StatusBadGateway, By: "backoff"}} {
 			t.Run(name+"/"+rn, func(t *testing.T) {
-				a, b := &rateUp{status: http.StatusBadRequest, body: body}, &rateUp{}
+				status := http.StatusUnauthorized
+				if name == "forbidden" {
+					status = http.StatusForbidden
+				}
+				if name == "too long" {
+					status = http.StatusBadRequest
+				}
+				a, b := &rateUp{status: status, body: body}, &rateUp{}
 				s := rateLeftGroup(t, rest, 0, a, b)
-				code, _ := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
-				if code != http.StatusBadRequest || b.asked() != 0 {
-					t.Fatalf("a refused the request (%s): %d, b asked %d", name, code, b.asked())
+				code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
+				if name == "too long" {
+					if code != http.StatusBadRequest || !strings.Contains(body, "context_length_exceeded") || b.asked() != 0 {
+						t.Fatalf("context overflow should reach the agent: %d %s, b asked %d", code, body, b.asked())
+					}
+					return
+				}
+				if code != http.StatusOK || !strings.Contains(body, "answered") || b.asked() != 1 {
+					t.Fatalf("a refused the request (%s): %d %s, b asked %d", name, code, body, b.asked())
 				}
 			})
 		}
@@ -214,9 +227,12 @@ func TestGroupMemberFailingForItselfAsksTheMemberLeftOut(t *testing.T) {
 		"503":       {503, `{"error":{"message":"service unavailable"}}`, true},
 		"504":       {504, `{"error":{"message":"gateway timeout"}}`, true},
 		"529":       {529, `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`, true},
-		"401":       {401, `{"error":{"message":"invalid api key"}}`, false},
-		"403":       {403, `{"error":{"message":"forbidden"}}`, false},
-		"404":       {404, `{"error":{"message":"model not found"}}`, false},
+		"400":       {400, `{"error":{"message":"invalid request"}}`, true},
+		"401":       {401, `{"error":{"message":"invalid api key"}}`, true},
+		"403":       {403, `{"error":{"message":"forbidden"}}`, true},
+		"404":       {404, `{"error":{"message":"model not found"}}`, true},
+		"405":       {405, `{"error":{"message":"method not allowed"}}`, true},
+		"422":       {422, `{"error":{"message":"unprocessable request"}}`, true},
 		"429 quota": {429, `{"error":{"message":"You exceeded your current quota","type":"insufficient_quota"}}`, false},
 		"402":       {402, `{"error":{"message":"insufficient balance"}}`, false},
 		"429":       {429, tooMany, true},

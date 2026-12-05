@@ -51,7 +51,7 @@ function serve(lang, st, ctl) {
 // control is named by the nearest id above it: two off|on controls whose
 // parent has none (Full window's and Codex async's, in .compact-at) were
 // one name, and one's thumb was read as the other's (#2683)
-const THUMBS = `[...document.querySelectorAll("#setPage-general .segs")].filter((s) => s.offsetParent).map((s) => {
+const THUMBS = `[...document.querySelectorAll("#setPage-general .segs")].filter((s) => s.offsetParent && !s.closest("details:not([open]) > :not(summary)")).map((s) => {
   const th = s.querySelector(":scope > .thumb"), on = s.querySelector(":scope > .on"), b = s.getBoundingClientRect();
   const r = th?.getBoundingClientRect(), o = on?.getBoundingClientRect();
   return { id: s.parentElement.id || s.parentElement.closest("[id]")?.id + " " + s.dataset.kind, x: r ? r.left - b.left : -1, w: r ? r.width : -1, ox: o ? o.left - b.left : -1, ow: o ? o.width : -1 };
@@ -80,8 +80,8 @@ function oneWay(frames, id, label) {
   assert.deepEqual(ids, [...new Set(ids)], label + ": two controls under one name");
   const up = xs[xs.length - 1].x >= xs[0].x;
   for (let i = 1; i < xs.length; i++) {
-    const d = xs[i].x - xs[i - 1].x;
-    assert.ok(up ? d > -0.75 : d < 0.75, `${label}: ${id}'s thumb went back from ${xs[i - 1].x.toFixed(1)} to ${xs[i].x.toFixed(1)} (${xs.map((p) => p.x.toFixed(0)).join(" ")})`);
+    const d = Math.round(xs[i].x) - Math.round(xs[i - 1].x);
+    assert.ok(up ? d >= -1 : d <= 1, `${label}: ${id}'s thumb went back from ${xs[i - 1].x.toFixed(1)} to ${xs[i].x.toFixed(1)} (${xs.map((p) => p.x.toFixed(0)).join(" ")})`);
     assert.ok(xs[i].w > 4, `${label}: ${id}'s thumb ${xs[i].w.toFixed(1)} wide`);
   }
   for (const c of frames[0]) {

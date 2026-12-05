@@ -10,7 +10,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { watchSettingsReads, settingsDrawn } = require("./reader.cjs");
+const { watchSettingsReads, settingsDrawn, reach } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const words = {
@@ -67,16 +67,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await settingsDrawn(page);
       return { page, saved };
     };
-    // scrolled to as a reader does, with the wheel
-    const reach = async (page, row) => {
-      await page.mouse.move(width / 2, 450);
-      for (let i = 0; i < 40; i++) {
-        const box = await row.boundingBox();
-        if (box && box.y >= 0 && box.y + box.height <= 900) break;
-        await page.mouse.wheel(0, 120);
-        await page.waitForTimeout(50);
-      }
-    };
     const press = async (page, button) => {
       const b = await button.boundingBox();
       await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
@@ -100,6 +90,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const on = row.locator(".segs button", { hasText: w.on });
       const off = row.locator(".segs button", { hasText: w.off });
       assert.equal(await off.getAttribute("aria-pressed"), "true", "Off by default");
+      await page.waitForFunction(() => !readerTurn());
       const before = await page.evaluate(() => [scrollX, scrollY, document.querySelector("#view-settings")?.scrollTop]);
       await press(page, on);
       await until(() => saved.length);
@@ -109,6 +100,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(saved[0].keepAwake, true, "the row near it kept");
       assert.equal(saved[0].redact, true, "the rest kept");
       assert.equal(saved[0].lang, lang);
+      await page.waitForFunction(() => prefsQueued === 0);
       assert.deepEqual(await page.evaluate(() => [scrollX, scrollY, document.querySelector("#view-settings")?.scrollTop]), before, "the click moved nothing");
     });
 

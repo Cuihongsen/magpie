@@ -59,8 +59,9 @@ async function reach(page, locator) {
       const e = es.length === 1 ? es[0] : null, view = e?.closest(".view");
       if (!view) return null;
       const b = e.getBoundingClientRect(), v = view.getBoundingClientRect();
-      const x = b.left + b.width / 2, y = b.top + b.height / 2;
-      const inside = b.top >= v.top && b.bottom <= v.bottom, hit = document.elementFromPoint(x, y);
+      const left = Math.max(0, b.left, v.left), right = Math.min(innerWidth, b.right, v.right);
+      const x = (left + right) / 2, y = b.top + b.height / 2;
+      const inside = left < right && b.top >= v.top && b.bottom <= v.bottom, hit = document.elementFromPoint(x, y);
       return { clear: inside && !!hit && (e === hit || e.contains(hit)), down: y > v.top + v.height / 2 };
     });
     // drawn again between two looks, or not drawn yet: look again
@@ -92,8 +93,8 @@ async function viewOf(page, locator) {
 // scrolls under it: one under the pointer takes the wheel first, as
 // Routing's steps did once they scrolled in 200px (ca9b5048e), and the
 // view never moved.
-async function wheeled(page, id, dy) {
-  const { was, x, y } = await page.locator("#" + id).evaluate((v) => {
+function viewWheelPoint(view) {
+  return view.evaluate((v) => {
     const r = v.getBoundingClientRect();
     const scrolls = (e) => e.scrollHeight > e.clientHeight && /auto|scroll/.test(getComputedStyle(e).overflowY);
     for (let fy = 0.5; fy < 1; fy += 0.1) for (const fx of [0.5, 0.15, 0.85, 0.02]) for (const s of [1, -1]) {
@@ -105,6 +106,9 @@ async function wheeled(page, id, dy) {
     }
     return { was: v.scrollTop, x: r.left + r.width / 2, y: r.top + r.height / 2 };
   });
+}
+async function wheeled(page, id, dy) {
+  const { was, x, y } = await viewWheelPoint(page.locator("#" + id));
   await page.mouse.move(x, y);
   await page.mouse.wheel(0, dy);
   return page.waitForFunction(([id, was]) => document.getElementById(id).scrollTop !== was, [id, was], { timeout: 1000 }).then(() => true, () => false);
@@ -174,9 +178,67 @@ const settingsDrawn = (page) => page.waitForFunction(() => load.done && __settin
 // over two animation frames, and on a loaded machine WebKit draws no frames
 // for seconds while the page itself runs on, so the click can sit out the
 // test's whole timeout over a tab that isn't moving (#2150). Enter on the
-// focused button clicks it with no frame to wait for.
+// focused button clicks it with no frame to wait for. In magpie web on a
+// phone the tabs are one menu at the page's top (phonetabs.js, efdc4c158),
+// and the part is picked there, from the keyboard too.
 async function openPart(page, id) {
-  await page.locator(`:is(#setTab-${id}, .nav-s[data-of=setTab-${id}]):visible`).press("Enter");
+  const name = await subName(page, "#setTabs", { id: "setTab-" + id });
+  if (name === null) return page.locator(`:is(#setTab-${id}, .nav-sub:not(.leaving) .nav-s[data-of=setTab-${id}]):visible`).press("Enter");
+  await subPick(page, page.locator("#view-settings .sub-menu"), name);
+}
+// openLibTab opens a tab of the Library by its words (its count after
+// " · " left out): its strip's tab, the sidebar's at a wide window, or, in
+// magpie web on a phone, the pick in the tab menu the strip is past five
+// tabs (phonetabs.js). It presses Enter, as openPart does. The strip is
+// drawn again as the Library's lists come in, so it waits for the tab or
+// the menu first, and then for the strip to have the tab: the menu can
+// show before the Library's list is in, and so before a tab the list
+// brings (Pi's, with a Pi).
+async function openLibTab(page, name) {
+  const words = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // the strip's "MCP servers · 3"; the sidebar's name in a span, its count beside it
+  const strip = new RegExp(`^\\s*${words}( · .*)?\\s*$`);
+  const tab = page.locator("#view-library .lib-tabs > button:visible").filter({ hasText: strip })
+    .or(page.locator(".nav-s:visible").filter({ has: page.locator("span").filter({ hasText: new RegExp(`^\\s*${words}\\s*$`) }) })).first();
+  const menu = page.locator("#view-library .sub-menu:visible");
+  await tab.or(menu).first().waitFor();
+  await page.locator("#view-library .lib-tabs > button").filter({ hasText: strip }).first().waitFor({ state: "attached" });
+  const said = await subName(page, "#view-library .lib-tabs", { name });
+  if (said === null) return tab.press("Enter");
+  await subPick(page, menu, said);
+}
+// subName says whether a page's tab strip is a menu on a phone, as
+// phonetabs.js decides it: null when it isn't (not a phone, or five shown
+// tabs or fewer). When it is, it gives the words of the tab (by its id, or
+// its words, with any count after " · ") that the menu lists it by, the
+// count left out.
+async function subName(page, strip, by) {
+  await page.locator(strip).waitFor({ state: "attached" });
+  return page.locator(strip).evaluate((s, by) => {
+    const tabs = [...s.querySelectorAll(":scope > button")].filter((b) => !b.hidden);
+    if (!(typeof phoneWeb === "function" && phoneWeb() && !document.body.classList.contains("panel") && tabs.length > 5)) return null;
+    const said = (b) => b.textContent.trim().replace(/ · .*$/, "");
+    const tab = tabs.find((b) => by.id ? b.id === by.id : said(b) === by.name);
+    if (!tab) throw new Error("no such tab: " + JSON.stringify(by));
+    return said(tab);
+  }, by);
+}
+// subPick opens a page's tab menu on a phone and picks a tab there by its
+// words and any count, never by its place: the menu lists the strip's
+// tabs as they are when it opens, so a tab drawn in before it would put
+// another tab at a place read earlier (7c06821d8 picks a tab the same
+// way). It presses Enter on both, as openPart presses a tab, and waits for
+// the list to close.
+async function subPick(page, menu, name) {
+  await menu.press("Enter");
+  const pop = page.locator(".sub-menu-pop");
+  await pop.waitFor();
+  const words = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const item = pop.locator(".pm-item", { has: page.locator(".pm-name", { hasText: new RegExp(`^\\s*${words}( · .*)?\\s*$`) }) });
+  const n = await item.count();
+  if (n !== 1) throw new Error(`the tab menu has ${n} of ${JSON.stringify(name)}: ` + (await pop.locator(".pm-name").allTextContents()).join(" | "));
+  await item.press("Enter");
+  await pop.waitFor({ state: "detached" });
 }
 
 // agentRow is a connected agent as /api/state lists it, opened by its
@@ -329,14 +391,72 @@ async function closeRequest(page) {
 // on a phone's tab bar where it is past the fifth, More and then its row in
 // More's menu (phonetabs.js).
 async function openPage(page, view) {
-  const tab = page.locator(`#nav [data-view="${view}"]`);
-  if (await tab.isVisible()) await tab.click();
+  const tab = page.locator(`#nav > button[data-view="${view}"]:visible`);
+  const more = page.locator("#nav .nav-more:visible");
+  await tab.or(more).first().waitFor();
+  if (await tab.isVisible()) await tab.press("Enter");
   else {
-    await page.locator("#nav .nav-more").click();
-    const name = (await tab.textContent()).trim();
-    await page.locator(".nav-more-menu .pm-item", { hasText: name }).first().click();
+    await more.press("Enter");
+    await page.locator(`.nav-more-menu .pm-item[data-v="${view}"]`).press("Enter");
   }
   await page.locator(`#view-${view}`).waitFor();
 }
 
-module.exports = { openPage, openRequest, closeRequest, provPrefsProviders, openProvPrefs, inEditor, settled, inView, reach, wheelTo, click, openPart, watchSettingsReads, settingsDrawn, agentRow, openAgentSettings, pickItem };
+async function openUsageTab(page, id) {
+  const control = page.locator(`#usageTab > button[data-seg="${id}"]`);
+  await control.waitFor({ state: "attached" });
+  if (await control.isVisible()) return control.press("Enter");
+  const label = (await control.textContent()).trim();
+  const tab = page.locator('.nav-sub[data-view="usage"]:not(.leaving)').getByRole("tab", { name: label, exact: true });
+  const menu = page.locator("#view-usage .sub-menu:visible");
+  await tab.or(menu).first().waitFor();
+  if (await tab.isVisible()) return tab.press("Enter");
+  await subPick(page, menu, label);
+}
+
+async function openFirstRoutingDay(page) {
+  const day = page.locator(".rt-days > .rt-day:not(.rt-day-more)").nth(1);
+  await day.waitFor({ state: "attached", timeout: 15000 });
+  if (await day.isVisible()) await day.press("Enter");
+  else {
+    await page.locator(".rt-days > .rt-day-more").press("Enter");
+    await page.locator(".proto-menu .pm-item").first().press("Enter");
+  }
+}
+
+async function watchViewScroll(page, viewId, rowId) {
+  await page.addInitScript(({ viewId, rowId }) => {
+    const scroll = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+    window.viewScrollTrace = [];
+    const record = (kind, detail) => {
+      const view = document.getElementById(viewId);
+      if (!view) return;
+      const row = document.getElementById(rowId);
+      window.viewScrollTrace.push([kind, view.scrollTop, view.scrollHeight, row?.getBoundingClientRect().top, detail, Math.round(performance.now())]);
+    };
+    Object.defineProperty(Element.prototype, "scrollTop", {
+      ...scroll,
+      set(top) {
+        if (this.id === viewId) record("write", [top, new Error().stack?.split("\n").slice(1, 5)]);
+        scroll.set.call(this, top);
+      },
+    });
+    document.addEventListener("scroll", (event) => { if (event.target.id === viewId) record("scroll"); }, true);
+    for (const kind of ["pointerdown", "click", "focusin"]) {
+      document.addEventListener(kind, (event) => record(kind, event.target.id || event.target.className), true);
+    }
+  }, { viewId, rowId });
+}
+
+// WebKit reports a fixture's /api read that a navigation or reload cut off
+// as an access-control page error. Which reads are still out when it does
+// depends on timing (autobackup and datafolder, passkeys, update?lang=…),
+// so any /api read is let off, in WebKit only.
+function recordNavigationErrors(page, engine, errors) {
+  page.on("pageerror", (e) => {
+    if (engine === "webkit" && /\/magpie\.test\/api\/\S* due to access control checks\.?$/.test(e.message)) return;
+    errors.push(e.message);
+  });
+}
+
+module.exports = { openPage, openRequest, closeRequest, provPrefsProviders, openProvPrefs, inEditor, settled, inView, reach, wheelTo, click, openPart, openLibTab, openUsageTab, openFirstRoutingDay, watchSettingsReads, settingsDrawn, agentRow, openAgentSettings, pickItem, recordNavigationErrors, watchViewScroll, viewWheelPoint };

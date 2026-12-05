@@ -12,6 +12,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach, openPage } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const HOME = "/Users/loosheng";
@@ -72,7 +73,7 @@ const words = {
     partial: "events is on for 1 of 2 agents — ZCode: config.json: permission denied",
     skill: "pdf is on for all 4 agents",
     why: {
-      "claude-desktop": "Claude Desktop runs only a command from its settings — add a remote server in its Connectors instead",
+      "claude-desktop": "Claude Desktop takes a remote server only while it is on magpie's gateway",
       codex: "Codex can't reach a server over SSE — only a command or streamable HTTP",
     },
   },
@@ -81,7 +82,7 @@ const words = {
     partial: "events 已在 2 个 Agent 中的 1 个启用 — ZCode：config.json: permission denied",
     skill: "已为全部 4 个 Agent 启用 pdf",
     why: {
-      "claude-desktop": "Claude Desktop 的配置文件只支持命令启动的服务器 — 远程服务器请在它的「连接器」里添加",
+      "claude-desktop": "Claude Desktop 只有在使用 magpie 的网关时才能连接远程服务器",
       codex: "Codex 不支持 SSE 服务器 — 只支持命令或 Streamable HTTP",
     },
   },
@@ -105,7 +106,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       page.on("pageerror", (e) => errors.push(e.message));
       await page.route("http://magpie.test/**", server(lang, posts, fail, fixture));
       await page.goto("http://magpie.test/");
-      await page.locator('button[data-view="library"]').click();
+      await openPage(page, "library");
       await page.locator("#view-library .lib-body:not(.lib-skel) .lib-row").first().waitFor();
       return page;
     };
@@ -115,6 +116,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     });
     // clicked where it is, and the page not moved by it
     const click = async (page, loc) => {
+      await reach(page, loc);
       const top = await page.evaluate(() => document.querySelector("#view-library").scrollTop);
       await loc.click();
       assert.equal(await page.evaluate(() => document.querySelector("#view-library").scrollTop), top);

@@ -88,14 +88,18 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.notEqual(await item.locator("path").getAttribute("d"), CHECK, "off, no tick");
         const box = await menu.boundingBox();
         assert.ok(box.x >= 0 && box.x + box.width <= width, `the menu fits across ${width}`);
-        await item.click();
+        const toggle = () => Promise.all([
+          page.waitForResponse((response) => new URL(response.url()).pathname === "/api/provider/thisdevice" && response.ok()),
+          item.press("Enter"),
+        ]);
+        await toggle();
         await page.waitForFunction(() => !document.querySelector(".pop.row-menu"));
         assert.deepEqual(posts, [{ id: "ollama", thisDevice: true }]);
 
         await row.locator(".name").click({ button: "right" });
         await menu.waitFor();
         assert.equal(await item.locator("path").getAttribute("d"), CHECK, "on, a tick");
-        await item.click();
+        await toggle();
         await page.waitForFunction(() => !document.querySelector(".pop.row-menu"));
         assert.deepEqual(posts, [{ id: "ollama", thisDevice: true }, { id: "ollama", thisDevice: false }]);
 

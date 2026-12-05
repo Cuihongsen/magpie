@@ -134,11 +134,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           // its line in full, when it is back above all: a second line
           // when the column is too narrow, never cut
           assert.deepEqual(rows.filter((r) => r.stCut).map((r) => r.who), [], "a line cut short");
-          const one = calm.filter((r) => r.stLines === 1).map((r) => r.h);
           // what is left and when it renews on one line in every language;
           // a rest (when it is back, at and in) may take a second
           for (const u of ["main", "erin", "frank", "henry"]) if (width > 1000) assert.equal(by[u].stLines, 1, u + " in one line");
-          assert.ok(one.length > 0 && Math.max(...one) - Math.min(...one) <= 1, "cells of one height: " + one);
+          const heights = new Map();
+          for (const row of calm) {
+            assert.ok(row.stLines > 0, row.who + ": the status is visible");
+            if (!heights.has(row.stLines)) heights.set(row.stLines, row.h);
+            assert.ok(Math.abs(row.h - heights.get(row.stLines)) <= 1, row.who + ": cells with the same line count have the same height");
+          }
           // in columns of one width, each starting where the others do
           const ws = rows.map((r) => r.w);
           assert.ok(Math.max(...ws) - Math.min(...ws) <= 1, "cells of one width: " + ws);

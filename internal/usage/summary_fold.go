@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/yetone/magpie/internal/catalog"
@@ -195,9 +196,16 @@ func (g *groupSet) freeze() {
 
 // summaryCounts is the second pass's sums.
 type summaryCounts struct {
-	totals                                               Totals
-	series                                               []Point
-	agents, models, keys, accounts, callerKeys, sessions groupSet
+	totals                                                              Totals
+	series                                                              []Point
+	agents, models, routingGroups, keys, accounts, callerKeys, sessions groupSet
+	// rates are the Rates these counts made themselves and nothing else
+	// holds, which a row is counted into in place: a Rates is otherwise
+	// never changed, only replaced by a copy one bin longer, and a month
+	// of a million timed calls copied every sum's histograms for each
+	// one, ~17 GB (972a667bb; xuanwo on X). Each copy of the counts, a
+	// prefix's or one carried on from it, starts with none.
+	rates map[*Rates]bool
 }
 
 func (u *summaryRun) newCounts() summaryCounts {
@@ -205,13 +213,14 @@ func (u *summaryRun) newCounts() summaryCounts {
 }
 
 func (c *summaryCounts) sets() []*groupSet {
-	return []*groupSet{&c.agents, &c.models, &c.keys, &c.accounts, &c.callerKeys, &c.sessions}
+	return []*groupSet{&c.agents, &c.models, &c.routingGroups, &c.keys, &c.accounts, &c.callerKeys, &c.sessions}
 }
 
 // carried is a copy of c to count on in, which leaves c as it is: c's
 // groups must have been frozen.
 func (c summaryCounts) carried() summaryCounts {
 	c.series = slices.Clone(c.series)
+	c.rates = nil
 	return c
 }
 
@@ -220,7 +229,47 @@ func (c *summaryCounts) freeze() summaryCounts {
 	for _, g := range c.sets() {
 		g.freeze()
 	}
+	c.rates = nil // the copy shares them now
 	return c.carried()
+}
+
+// copyRates has count add a row as t.add does on its own, copying t's
+// Rates: the tests' measure of what count adds in place.
+var copyRates bool
+
+// count adds r to t as t.add does, its rates into a Rates of c's own.
+func (c *summaryCounts) count(t *Totals, r Record, pr *catalog.Price) {
+	if copyRates {
+		t.add(r, pr)
+		return
+	}
+	had := t.Rates
+	t.Rates = nil
+	t.add(r, pr)
+	got := t.Rates
+	switch {
+	case got == nil:
+		t.Rates = had
+		return
+	case had == nil:
+		t.Rates = got // made by add for t alone
+	case c.rates[had]:
+		t.Rates = had
+	default:
+		t.Rates = &Rates{Speed: slices.Clone(had.Speed), Floor: slices.Clone(had.Floor)}
+	}
+	if t.Rates != got {
+		for _, h := range got.Speed {
+			t.Rates.Speed.inc(h.bin, h.n)
+		}
+		for _, h := range got.Floor {
+			t.Rates.Floor.inc(h.bin, h.n)
+		}
+	}
+	if c.rates == nil {
+		c.rates = map[*Rates]bool{}
+	}
+	c.rates[t.Rates] = true
 }
 
 func (c *summaryCounts) add(u *summaryRun, k *summaryKeying, r Record) {
@@ -232,14 +281,14 @@ func (c *summaryCounts) add(u *summaryRun, k *summaryKeying, r Record) {
 		return
 	}
 	pr := u.priceOf(r)
-	c.totals.add(r, pr)
+	c.count(&c.totals, r, pr)
 	i := bucketIndex(u.bucket, u.since, t)
 	if i >= 0 && i < len(c.series) {
-		c.series[i].add(r, pr)
+		c.count(&c.series[i].Totals, r, pr)
 	}
 	id := ReportedAs(r.Agent) // one kept before magpie knew the agent by name
 	a := c.agents.at(id, func() Group { return Group{ID: id} })
-	a.add(r, pr)
+	c.count(&a.Totals, r, pr)
 	if r.Time.After(a.Last) {
 		a.Last = r.Time
 	}
@@ -252,29 +301,44 @@ func (c *summaryCounts) add(u *summaryRun, k *summaryKeying, r Record) {
 		key, host = key+" @ "+w, w
 	}
 	m := c.models.at(key, func() Group { return Group{ID: key, Provider: r.Provider, Model: model, Host: host} })
-	m.add(r, pr)
+	c.count(&m.Totals, r, pr)
 	m.addOwn(r, pr)
+	groups := r.RoutingGroups
+	if len(groups) == 0 && strings.HasPrefix(r.Requested, "group/") {
+		groups = []string{strings.TrimPrefix(r.Requested, "group/")}
+	}
+	seenGroups := map[string]bool{}
+	for _, id := range groups {
+		if id == "" || seenGroups[id] {
+			continue
+		}
+		seenGroups[id] = true
+		g := c.routingGroups.at(id, func() Group { return Group{ID: id} })
+		g.add(r, pr)
+		g.addOwn(r, pr)
+	}
 	if r.CallerKeyID != "" {
 		g := c.callerKeys.at(r.CallerKeyID, func() Group { return Group{ID: r.CallerKeyID, CallerKeyID: r.CallerKeyID} })
 		g.CallerKeyName = r.CallerKeyName
-		g.add(r, pr)
+		c.count(&g.Totals, r, pr)
 	}
 	if k.keyProviders[r.Provider] {
 		g := c.keys.at(r.Provider+"#"+r.ProviderKeyID, func() Group {
 			return Group{ID: r.Provider + "#" + r.ProviderKeyID, Provider: r.Provider, ProviderKeyID: r.ProviderKeyID}
 		})
 		g.ProviderKeyName = r.ProviderKeyName
-		g.add(r, pr)
+		c.count(&g.Totals, r, pr)
 		g.addOwn(r, pr)
 	}
 	if k.accountProviders[r.Provider] {
 		who := r.Account()
 		g := c.accounts.at(r.Provider+"@"+who, func() Group { return Group{ID: r.Provider + "@" + who, Provider: r.Provider, Account: who} })
-		g.add(r, pr)
+		c.count(&g.Totals, r, pr)
 		g.addOwn(r, pr)
 	}
 	if r.Session != "" {
-		c.sessions.at(id+"|"+r.Session, func() Group { return Group{ID: r.Session, Agent: id} }).add(r, pr)
+		g := c.sessions.at(id+"|"+r.Session, func() Group { return Group{ID: r.Session, Agent: id} })
+		c.count(&g.Totals, r, pr)
 	}
 }
 
@@ -294,6 +358,7 @@ func (c *summaryCounts) summary(u *summaryRun) Summary {
 	}
 	s.Agents = byTokens(c.agents.list())
 	s.Models = byTokens(c.models.list())
+	s.RoutingGroups = byTokens(c.routingGroups.list())
 	s.ProviderKeys = byTokens(c.keys.list())
 	s.Accounts = byTokens(c.accounts.list())
 	s.CallerKeys = byTokens(c.callerKeys.list())

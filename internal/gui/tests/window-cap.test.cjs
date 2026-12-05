@@ -205,7 +205,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.deepEqual(await row(page, "Friend@Example.com").locator(".aq-cap").evaluateAll((ms) => ms.map((m) => m.style.left)), ["50%"]);
         // me has none on it: no note, no mark, and no new cap on a window set aside
         assert.equal(await row(page, "me@example.com").locator(".acap-held, .aq-cap, .aq-own").count(), 0);
-        assert.equal(await row(page, "me@example.com").locator('.aq-set[role="button"]').count(), 0);
+        const total = await page.evaluate(() => t("Total credits"));
+        const uncapped = row(page, "me@example.com").locator('.aq-set[role="button"]');
+        assert.equal(await uncapped.count(), 1);
+        assert.ok((await uncapped.first().getAttribute("title")).includes(total));
         // the friend's is lifted from its meter
         await still(page, "Friend@Example.com", meter(page, "Friend@Example.com", 0));
         await menu(page).waitFor();
@@ -215,7 +218,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await item(page, w.off).click();
         assert.deepEqual(await posted(posts, n), { id: "codex", account: "Friend@Example.com", window: "credits", cap: 0 });
         await page.waitForFunction(() => !document.querySelector('.editor .acc[data-account-id="Friend@Example.com"] .acap-held'));
-        assert.equal(await row(page, "Friend@Example.com").locator('.aq-set[role="button"]').count(), 0);
+        const cleared = row(page, "Friend@Example.com").locator('.aq-set[role="button"]');
+        assert.equal(await cleared.count(), 1);
+        assert.ok((await cleared.first().getAttribute("title")).includes(total));
         assert.deepEqual(errors, []);
       });
 

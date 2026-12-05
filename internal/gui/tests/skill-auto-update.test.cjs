@@ -94,14 +94,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const box = await row.boundingBox();
         assert(box.x >= 0 && box.x + box.width <= 400, `row out of the window: ${JSON.stringify(box)}`);
 
-        await sw.click();
+        await sw.press("Enter");
         await page.waitForFunction((x) => document.querySelector("#status").textContent.trim() === x, w.on);
         await page.waitForFunction(() => document.querySelector('.lib-skillauto [role="switch"]')?.getAttribute("aria-checked") === "true");
         // a check while it is on says what it updated
         await v.locator(".lib-skillshead .lib-barmore").click();
         await page.locator(".row-menu .rm-item.lib-check").click();
         await page.waitForFunction((x) => document.querySelector("#status").textContent.trim().startsWith(x), w.check);
-        await v.locator('.lib-skillauto [role="switch"]').click();
+        await v.locator('.lib-skillauto [role="switch"]').press("Enter");
         await page.waitForFunction((x) => document.querySelector("#status").textContent.trim() === x, w.off);
         assert.deepEqual(posts, [{ what: "auto-update", body: { on: true } }, { what: "check", body: {} }, { what: "auto-update", body: { on: false } }]);
 

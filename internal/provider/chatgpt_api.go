@@ -72,10 +72,12 @@ const (
 
 var siwcClient = &http.Client{Timeout: 30 * time.Second, CheckRedirect: KeepsCredentials}
 
-// siwcNoUsage is what a ChatGPT API account's usage line says: OpenAI's
-// API tells no plan usage, and the account added as ChatGPT (Codex's
-// backend) does.
-const siwcNoUsage = "a ChatGPT API account's usage isn't told through OpenAI's API, only at " + SIWCUsageURL + "; the same account added as ChatGPT shows it here"
+// siwcNoUsage is what a ChatGPT API account's usage line says when no
+// Codex sign-in of the same ChatGPT account is known (siwcTwin): OpenAI's
+// API tells no plan usage, and Codex's backend does. It used to send the
+// user to add the account again as ChatGPT (tmr11235 on X: signed in to
+// Codex with it already); a Codex sign-in is found by itself now.
+const siwcNoUsage = "a ChatGPT API account's usage isn't told through OpenAI's API, only at " + SIWCUsageURL + "; magpie shows it here while Codex is signed in to the same ChatGPT account"
 
 // ErrSIWCSignIn is an account OpenAI no longer refreshes: it must be
 // signed in again.
@@ -307,7 +309,7 @@ func siwcSignedIn(ctx context.Context, code, clientID, verifier, redirect, nonce
 	forgetAccountCaches()
 	// the account's own list, so the picker has it before its first request
 	if ms, err := siwcFetchModels(ctx, user); err == nil {
-		_ = catalog.SaveLive(ChatGPTAPIID, siwcAPI, ms)
+		_ = siwcSaveList(user, ms)
 	}
 	return user, plan, nil
 }
@@ -585,10 +587,51 @@ func siwcWithCodex(ms []catalog.Model, hidden []string) []catalog.Model {
 		if m.ID == "" || strings.Contains(m.ID, "/") || slices.Contains(hidden, m.ID) || slices.ContainsFunc(ms, func(o catalog.Model) bool { return o.ID == m.ID }) {
 			continue
 		}
-		m.Provider, m.APIs = "openai", []string{string(Responses)}
+		// Codex's tiers are the ChatGPT backend's: OpenAI's API names its
+		// own for the sign-in, or none (siwcTiers)
+		m.Provider, m.APIs, m.Tiers = "openai", []string{string(Responses)}, nil
 		ms = append(ms, m)
 	}
 	return ms
+}
+
+// siwcSaveList keeps the list OpenAI gave user: the subscription's, and
+// the account's own, which says its plan's speeds (siwcTiers), as Codex's
+// accounts keep theirs.
+func siwcSaveList(user string, ms []catalog.Model) error {
+	_ = catalog.SaveLive(accountModels(ChatGPTAPIID, user), siwcAPI, ms)
+	return catalog.SaveLive(ChatGPTAPIID, siwcAPI, ms)
+}
+
+// siwcTiers are the service tiers OpenAI's API serves model at for each
+// ChatGPT API account in use, by its list for the sign-in (#7493): the
+// account's own, else the subscription's last. A tier one of them lacks,
+// or one whose list was never read, is offered on none: a pick may go out
+// on any of them.
+func siwcTiers(model string) []string {
+	var out []string
+	read := false
+	for _, l := range siwcSide() {
+		if !l.On {
+			continue
+		}
+		ms, _, ok := catalog.Live(accountModels(ChatGPTAPIID, l.User))
+		if !ok {
+			if ms, _, ok = catalog.Live(ChatGPTAPIID); !ok {
+				return nil
+			}
+		}
+		var ts []string
+		if i := slices.IndexFunc(ms, func(m catalog.Model) bool { return m.ID == model }); i >= 0 {
+			ts = ms[i].Tiers
+		}
+		if !read {
+			out, read = slices.Clone(ts), true
+			continue
+		}
+		out = slices.DeleteFunc(out, func(t string) bool { return !slices.Contains(ts, t) })
+	}
+	return out
 }
 
 // parseSIWCModels gives the catalog's models to list, and the slugs of
@@ -605,6 +648,9 @@ func parseSIWCModels(b []byte) (out []catalog.Model, hidden []string) {
 			} `json:"supported_reasoning_levels"`
 			Context int `json:"context_window"`
 			Max     int `json:"max_context_window"`
+			Tiers   []struct {
+				ID string `json:"id"`
+			} `json:"service_tiers"`
 		} `json:"models"`
 	}
 	if json.Unmarshal(b, &list) != nil {
@@ -628,6 +674,13 @@ func parseSIWCModels(b []byte) (out []catalog.Model, hidden []string) {
 		}
 		for _, l := range m.Levels {
 			mm.Efforts = append(mm.Efforts, l.Effort)
+		}
+		// the speeds OpenAI serves the model at for this sign-in, as
+		// Codex's list says them (#7493): what siwcTiers offers
+		for _, t := range m.Tiers {
+			if t.ID != "" {
+				mm.Tiers = append(mm.Tiers, t.ID)
+			}
 		}
 		out = append(out, mm)
 	}
@@ -807,7 +860,7 @@ func siwcProvider(l Login) Provider {
 		if err != nil {
 			return nil, err
 		}
-		return ms, catalog.SaveLive(ChatGPTAPIID, siwcAPI, ms)
+		return ms, siwcSaveList(user, ms)
 	}
 	a.explain = siwcExplain
 	return Provider{ID: ChatGPTAPIID, Name: "ChatGPT API", Icon: "openai", Responses: siwcAPI,
@@ -829,12 +882,13 @@ func SIWCForTest(issuer, api string) func() {
 	return func() { siwcIssuer, siwcAuthorizeURL, siwcTokenURL, siwcAPI = oldI, oldA, oldT, oldS }
 }
 
-// siwcAlsoOn is the ChatGPT API accounts in use behind the first.
-func siwcAlsoOn() []Provider {
+// siwcAlsoOn is the ChatGPT API accounts in use behind the first; withOff,
+// those turned off too, marked off.
+func siwcAlsoOn(withOff bool) []Provider {
 	var out []Provider
 	for _, l := range siwcLoginList() {
-		if !l.Active && l.On {
-			out = append(out, siwcProvider(l))
+		if !l.Active && (l.On || withOff) {
+			out = append(out, offIf(siwcProvider(l), !l.On))
 		}
 	}
 	return out

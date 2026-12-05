@@ -173,7 +173,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await auto.locator(".segs .opt", { hasText: w("1 week") }).click();
         await page.waitForFunction(() => document.querySelectorAll("#syncList .row.pref.auto-backup").length > 0);
         assert.deepEqual(posts.at(-1), { action: "set", body: { on: true, hours: 168 } });
-        await rowNamed(w("Versions kept")).locator(".segs .opt", { hasText: "14" }).click();
+        await Promise.all([
+          page.waitForResponse((res) => new URL(res.url()).pathname === "/api/autobackup/set" &&
+            res.request().postDataJSON()?.keep === 14 && res.ok()),
+          rowNamed(w("Versions kept")).locator(".segs .opt", { hasText: "14" }).press("Enter"),
+        ]);
         await page.waitForFunction(() => [...document.querySelectorAll("#syncList .auto-backup .segs .opt.on")].some((o) => o.textContent === "14"));
         assert.deepEqual(posts.at(-1), { action: "set", body: { keep: 14 } });
         await rowNamed(w("Backup folder")).locator("button", { hasText: w("Default") }).click();

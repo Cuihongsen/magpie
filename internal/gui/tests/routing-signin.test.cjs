@@ -57,7 +57,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       t.after(() => browser.close());
       await page.goto("http://magpie.test/?view=providers");
       await page.locator(".row.provider", { hasText: "Claude" }).click();
-      const hint = page.locator(".editor .hint", { hasText: "98%" });
+      const advanced = page.locator(".editor details.advanced");
+      const summary = advanced.locator(":scope > summary");
+      await summary.waitFor();
+      if (!(await advanced.evaluate((details) => details.open))) await summary.press("Enter");
+      const hint = advanced.locator(".hint.expl", { hasText: "98%" });
       await hint.waitFor();
       assert.match(await hint.textContent(), want[lang]);
       assert.deepEqual(errors, []);

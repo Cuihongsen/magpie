@@ -59,6 +59,22 @@ const (
 // "project:" and its key (ProjectOf), an agent's "agent:" and its id.
 const Global = "global"
 
+// GlobalKinds are the kinds a new memory with no scope given holds
+// everywhere: who the user is and how they want things. The others hold
+// in the project they were saved in. memory_save, memdistill and the
+// Memory tab's Add (from /api/memory) all default this way (#8188).
+var GlobalKinds = []string{Profile, Preference, Rule}
+
+// DefaultScope is where a new memory of kind goes when no scope is given:
+// everywhere for GlobalKinds, else p's scope. With no project it holds
+// everywhere.
+func DefaultScope(kind string, p *Project) string {
+	if s := ScopeOf(p); s != "" && !slices.Contains(GlobalKinds, kind) {
+		return s
+	}
+	return Global
+}
+
 // MaxText is the longest a memory's text may be: one fact, not a document.
 const MaxText = 2000
 
@@ -117,8 +133,9 @@ type file struct {
 	// published (Publish): what the agents' instructions are given, which
 	// changes only when the user changes memory or once a day, so an
 	// agent's save doesn't rewrite every agent's instructions mid-session
-	Digest    map[string]string `json:"digest,omitempty"`
-	Published time.Time         `json:"published,omitzero"`
+	Digest      map[string]string `json:"digest,omitempty"`
+	DigestNoWhy bool              `json:"digestNoWhy,omitempty"`
+	Published   time.Time         `json:"published,omitzero"`
 	// Dismissed are the texts (norm) of memories distilled from
 	// conversations that the user deleted or archived, the last
 	// maxDismissed: never proposed again
@@ -140,6 +157,9 @@ type file struct {
 	broken  map[string]bool
 	written map[string]string
 	metaB   []byte
+	// counts are what this change does, counted once it is written
+	// (stats.go)
+	counts *Day
 }
 
 // maxDismissed is how many dismissed texts are kept.
@@ -364,10 +384,12 @@ func Save(in Input, origin string, src *Source, proj *Project) (m *Memory, added
 				o.Edited = t
 			}
 			m = o
+			f.tally().Updated++
 			return nil
 		}
 		m.ID = newID()
 		f.Memories = append(f.Memories, m)
+		f.tally().created(origin)
 		added = true
 		return nil
 	})
@@ -450,6 +472,12 @@ func editIn(f *file, m *Memory, in Input, byUser bool) error {
 	if byUser && (in.Text != nil || in.Kind != nil || in.Scope != nil || in.Why != nil) {
 		c.Origin = FromUser
 	}
+	if !live(&c) {
+		f.leaves(m, map[bool]string{true: ByYou, false: ByAgent}[byUser])
+	}
+	if c.Text != m.Text || c.Kind != m.Kind || c.Scope != m.Scope || c.Why != m.Why || c.Pinned != m.Pinned || !slices.Equal(c.Tags, m.Tags) {
+		f.tally().Updated++
+	}
 	c.Updated = now()
 	if byUser {
 		c.Edited = c.Updated
@@ -464,9 +492,10 @@ func editIn(f *file, m *Memory, in Input, byUser bool) error {
 // passed over; n is how many were changed, and none found is ErrNotFound.
 // A status that isn't one changes nothing.
 func SetStatus(status string, ids ...string) (n int, err error) {
+	picked := setOf(ids)
 	err = change(func(f *file) error {
 		for _, m := range f.Memories {
-			if !slices.Contains(ids, m.ID) {
+			if !picked[m.ID] {
 				continue
 			}
 			if err := editIn(f, m, Input{Status: &status}, true); err != nil {
@@ -485,6 +514,16 @@ func SetStatus(status string, ids ...string) (n int, err error) {
 	return n, err
 }
 
+// setOf is ids as a set: the Memory tab's Select sends every memory
+// listed, and a list scanned once a memory took 18,750 × 18,750 compares.
+func setOf(ids []string) map[string]bool {
+	s := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		s[id] = true
+	}
+	return s
+}
+
 // Forget sets the memory with id aside (archived): out of searches and
 // digests, kept to be brought back.
 func Forget(id string) (*Memory, error) {
@@ -494,10 +533,12 @@ func Forget(id string) (*Memory, error) {
 
 // Remove deletes the memories with ids for good.
 func Remove(ids ...string) error {
+	picked := setOf(ids)
 	return change(func(f *file) error {
 		n := len(f.Memories)
 		f.Memories = slices.DeleteFunc(f.Memories, func(m *Memory) bool {
-			if slices.Contains(ids, m.ID) {
+			if picked[m.ID] {
+				f.leaves(m, ByYou)
 				dismiss(f, m)
 				removed(f, m.ID)
 				return true

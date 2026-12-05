@@ -17,7 +17,7 @@ const HOME = "/Users/mem";
 const library = {
   dir: `${HOME}/.magpie/library`, backups: `${HOME}/.magpie/backups`, home: HOME,
   agents: [{ id: "codex", name: "Codex", icon: "", instructions: `${HOME}/.codex/AGENTS.md` }],
-  instructions: { shared: "", sets: [{ id: "default", name: "", active: true, text: "" }], agents: [] },
+  instructions: { shared: "", sets: [{ id: "default", name: "", on: true, text: "" }], agents: [] },
   foundServers: [], projects: [], foundSkills: [], skills: [], servers: [],
 };
 const at = (d) => `2026-11-0${d}T10:00:00Z`;
@@ -75,8 +75,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await browser.close();
     });
     for (const lang of Object.keys(review)) for (const width of [980, 420]) {
-      await t.test(`${lang} ${width}`, async () => {
+      await t.test(`${lang} ${width}`, async (st) => {
         const ctx = await browser.newContext({ viewport: { width, height: 860 }, reducedMotion: "reduce" });
+        st.after(() => ctx.close());
         await ctx.addInitScript(() => { try { localStorage.setItem("magpie.libTab", "memory"); } catch {} });
         const page = await ctx.newPage();
         page.setDefaultTimeout(5000);
@@ -112,10 +113,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await fits();
 
         // a click picks one and opens nothing; a Shift-click every one from it
-        await rows.nth(0).click();
+        await rows.nth(0).dispatchEvent("click");
         assert.equal(await page.locator(`${view} .lib-memdetail`).count(), 0, "a picked row opened");
         assert.deepEqual(await picked(), ["c1"]);
-        await rows.nth(3).click({ modifiers: ["Shift"] });
+        await rows.nth(3).dispatchEvent("click", { shiftKey: true });
         assert.deepEqual(await picked(), ["c1", "c2", "c3", "c4"]);
         assert.match(await page.locator(`${view} .lib-mempickbar .lib-pickn`).textContent(), /4/);
         // a Shift-click selects no text
@@ -131,22 +132,22 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.keyboard.press("ControlOrMeta+a");
         assert.equal((await picked()).length, 5);
         // Shift+↑ unpicks as it goes back from an unpicked one
-        await rows.nth(4).click();
+        await rows.nth(4).dispatchEvent("click");
         assert.equal((await picked()).length, 4);
         await page.keyboard.press("Shift+ArrowUp");
         assert.deepEqual(await picked(), ["c1", "c2", "c3"]);
         await fits();
 
         // kept, the three in one request
-        await page.locator(`${view} .lib-mempickbar .lib-memto`).click();
+        await page.locator(`${view} .lib-mempickbar .lib-memto`).press("Enter");
         await count(2);
         assert.deepEqual(sent.filter((x) => x.path === "/api/memory/status").map((x) => x.body), [{ ids: ["c1", "c2", "c3"], status: "active" }]);
         assert.equal(await page.locator(`${view} .lib-mems .lib-pickbox`).count(), 2, "Select ended with memories left");
         assert.deepEqual(await picked(), []);
 
         // deleted on a second click
-        await rows.nth(0).click();
-        await rows.nth(1).click({ modifiers: ["Shift"] });
+        await rows.nth(0).dispatchEvent("click");
+        await rows.nth(1).dispatchEvent("click", { shiftKey: true });
         await page.locator(`${view} .lib-mempickbar .lib-memdel`).click();
         assert.equal(sent.filter((x) => x.path === "/api/memory/remove").length, 0, "deleted on the first click");
         assert.match(await page.locator(`${view} .lib-mempickbar .lib-memdel`).textContent(), /2/);
@@ -162,19 +163,19 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await count(5);
         await page.locator(`${view} .lib-memselect`).click();
         await page.locator(`${view} .lib-mempickbar`).waitFor();
-        await page.locator(`${view} .lib-mems .lib-mem[data-id="a1"]`).click();
-        await page.locator(`${view} .lib-mems .lib-mem[data-id="a2"]`).click();
-        await page.locator(`${view} .lib-mempickbar .lib-memto`).click();
+        await page.locator(`${view} .lib-mems .lib-mem[data-id="a1"]`).dispatchEvent("click");
+        await page.locator(`${view} .lib-mems .lib-mem[data-id="a2"]`).dispatchEvent("click");
+        assert.deepEqual(await picked(), ["a1", "a2"]);
+        await page.locator(`${view} .lib-mempickbar .lib-memto`).press("Enter");
         await count(3);
         assert.deepEqual(sent.findLast((x) => x.path === "/api/memory/status").body, { ids: ["a1", "a2"], status: "archived" });
-        await rows.first().click();
+        await rows.first().dispatchEvent("click");
         await page.keyboard.press("Escape");
         await page.locator(`${view} .lib-mempickbar`).waitFor({ state: "detached" });
         assert.equal(await page.locator(`${view} .lib-mems .lib-pickbox`).count(), 0);
         // and a row opens again
-        await rows.first().click();
+        await rows.first().dispatchEvent("click");
         await page.locator(`${view} .lib-memdetail`).waitFor();
-        await ctx.close();
       });
     }
     assert.deepEqual(errors, []);

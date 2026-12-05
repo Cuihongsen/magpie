@@ -37,10 +37,22 @@ function serve(lang, theme) {
 // an icon's state: its box, its colour as sRGB, whether lit, and the
 // colours it is judged against (--muted, its resting ink; --fg, the text's)
 const look = (page, sel) => page.$eval(sel, (ic) => {
-  const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-  const rgb = (v) => { c.clearRect(0, 0, 1, 1); c.fillStyle = "#010203"; c.fillStyle = v; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)]; };
+  const sample = document.createElement("span");
+  sample.hidden = true;
+  document.body.append(sample);
+  const rgb = (value) => {
+    sample.style.color = `color-mix(in srgb, ${value} 100%, black)`;
+    const converted = getComputedStyle(sample).color;
+    const parts = converted.match(/^color\(srgb ([^ )]+) ([^ )]+) ([^ )]+)/);
+    if (!parts) throw new Error(`Could not convert ${value} to sRGB (${converted})`);
+    return parts.slice(1, 4).map((channel) => Math.max(0, Math.min(1, Number(channel))) * 255);
+  };
   const root = getComputedStyle(document.documentElement), b = ic.getBoundingClientRect();
-  return { x: b.left + b.width / 2, y: b.top + b.height / 2, lit: ic.classList.contains("lit"), raw: getComputedStyle(ic).color, color: rgb(getComputedStyle(ic).color), muted: rgb(root.getPropertyValue("--muted").trim()), fg: rgb(root.getPropertyValue("--fg").trim()) };
+  try {
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2, lit: ic.classList.contains("lit"), raw: getComputedStyle(ic).color, color: rgb(getComputedStyle(ic).color), muted: rgb(root.getPropertyValue("--muted").trim()), fg: rgb(root.getPropertyValue("--fg").trim()) };
+  } finally {
+    sample.remove();
+  }
 });
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
@@ -78,9 +90,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     const langs = ["en", "zh", "zh-TW", "ja", "de"];
     for (const [i, lang] of langs.entries()) for (const width of [1024, 1440]) {
       const theme = (i + width) % 2 ? "dark" : "light";
-      await t.test(`${lang} ${width}px ${theme}`, async () => {
+      await t.test(`${lang} ${width}px ${theme}`, { timeout: 90000 }, async (st) => {
         const context = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: theme });
-        t.after(() => context.close());
+        st.after(() => context.close());
         const page = await context.newPage();
         page.setDefaultTimeout(5000);
         page.setDefaultNavigationTimeout(60000);
@@ -94,9 +106,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.waitForTimeout(600); // the list's own unrolling
 
         // a sub-list row with an icon, not the selected one
-        const n = await page.$$eval(".nav-sub > .nav-s", (all) => all.findIndex((b) => !b.classList.contains("cur") && b.querySelector(":scope > svg") && (b.dataset.lampTest = "1")));
-        assert(n >= 0, "a sub-list row with an icon");
-        const row = `.nav-sub > .nav-s[data-lamp-test]`;
+        const tab = await page.$$eval(".nav-sub > .nav-s", (all) => all.find((b) => !b.classList.contains("cur") && b.querySelector(":scope > svg") && b.dataset.of)?.dataset.of);
+        assert(tab, "a sub-list row with an icon");
+        const row = `.nav-sub > .nav-s[data-of="${tab}"]`;
         await lights(page, `${row} > svg`, `${row} > span`, "a sub-list row's icon");
         // a page row's (Providers); Settings' gear is open here, so it is
         // tried from another page below

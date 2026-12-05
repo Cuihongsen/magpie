@@ -79,7 +79,7 @@ async function open(browser, lang, width, keyed) {
   await p.route("**/*", server(lang, asked, keyed));
   await p.goto("http://magpie.test/");
   await p.locator('[data-view="usage"]').first().click();
-  await p.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+  await reader.openUsageTab(p, "requests");
   await p.locator("#ledWrap .led tbody tr").first().waitFor();
   await p.waitForTimeout(300);
   return { ctx, p, errors, asked };

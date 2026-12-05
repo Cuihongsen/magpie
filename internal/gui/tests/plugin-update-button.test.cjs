@@ -48,11 +48,18 @@ const L = {
 };
 
 // what makes a button's size and look
-const look = (b) => b.evaluate((e) => {
-  // offset sizes, as laid out: a list's entrance scale is not the button's size
-  const s = getComputedStyle(e);
-  return { h: e.offsetHeight, w: e.offsetWidth, minW: s.minWidth, pad: s.paddingLeft + " " + s.paddingRight, font: s.fontSize + " " + s.fontWeight, radius: s.borderRadius, margin: s.margin, bg: s.backgroundColor, ring: s.boxShadow, color: s.color };
-});
+async function look(button) {
+  for (const deadline = Date.now() + 5000; Date.now() < deadline;) {
+    const reading = await button.evaluateAll(([e]) => {
+      if (!e?.offsetHeight) return null;
+      const s = getComputedStyle(e);
+      return { h: e.offsetHeight, w: e.offsetWidth, minW: s.minWidth, pad: s.paddingLeft + " " + s.paddingRight, font: s.fontSize + " " + s.fontWeight, radius: s.borderRadius, margin: s.margin, bg: s.backgroundColor, ring: s.boxShadow, color: s.color };
+    });
+    if (reading) return reading;
+    await button.page().waitForTimeout(30);
+  }
+  throw new Error(`button was not laid out: ${button}`);
+}
 
 function sameSize(got, want, what) {
   assert.equal(got.h, want.h, what + ": height");

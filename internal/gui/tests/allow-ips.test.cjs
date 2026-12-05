@@ -15,7 +15,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { watchSettingsReads, settingsDrawn } = require("./reader.cjs");
+const { watchSettingsReads, settingsDrawn, reach } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 
@@ -176,8 +176,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
         // added from the field, two at once: saved as the gateway cleaned them
         await field.fill("203.0.113.50, 10.1.2.3/8");
+        const add = row.locator("button", { hasText: w.add });
+        await reach(page, add);
         let before = await scroll();
-        await row.locator("button", { hasText: w.add }).click();
+        await add.click();
         await box.locator(".allow-ip-row .name", { hasText: "10.0.0.0/8" }).waitFor();
         assert.deepEqual(posts.at(-1), ["203.0.113.50", "10.1.2.3/8"]);
         assert.equal(await row.locator("input").inputValue(), "", "the field is left empty for the next one");
@@ -232,7 +234,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const row = box.locator(".rule-row");
       await row.waitFor();
       await row.locator("input").fill("172.16.0.0/12");
-      await row.locator("button", { hasText: zh.add }).click();
+      await row.locator("button", { hasText: zh.add }).press("Enter");
       // only this one: the old address taken away leaves the page out
       await box.locator(".allow-ip-row", { hasText: "172.16.0.0/12" }).waitFor();
       // scrolled with the wheel, as a reader would, until both rows show
@@ -243,7 +245,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.mouse.wheel(0, 120);
         await page.waitForTimeout(30);
       }
-      await box.locator(".allow-ip-row").filter({ hasText: "203.0.113.50" }).locator("button").click();
+      const remove = box.locator(".allow-ip-row").filter({ hasText: "203.0.113.50" }).locator("button");
+      await reach(page, remove);
+      await remove.click();
       // the refusal names the address magpie sees the page from
       // (Mathresearcher on Discord: which one?), in the page's language
       const says = await page.evaluate((s) => t(s, { addr: "203.0.113.50" }), en.shutOut);

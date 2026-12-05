@@ -76,7 +76,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const over = await page.evaluate((r) => [...document.querySelectorAll(r + " .ag-stale-copy, " + r + " .ag-stale-copy *")].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > document.documentElement.clientWidth).map((e) => e.className || e.tagName), row);
         assert.deepEqual(over, []);
         // told: the lines go with the warning
-        await page.locator(`${row} .ag-warn button`).click();
+        await page.locator(`${row} .ag-warn button`).press("Enter");
         await page.waitForFunction((r) => !document.querySelector(r + " .ag-stale-copy"), row);
         assert.deepEqual(errors, []);
       });
@@ -184,7 +184,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // in the line, inside the window
         const box = await go.boundingBox();
         assert.ok(box.x + box.width <= width, "past the window");
-        await go.click();
+        await go.press("Enter");
         await page.waitForFunction((r) => document.querySelectorAll(r + " .ag-stale-copy").length === 1, row);
         assert.deepEqual(asked, ["POST"]);
         assert.equal(await page.locator("#status").textContent(), restarted[lang]);

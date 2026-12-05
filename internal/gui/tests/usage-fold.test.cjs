@@ -306,12 +306,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // an account's bars: what follows its row; a card without accounts: its bars
       const bars = [...box.querySelectorAll(".subscription-account")].map((a) => a.nextElementSibling);
       for (const c of box.children) if (!c.querySelector(".subscription-account")) bars.push(c.querySelector(".quota-windows"));
-      return { all: bars.length, shown: bars.filter((b) => b.offsetParent).length, onScreen: bars.filter((b) => b.offsetParent && b.getBoundingClientRect().bottom <= innerHeight).length };
+      const shown = bars.filter((bar) => bar.offsetParent);
+      const bottoms = shown.map((bar) => bar.getBoundingClientRect().bottom).sort((a, b) => a - b);
+      return { all: bars.length, shown: shown.length, onScreen: bottoms.filter((bottom) => bottom <= innerHeight).length, columns: getComputedStyle(box).gridTemplateColumns, bottoms };
     });
     const s = await seen();
     assert.equal(s.all, 29);
     assert.equal(s.shown, 29, "every account's bars are on the page, none behind a button");
     // before the curves (9ccabdfb^) 15 were; v0.1.752 showed 12, and 12 more only behind buttons
-    assert.ok(s.onScreen >= 15, `as many accounts on the first screen as before the curves: ${s.onScreen} of 29`);
+    assert.ok(s.onScreen >= 15, `as many accounts on the first screen as before the curves: ${s.onScreen} of 29 (${s.columns}; bottoms ${s.bottoms.map(Math.round).join(", ")})`);
   });
 }

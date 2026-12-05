@@ -16,7 +16,7 @@ const totals = (rows) => ({
   cache_read: rows.reduce((n, r) => n + (r.cache_read || 0), 0), cache_write: 0, reasoning: 0,
   cost: rows.reduce((n, r) => n + r.cost, 0), unpriced: 0,
 });
-function fixture(lang, theme, posts, requests) {
+function fixture(lang, theme, posts, requests, routingGroups) {
   const relay = {
     id: "relay", name: "Relay", icon: "generic", chat: "https://relay.example/v1", responses: "", anthropic: "",
     models: [{ id: "m", name: "Model", on: true }], agents: [], fallback: [], headers: {}, routing: "", catalog: "",
@@ -69,7 +69,7 @@ function fixture(lang, theme, posts, requests) {
       return json(providers);
     }
     if (url.pathname === "/api/usage/quotas") return json([]);
-    if (url.pathname === "/api/usage") return json({ ...totals(rows), callerKeys: callerKeys(), agents: [], models: [], series: [], bucket: "day", path: "~/.config/magpie/usage.jsonl" });
+    if (url.pathname === "/api/usage") return json({ ...totals(rows), callerKeys: callerKeys(), routingGroups: routingGroups || [{ id: "primary", name: "Primary", ...totals(rows.slice(0, 1)) }], agents: [], models: [], series: [], bucket: "day", path: "~/.config/magpie/usage.jsonl" });
     if (url.pathname === "/api/usage/requests") { requests.push(url.searchParams); return json(ledger(url.searchParams)); }
     if (url.pathname === "/api/usage/requests/export") {
       requests.push(Object.assign(url.searchParams, { method: req.method() }));
@@ -82,6 +82,54 @@ function fixture(lang, theme, posts, requests) {
 }
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
+  const groupTab = { en: "Routing group usage", zh: "路由组用量", "zh-TW": "路由組用量", ja: "ルーティンググループ使用量", de: "Nutzung der Routing-Gruppen" };
+  for (const lang of ["en", "zh", "zh-TW", "ja", "de"]) {
+    test(`${engine} ${lang}: show routing group usage`, async (t) => {
+      const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
+      t.after(() => browser.close());
+      const page = await (await browser.newContext({ viewport: { width: 1000, height: 740 }, reducedMotion: "reduce" })).newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.route("**/*", fixture(lang, "light", [], []));
+      await page.goto("http://magpie.test/?view=usage");
+      await page.locator("#usageRoutingGroups .row").first().waitFor();
+      assert.deepEqual(await page.locator("#usageRoutingGroups .name").allTextContents(), ["Primary"]);
+      assert.equal(await page.locator("#usageRoutingGroups .row").count(), 1);
+      await page.locator(":is(#usageTab .opt, .nav-s):visible", { hasText: groupTab[lang] }).click();
+      await page.locator("#usageGroupList .row").first().waitFor();
+      assert.equal(await page.locator("#groupsPane").isVisible(), true);
+      assert.deepEqual(await page.locator("#usageGroupList .name").allTextContents(), ["Primary"]);
+      assert.equal(await page.locator("#usageGroupList .row").count(), 1);
+      assert.deepEqual(errors, []);
+    });
+  }
+  // The tab's totals, one bar of every group's share and a legend naming
+  // each, the rows carrying the same colours.
+  test(`${engine} en: routing group usage splits the tokens by group`, async (t) => {
+    const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
+    t.after(() => browser.close());
+    const page = await (await browser.newContext({ viewport: { width: 1000, height: 740 }, reducedMotion: "reduce" })).newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const groups = [
+      { id: "primary", name: "Primary", calls: 3, input: 3000, output: 300, cache_read: 1000, cache_write: 0, cost: 0.6, errors: 0, unpriced: 0 },
+      { id: "secondary", name: "Secondary", calls: 1, input: 1000, output: 100, cache_read: 0, cache_write: 0, cost: 0.2, errors: 0, unpriced: 0 },
+    ];
+    await page.route("**/*", fixture("en", "light", [], [], groups));
+    await page.goto("http://magpie.test/?view=usage");
+    await page.locator(":is(#usageTab .opt, .nav-s):visible", { hasText: groupTab.en }).click();
+    await page.locator("#usageGroupList .row").first().waitFor();
+    assert.equal(await page.locator("#groupsPane").isVisible(), true);
+    assert.equal(await page.locator("#usageGroupStats .kpi").count(), 4);
+    assert.equal(await page.locator("#usageGroupStats .kpi b").first().textContent(), "4.4K");
+    assert.equal(await page.locator("#usageGroupMix").isVisible(), true);
+    assert.equal(await page.locator("#usageGroupMix .grp-mix-bar i").count(), 2);
+    assert.deepEqual(await page.locator("#usageGroupMix .grp-mix-key .nm").allTextContents(), ["Primary", "Secondary"]);
+    assert.deepEqual(await page.locator("#usageGroupMix .grp-mix-key .pc").allTextContents(), ["75%", "25%"]);
+    assert.deepEqual(await page.locator("#usageGroupList .name").allTextContents(), ["Primary", "Secondary"]);
+    assert.equal(await page.locator("#usageGroupList .grp-dot").count(), 2);
+    assert.deepEqual(errors, []);
+  });
   for (const lang of ["en", "zh"]) {
     test(`${engine} ${lang}: manage keys and inspect their separate usage`, async (t) => {
       const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
@@ -93,8 +141,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       page.on("pageerror", (e) => errors.push(e.message));
       await page.route("**/*", fixture(lang, "light", posts, requests));
       const w = lang === "zh"
-        ? { addButton: "添加", first: "设为首选", remove: "移除", failed: "失败", all: "全部网关密钥" }
-        : { addButton: "Add", first: "Make first", remove: "Remove", failed: "Failed", all: "All gateway keys" };
+        ? { addButton: "添加", first: "设为首选", remove: "移除", failed: "失败", all: "全部网关密钥", requests: "请求", groups: "路由组用量" }
+        : { addButton: "Add", first: "Make first", remove: "Remove", failed: "Failed", all: "All gateway keys", requests: "Requests", groups: "Routing group usage" };
       await page.goto("http://magpie.test/?view=providers");
       await page.locator(".row.provider", { hasText: "Relay" }).click();
       assert.equal(await page.locator(".accts .acc:not(.add):not(.keys-copy-all)").count(), 2);
@@ -127,15 +175,17 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await confirmation.getByRole("button", { name: w.remove, exact: true }).click();
       await page.waitForFunction(() => ![...document.querySelectorAll(".accts .acc")].some((r) => r.textContent.includes("Backup")));
 
-      await page.locator("#modal").getByRole("button", { name: lang === "zh" ? "取消" : "Cancel", exact: true }).click();
+      await page.locator("#modal .bar .ed-cancel").click();
       await page.locator("#modal").waitFor({ state: "hidden" });
       await page.locator('nav [data-view="usage"]').click();
+      await page.locator("#usageRoutingGroups .row").first().waitFor();
+      assert.deepEqual(await page.locator("#usageRoutingGroups .name").allTextContents(), ["Primary"]);
       await page.locator("#usageKeys .row").first().waitFor();
       assert.deepEqual(await page.locator("#usageKeys .name").allTextContents(), ["Server", "Laptop"]);
       assert.deepEqual(await page.locator("#usageKeys .num b").allTextContents(), ["2.2K", "1.1K"]);
       assert.deepEqual(await page.locator("#usageKeys .cost").allTextContents(), ["$0.400", "$0.200"]);
       assert(!/Workspace|Personal/.test(await page.locator("#usageKeys").textContent()));
-      await page.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+      await page.locator(":is(#usageTab .opt, .nav-s):visible", { hasText: w.requests }).click();
       await page.locator(".led tbody tr").first().waitFor();
       assert.equal(await page.locator(".led tbody tr").first().locator("td").nth(3).textContent(), "Relay · relay.example");
       assert((await page.locator(".led tbody tr").first().locator("td").nth(3).getAttribute("title")).includes("relay.example"));

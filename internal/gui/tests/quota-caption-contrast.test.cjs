@@ -52,7 +52,14 @@ function serve(lang, theme, web) {
 
 // each element's contrast against the first opaque background behind it
 const ratios = ([card, sels]) => {
-  const rgb = (s) => { const m = s.match(/[\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m[3] ?? 1 }; };
+  const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const rgb = (color) => {
+    canvas.clearRect(0, 0, 1, 1);
+    canvas.fillStyle = color;
+    canvas.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data;
+    return { r, g, b, a: a / 255 };
+  };
   const lum = ({ r, g, b }) => { const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
   const bgOf = (e) => { for (let x = e; x; x = x.parentElement) { const c = rgb(getComputedStyle(x).backgroundColor); if (c.a > 0.5) return c; } return { r: 255, g: 255, b: 255 }; };
   const out = [];
@@ -61,16 +68,24 @@ const ratios = ([card, sels]) => {
       if (!e.getClientRects().length || !e.textContent.trim()) continue;
       let op = 1;
       for (let x = e; x; x = x.parentElement) op *= parseFloat(getComputedStyle(x).opacity);
-      const fg = rgb(getComputedStyle(e).color), bg = bgOf(e), a = fg.a * op;
+      const color = getComputedStyle(e).color;
+      const fg = rgb(color), bg = bgOf(e), a = fg.a * op;
       const mix = { r: fg.r * a + bg.r * (1 - a), g: fg.g * a + bg.g * (1 - a), b: fg.b * a + bg.b * (1 - a) };
       const L1 = lum(mix), L2 = lum(bg);
-      out.push({ sel, text: e.textContent.trim().slice(0, 24), ratio: (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05) });
+      out.push({ sel, text: e.textContent.trim().slice(0, 24), color, opacity: op, bg, ratio: (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05) });
     }
   }
   return out;
 };
 
 const captions = [".quota-reset", ".qc-range", ".qc-axis", ".qc-pace", ".quota-read", ".quota-labels"];
+
+const waitForOpaque = (page, selector) => page.waitForFunction((selector) => {
+  const caption = document.querySelector(selector);
+  if (!caption) return false;
+  for (let node = caption; node; node = node.parentElement) if (Number(getComputedStyle(node).opacity) < 0.99) return false;
+  return true;
+}, selector);
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   test(`${engine}: a usage card's captions read at 4.5:1 on the card, below its figures`, async (t) => {
@@ -89,9 +104,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.route("**/*", serve(lang, theme, true));
           await page.goto("http://magpie.test/?view=usage");
           await page.locator(".subscription-card .quota-curve").first().waitFor();
+          await waitForOpaque(page, ".subscription-card .quota-reset");
           const caps = await page.evaluate(ratios, [".subscription-card", captions]);
           for (const sel of [".quota-reset", ".qc-range", ".qc-axis"]) assert.ok(caps.some((c) => c.sel === sel), `${where}: ${sel} shows`);
-          for (const c of caps) assert.ok(c.ratio >= 4.5, `${where}: ${c.sel} "${c.text}" reads at ${c.ratio.toFixed(2)}:1`);
+          for (const c of caps) assert.ok(c.ratio >= 4.5, `${where}: ${c.sel} "${c.text}" reads at ${c.ratio.toFixed(2)}:1 (${JSON.stringify(c)})`);
           const [fig] = await page.evaluate(ratios, [".subscription-card", [".quota-n"]]);
           assert.ok(fig, `${where}: a figure shows`);
           for (const c of caps) assert.ok(fig.ratio > c.ratio + 1.5, `${where}: the figure (${fig.ratio.toFixed(2)}:1) stands above ${c.sel} (${c.ratio.toFixed(2)}:1)`);
@@ -107,6 +123,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await panel.route("**/*", serve(lang, theme, false));
         await panel.goto("http://magpie.test/?mode=panel");
         await panel.locator(".pq-card .pq-sub").first().waitFor();
+        await waitForOpaque(panel, ".pq-card .pq-sub");
         const pcaps = await panel.evaluate(ratios, [".pq-card", [".pq-sub", ".pq-rn"]]);
         assert.ok(pcaps.length, `${theme} ${lang} panel: a caption shows`);
         for (const c of pcaps) assert.ok(c.ratio >= 4.5, `${theme} ${lang} panel: ${c.sel} "${c.text}" reads at ${c.ratio.toFixed(2)}:1`);

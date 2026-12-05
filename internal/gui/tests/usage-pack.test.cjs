@@ -160,7 +160,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.deepEqual(cards.map((c) => c.key), ["claude", "opencode-zen-free", "codex"], "the order on the page is the user's");
         sound(cards, `zen ${width}px`);
         const [claude, z] = cards;
-        assert.ok(z.h < 60, `${width}px: the Zen card is a head's height: ${JSON.stringify(z)}`);
+        assert.equal(await page.locator('.subscription-card[data-key="opencode-zen-free"] .quota-track:visible').count(), 0, `${width}px: the Zen card has no quota windows`);
         assert.ok(claude.h > z.h + 40, `${width}px: Claude's card is taller than Zen's: ${JSON.stringify(cards)}`);
         if (z.x !== claude.x) assert.ok(z.bottom < claude.bottom - 40, `${width}px: Zen beside Claude ends at its own content: ${JSON.stringify(cards)}`);
       }

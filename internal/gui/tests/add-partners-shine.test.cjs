@@ -16,6 +16,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const partners = [
@@ -100,6 +101,12 @@ const block = (page) => page.locator("#addSheet .kind").first().evaluate(async (
 async function open(page) {
   await page.locator("#addProvider").click();
   await page.locator("#addSheet .tile").first().waitFor();
+  const heading = page.locator("#addSheet .kind").first();
+  await heading.evaluate(async (element) => {
+    await Promise.all(element.closest("#addSheet").getAnimations()
+      .map((animation) => animation.finished.catch(() => {})));
+  });
+  if (!(await page.locator("#addSheet .kind.lit").first().isVisible())) await reach(page, heading);
   await page.locator("#addSheet .kind.lit").first().waitFor();
 }
 

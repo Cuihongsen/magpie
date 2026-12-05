@@ -86,21 +86,17 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.route("**/*", serve(lang));
           try {
             await page.goto("http://magpie.test/?view=usage");
-            await page.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+            await reader.openUsageTab(page, "requests");
             const rows = page.locator(".led tbody tr.led-row");
             await rows.nth(ROWS.length - 1).waitFor({ timeout: 15000 });
             const n = (v) => v.toLocaleString(LOCALE[lang]);
             const top = () => page.locator("#view-usage").evaluate((v) => v.scrollTop);
             const detail = async (i) => {
-              await reader.inView(page, rows.nth(i));
-              // clear of the sticky sideways scroll bar at the view's foot
-              const v = await page.locator("#view-usage").boundingBox(), b = await rows.nth(i).boundingBox();
-              if (b.y + b.height > v.y + v.height - 48) {
-                await page.mouse.wheel(0, 120);
-                await page.waitForTimeout(300);
-              }
+              await reader.reach(page, rows.nth(i));
               const was = await top(), at = await page.evaluate(() => [scrollX, scrollY]);
-              const box = await reader.openRequest(page, rows.nth(i));
+              await rows.nth(i).press("Enter");
+              const box = page.locator("#ledReqPane .led-detail");
+              await box.waitFor();
               assert.deepEqual(await page.evaluate(() => [scrollX, scrollY]), at);
               const got = await box.evaluate((b, dt) => {
                 const d = [...b.querySelectorAll("dt")].find((x) => x.textContent === dt);

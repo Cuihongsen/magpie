@@ -13,7 +13,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { watchSettingsReads, settingsDrawn, wheelTo } = require("./reader.cjs");
+const { watchSettingsReads, settingsDrawn, watchViewScroll, wheelTo } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 
@@ -96,6 +96,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await browser.close();
         });
         await watchSettingsReads(page);
+        await watchViewScroll(page, "view-settings", "bareIdsRow");
         await page.goto("http://magpie.test/?view=settings&tab=network");
         await settingsDrawn(page);
         const segs = page.locator("#bareIdsSegs .opt");
@@ -122,27 +123,33 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // under the header, and the click was on a control out of sight,
         // which the page brought back into view as it took focus, #2370)
         await wheelTo(page, segs.nth(1), 200);
+        await page.waitForFunction(() => !readerTurn());
         const before = await view(page);
         assert(before > 0, "the settings list must scroll to the row");
-        await segs.nth(1).click();
-        await page.locator("#bareIdsSegs .opt.on", { hasText: w.on }).waitFor();
-        await page.waitForTimeout(400);
-        assert.equal(await view(page), before, "the click scrolled the page");
+        const pick = async (index, label) => {
+          await Promise.all([
+            page.waitForResponse((res) => res.url().endsWith("/api/settings/bare-ids") && res.ok()),
+            segs.nth(index).click(),
+          ]);
+          await page.waitForFunction(() => !prefsBusy);
+          await page.locator("#bareIdsSegs .opt.on", { hasText: label }).waitFor();
+          await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          const after = await view(page);
+          if (after !== before) console.log(await page.evaluate(() => JSON.stringify(viewScrollTrace.slice(-30))));
+          assert.equal(after, before, "the click scrolled the page");
+        };
+        await pick(1, w.on);
         assert.deepEqual(posted, [["bare-ids", { on: true, only: false }]]);
 
         // bare ids alone: Only lights, and alone
-        await segs.nth(2).click();
-        await page.locator("#bareIdsSegs .opt.on", { hasText: w.only }).waitFor();
+        await pick(2, w.only);
         assert.equal(await page.locator("#bareIdsSegs .opt.on").count(), 1);
         assert.deepEqual(posted.at(-1), ["bare-ids", { on: true, only: true }]);
-        assert.equal(await view(page), before, "the click scrolled the page");
 
         // back off
-        await segs.nth(0).click();
-        await page.locator("#bareIdsSegs .opt.on", { hasText: w.off }).waitFor();
+        await pick(0, w.off);
         assert.deepEqual(posted.at(-1), ["bare-ids", { on: false, only: false }]);
         assert.equal(posted.length, 3);
-        assert.equal(await view(page), before, "the click scrolled the page");
         assert.deepEqual(errors, []);
       });
     }

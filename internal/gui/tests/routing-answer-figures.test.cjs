@@ -90,10 +90,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         page.on("pageerror", (error) => errors.push(error.message));
         const live = { pending: [], queued: [], seq: 0 };
         await page.route("**/*", serve(lang, live));
-        const send = (...routes) => {
-          const d = { mine: true, now: new Date().toISOString(), seq: ++live.seq, totals: { requests: live.seq, rerouted: 0, errors: 0 }, routes };
+        const send = async (...routes) => {
+          const seq = ++live.seq;
+          const d = { mine: true, now: new Date().toISOString(), seq, totals: { requests: seq, rerouted: 0, errors: 0 }, routes: routes.map((route) => ({ ...route, seq })) };
           const r = live.pending.shift();
-          if (r) r.fulfill({ json: d }); else live.queued.push(d);
+          if (r) await r.fulfill({ json: d }); else live.queued.push(d);
         };
         const say = (key, vars = {}) => page.evaluate(([lang, key, vars]) => {
           const s = (lang !== "en" && I18N[lang]?.[key]) || key;
@@ -116,14 +117,31 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             w: Math.round(box.getBoundingClientRect().width),
           };
         });
-        await page.goto("http://magpie.test/?view=routing");
+        const waitForAnswer = async (account) => {
+          try {
+            await page.waitForFunction((text) => document.querySelector(".rt-cap .rt-done .who")?.textContent.includes(text), account);
+          } catch (error) {
+            const stage = await page.evaluate(() => ({
+              hidden: document.hidden,
+              caption: document.querySelector(".rt-cap")?.textContent,
+              rows: document.querySelector(".rt-accts")?.textContent,
+            }));
+            throw new Error(`Expected ${account} in the routing answer: ${JSON.stringify({ stage, errors, seq: live.seq, queued: live.queued.length, pending: live.pending.length })}`, { cause: error });
+          }
+        };
+        await Promise.all([
+          page.waitForRequest((request) => {
+            const url = new URL(request.url());
+            return url.pathname === "/api/gateway/trace" && url.searchParams.has("wait");
+          }),
+          page.goto("http://magpie.test/?view=routing"),
+        ]);
         await page.waitForFunction(() => document.querySelector(".rt-cap"));
-        await page.waitForTimeout(300); // the first trace in, the long poll waiting
 
-        send(first(false));
+        await send(first(false));
         await page.waitForTimeout(1500);
-        send(first(true));
-        await page.waitForFunction(() => document.querySelector(".rt-cap .rt-done .who")?.textContent.includes("me@example.com"));
+        await send(first(true));
+        await waitForAnswer("me@example.com");
         const a = await card();
         assert.equal(a.mdl, M);
         assert.equal(a.eff, "high");
@@ -146,10 +164,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // the whole sentence in the list of steps still
         assert.ok(a.tip.length > 20);
 
-        send(second(false));
+        await send(second(false));
         await page.waitForTimeout(1500);
-        send(second(true));
-        await page.waitForFunction(() => document.querySelector(".rt-cap .rt-done .who")?.textContent.includes("a-much-longer-name"));
+        await send(second(true));
+        await waitForAnswer("a-much-longer-name");
         const b = await card();
         assert.equal(b.eff, "low");
         assert.deepEqual(b.figs.map((f) => f[2]), [false, false, true, true, true], JSON.stringify(b.figs));

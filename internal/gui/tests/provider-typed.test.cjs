@@ -20,8 +20,9 @@ const relay = {
   balanceToken: { takes: false, set: false }, proxy: "",
 };
 
-function serve(lang, calls) {
-  const providers = { providers: [relay], presets: [{ id: "relay", name: "Relay", icon: "generic", chat: relay.chat, added: true }], excluded: [], gateway: { running: true, window: true } };
+function serve(lang, calls, fixture) {
+  const currentRelay = () => fixture.savedKey ? relay : { ...relay, key: { set: false, masked: "" }, keyList: [] };
+  const providers = { presets: [{ id: "relay", name: "Relay", icon: "generic", chat: relay.chat, added: true }], excluded: [], gateway: { running: true, window: true } };
   const state = { agents: [], profiles: [], settings: { lang, theme: "light" } };
   return async (route) => {
     const url = new URL(route.request().url());
@@ -29,12 +30,12 @@ function serve(lang, calls) {
     if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:"${lang}",theme:"light",web:true};` });
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return json(state);
-    if (url.pathname === "/api/providers") return json(providers);
+    if (url.pathname === "/api/providers") return json({ ...providers, providers: [currentRelay()] });
     if (url.pathname === "/api/groups") return json({ groups: [] });
     if (url.pathname.startsWith("/api/provider/")) {
       const body = route.request().postDataJSON();
       calls.push([url.pathname.slice(14), body]);
-      if (url.pathname === "/api/provider/models") return json({ count: 1, provider: relay });
+      if (url.pathname === "/api/provider/models") return json({ count: 1, provider: currentRelay() });
       if (url.pathname === "/api/provider/test") return json({ results: body.test ? body.test.map((model) => ({ ok: true, ms: 9, model })) : [{ protocol: "chat", ok: true, ms: 9, model: "gpt-5.1" }] });
     }
     if (url.pathname.startsWith("/api/")) return json({});
@@ -60,14 +61,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       page.setDefaultNavigationTimeout(60000);
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
-      const calls = [];
-      await page.route("**/*", serve(lang, calls));
+      const calls = [], fixture = { savedKey: false };
+      await page.route("**/*", serve(lang, calls, fixture));
       await page.goto("http://magpie.test/?view=providers");
       const missing = await page.evaluate((w) => Object.values(w).filter((s) => /[a-z]/i.test(s) && !I18N.zh[s] && !["optional"].includes(s)), words.en);
       if (lang === "en") assert.deepEqual(missing, [], "every string has its Chinese");
       await page.locator(".row.provider", { hasText: "Relay" }).click();
       const ed = page.locator(".editor");
-      const key = ed.locator('input[type="password"]').first();
+      const key = ed.locator('.pair:has(.key-count) > input[type="password"]');
       await key.fill("sk-new-typed");
       const wait = async (n) => { for (let i = 0; i < 60 && calls.length < n; i++) await page.waitForTimeout(50); };
       const form = (b) => ({ typed: b.typed, key: b.key, chat: b.chat, headers: b.headers });
@@ -79,7 +80,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.deepEqual(form(calls[0][1]), want, "Fetch models asks with the form");
       await page.waitForTimeout(200);
       assert.ok(await ed.isVisible(), "the editor stays open");
-      assert.equal(await ed.locator('input[type="password"]').first().inputValue(), "sk-new-typed", "the key stays typed");
+      assert.equal(await key.inputValue(), "sk-new-typed", "the key stays typed");
 
       await ed.locator(".mfoot").getByRole("button", { name: w.all, exact: true }).click();
       await wait(2);
@@ -99,6 +100,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.ok(await ed.isVisible());
 
       // a provider's new key: the key is focused, the name is optional
+      fixture.savedKey = true;
+      await page.goto("http://magpie.test/?view=providers");
+      await page.locator(".row.provider", { hasText: "Relay" }).click();
       await ed.getByRole("button", { name: w.addKey }).click();
       const box = page.locator(".editor .acc.adding");
       await box.waitFor();

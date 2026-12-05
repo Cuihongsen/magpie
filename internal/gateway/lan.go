@@ -34,10 +34,30 @@ import (
 // while shared too: sharing asks remote callers for a gateway key, and
 // never widens the listener past the address the user chose (#1112).
 func listenAddr() string {
-	if s := settings.Load(); s.LAN && pinnedHost() == "" {
-		return "0.0.0.0:" + Port()
+	return listenAddrOf(settings.Load())
+}
+
+func currentListenAddr() (string, error) {
+	if pinnedHost() != "" {
+		return os.Getenv("MAGPIE_ADDR"), nil
 	}
-	return Addr()
+	st, err := settings.LoadCurrent()
+	if err != nil {
+		return "", err
+	}
+	return listenAddrOf(st), nil
+}
+
+func listenAddrOf(st settings.Settings) string {
+	address := st.GatewayAddr()
+	if st.LAN && pinnedHost() == "" {
+		_, port, err := net.SplitHostPort(address)
+		if err != nil {
+			port = strconv.Itoa(settings.DefaultPort)
+		}
+		return net.JoinHostPort("0.0.0.0", port)
+	}
+	return address
 }
 
 // pinnedHost is the host MAGPIE_ADDR names, "" when it isn't set or names
@@ -511,20 +531,43 @@ func (s *Server) Relisten() error {
 	migrateLANKeyBestEffort()
 	s.lnMu.Lock()
 	defer s.lnMu.Unlock()
-	if s.ln == nil {
+	if s.notAccepting.Load() || s.ln == nil && s.lnPending == nil {
 		return nil // not serving
 	}
+	to, err := currentListenAddr()
+	if err != nil {
+		return err
+	}
 	// where it listens now is what a command in another shell is told
-	defer func() { recordListening(s.ln.Addr()) }()
-	to := listenAddr()
-	if s.ln.Addr().String() == to {
+	defer func() {
+		if s.ln != nil {
+			recordListening(s.ln.Addr())
+		} else {
+			forgetListening()
+		}
+	}()
+	if s.lnPending != nil {
+		ln, err := s.listen(to)
+		if err != nil {
+			return err
+		}
+		s.ln = ln
+		close(s.lnPending)
+		s.lnPending = nil
+		return nil
+	}
+	// 0.0.0.0 reads back as [::]: by string it was never the same, and
+	// every look closed and opened the socket again
+	if listensAt(s.ln.Addr(), to) {
 		return nil
 	}
 	was := s.ln.Addr().String()
 	// another port (Settings' port changed): the new one is taken up before
 	// the old one lets go, so one the gateway can't have leaves it serving
 	// where it was
-	if _, p, _ := net.SplitHostPort(was); p != Port() {
+	_, previousPort, _ := net.SplitHostPort(was)
+	_, nextPort, _ := net.SplitHostPort(to)
+	if previousPort != nextPort {
 		ln, err := s.listen(to)
 		if err != nil {
 			return err
@@ -538,14 +581,32 @@ func (s *Server) Relisten() error {
 	s.ln.Close()
 	ln, err := s.listen(to)
 	if err != nil {
-		if ln, _ = s.listen(was); ln == nil {
-			return err
+		restored, restoreErr := s.listen(was)
+		s.ln = restored
+		if restoreErr != nil {
+			s.lnPending = make(chan struct{})
+			return errors.Join(err, restoreErr)
 		}
-		s.ln = ln
 		return err
 	}
 	s.ln = ln
 	return nil
+}
+
+func (s *Server) awaitListener(ctx context.Context) net.Listener {
+	for {
+		s.lnMu.Lock()
+		ln, pending := s.ln, s.lnPending
+		s.lnMu.Unlock()
+		if pending == nil {
+			return ln
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-pending:
+		}
+	}
 }
 
 // lanGuard: a request from an address the allow list (allow.go) leaves out
@@ -635,6 +696,13 @@ func lanGuard(next http.Handler) http.Handler {
 		// and no key (imageTokenAsked); the handler judges the token, and
 		// refuses one that opens nothing as a request without a key
 		if remote && imageTokenAsked(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		// so does an artifact's page an agent on another computer was
+		// given the address of: its id opens it, read-only, without its
+		// store (artifactPageAsked)
+		if remote && artifactPageAsked(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -813,7 +881,7 @@ func identifyCaller(w http.ResponseWriter, r *http.Request) (*http.Request, bool
 		// on every route, from this computer too: a sandbox's agent on
 		// loopback holding a key that has run out is not let on as one
 		// with no key, which would hand it everything its key held it from
-		log.Printf("refused %s %s from %s: %s", r.Method, r.URL.Path, r.RemoteAddr, refused.Why)
+		log.Printf("refused %s %s from %s: %s", r.Method, r.URL.Path, PeerText(r), refused.Why)
 		writeError(w, provider.Chat, http.StatusUnauthorized, refused.Why)
 		return r, false
 	}
@@ -827,7 +895,7 @@ func identifyCaller(w http.ResponseWriter, r *http.Request) (*http.Request, bool
 			return r, false
 		}
 		msg := refusedKey(callerKey(r))
-		log.Printf("refused %s %s from %s: %s", r.Method, r.URL.Path, r.RemoteAddr, msg)
+		log.Printf("refused %s %s from %s: %s", r.Method, r.URL.Path, PeerText(r), msg)
 		writeError(w, provider.Chat, http.StatusUnauthorized, msg)
 		return r, false
 	}
@@ -873,7 +941,7 @@ func appendUsage(r *http.Request, rec usage.Record) {
 	who := access.Caller(r.Context())
 	rec.CallerKeyID, rec.CallerKeyName, rec.CallerIssuerID = who.KeyID, who.KeyName, who.IssuerID()
 	rec.Local = local(r)
-	rec.ClientIP = clientIP(r)
+	rec.ClientIP, rec.ClientFwd = clientIP(r), clientFwd(r)
 	if r.Context().Value(observedKey{}) != nil {
 		rec.Watched = true
 	}
@@ -883,6 +951,8 @@ func appendUsage(r *http.Request, rec usage.Record) {
 	}
 	// a relay check reads its calls' rows (relay_check.go)
 	tapUsage(r, rec)
+	// the session's round average on the Sessions page (session_speed.go)
+	sessionPace(r, rec)
 	budget.Append(rec)
 }
 

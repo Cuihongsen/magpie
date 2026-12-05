@@ -318,17 +318,32 @@ func sessionRoutes(mux *http.ServeMux, w Windows) {
 		// (#2261)
 		// find: the words a search found in it, so that the part they
 		// are in is among those read (a long session's is cut)
-		read := sessions.TranscriptOf
-		if find := sessions.NeedleOf(q.Get("find")); find != "" {
+		// after: the parts after the first n, the rest of one that was
+		// cut, which the sheet reads when asked (usrname1833 on Discord)
+		after, _ := strconv.Atoi(q.Get("after"))
+		read := func(s sessions.Session) (sessions.Transcript, error) { return sessions.TranscriptAfter(s, after) }
+		if find := sessions.NeedleOf(q.Get("find")); find != "" && after <= 0 {
 			read = func(s sessions.Session) (sessions.Transcript, error) { return sessions.TranscriptAt(s, find) }
 		}
 		if sub := q.Get("sub"); sub != "" {
-			read = func(s sessions.Session) (sessions.Transcript, error) { return sessions.SubagentTranscript(s, sub) }
+			read = func(s sessions.Session) (sessions.Transcript, error) {
+				return sessions.SubagentTranscriptAfter(s, sub, after)
+			}
 		}
 		t, err := read(s)
 		if err != nil {
 			fail(rw, err)
 			return
+		}
+		// the first read of a long session counts its turns in the whole
+		// file, for the sheet's "turn i / N" (usrname1833 on Discord); a
+		// count that fails leaves N to what was read
+		if after <= 0 {
+			if sub := q.Get("sub"); sub != "" {
+				t, _ = sessions.SubagentCounted(s, sub, t)
+			} else {
+				t, _ = sessions.Counted(s, t)
+			}
 		}
 		writeJSON(rw, t)
 	})
@@ -336,9 +351,11 @@ func sessionRoutes(mux *http.ServeMux, w Windows) {
 	// read from the agent's own file as transcript is: to the browser that
 	// asks (magpie web), which saves it itself, and, in the app, to
 	// Downloads.
+	// only=said keeps only what the user and the agent said, no thinking
+	// or tools (usrname1833 on Discord)
 	mux.HandleFunc("GET /api/sessions/markdown", func(rw http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		stem, md, err := sessionMarkdown(q.Get("agent"), q.Get("id"))
+		stem, md, err := sessionMarkdown(q.Get("agent"), q.Get("id"), keptOf(q.Get("only")))
 		if err != nil {
 			fail(rw, err)
 			return
@@ -349,7 +366,7 @@ func sessionRoutes(mux *http.ServeMux, w Windows) {
 	})
 	mux.HandleFunc("POST /api/sessions/export", func(rw http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		stem, md, err := sessionMarkdown(q.Get("agent"), q.Get("id"))
+		stem, md, err := sessionMarkdown(q.Get("agent"), q.Get("id"), keptOf(q.Get("only")))
 		if err != nil {
 			fail(rw, err)
 			return
@@ -526,7 +543,16 @@ func sessionRoutes(mux *http.ServeMux, w Windows) {
 // transcript reads it: the agent of one that reaches this magpie through a
 // remote magpie ran on another machine, so there is no file of it here, and
 // its download was a 400 "no such session" (akic404 on Discord).
-func sessionMarkdown(agentID, id string) (stem string, md []byte, err error) {
+// keptOf is what an export's only= asks it to keep: "said", what the user
+// and the agent said; anything else, the whole conversation.
+func keptOf(only string) sessions.Kept {
+	if only == "said" {
+		return sessions.KeepSaid
+	}
+	return sessions.KeepAll
+}
+
+func sessionMarkdown(agentID, id string, keep sessions.Kept) (stem string, md []byte, err error) {
 	s, ok := sessions.Find(agentID, id)
 	var t sessions.Transcript
 	if !ok {
@@ -547,9 +573,9 @@ func sessionMarkdown(agentID, id string) (stem string, md []byte, err error) {
 	}
 	var b bytes.Buffer
 	if ok {
-		err = sessions.WriteMarkdown(&b, s, wslName(name, s))
+		err = sessions.WriteMarkdownKept(&b, s, wslName(name, s), keep)
 	} else {
-		err = sessions.WriteGatewayMarkdown(&b, s, name, t)
+		err = sessions.WriteGatewayMarkdownKept(&b, s, name, t, keep)
 	}
 	if err != nil {
 		return "", nil, err
@@ -564,7 +590,11 @@ func sessionMarkdown(agentID, id string) (stem string, md []byte, err error) {
 		}
 		return '-'
 	}, s.Agent+"-"+string(short))
-	return "magpie-session-" + safe, b.Bytes(), nil
+	stem = "magpie-session-" + safe
+	if keep == sessions.KeepSaid {
+		stem += "-messages"
+	}
+	return stem, b.Bytes(), nil
 }
 
 // wslName is an agent's name for a session it ran in a WSL distro, as the
@@ -594,6 +624,30 @@ type statsKept struct {
 	// used is the memo's ask count when this range was last asked: a count,
 	// not a clock, since Windows' clock can give two asks the same time.
 	used uint64
+	// base is what st's gateway sessions were merged onto; nil for stats
+	// kept without one
+	base *statsBase
+}
+
+// statsBase is a range's stats from the session files alone, the native
+// keys the gateway's sessions were told from, and the usage log's version
+// they were merged at. A call written to the log since is merged again at
+// the next ask (gatewayNow), not by a read behind later: Usage › Sessions
+// lists only the stats' keys, and a gateway session's first call, in the
+// list at once, was left out of it until a later poll's read behind had
+// counted it; a Reload asked again only found the read before's (gakiclin1
+// on X).
+type statsBase struct {
+	native     sessions.Stats
+	nativeKeys map[string]bool
+	log        uint64
+	logKnown   bool
+}
+
+// statsMade is a range's stats and what they were made from.
+type statsMade struct {
+	st   sessions.Stats
+	base *statsBase
 }
 
 // statsMemoMost is how many distinct ?days values the memo keeps: each one is
@@ -772,28 +826,59 @@ func statsForGen(days int) (sessions.Stats, uint64) {
 			go func() {
 				defer rest()
 				defer shared()
-				sts := combinedSessionStatsAll(ranges)
+				made := combinedSessionStatsMade(ranges)
 				statsMemo.Lock()
 				for i, o := range kept {
-					if !sameStats(o.st, sts[i]) {
-						o.st, o.gen = sts[i], statsGen.Add(1)
+					if !sameStats(o.st, made[i].st) {
+						o.st, o.gen = made[i].st, statsGen.Add(1)
 					}
+					o.base = made[i].base
 					o.at, o.busy = time.Now(), false
 				}
 				statsMemo.Unlock()
 			}()
 		}
-		st, gen := k.st, k.gen
 		statsMemo.Unlock()
-		return st, gen
+		return gatewayNow(days, k)
 	}
 	statsMemo.Unlock()
-	return keepStats(days, combinedSessionStats(days))
+	return keepStats(days, combinedSessionStatsMade([]int{days})[0])
 }
 
-// keepStats keeps st as days' stats unless another ask kept them first,
+// gatewayNow is k's stats with the gateway's sessions merged again onto
+// the same native ones when a call was written to the usage log since
+// they were merged: what the gateway served is in the log at once, while
+// the session files are read again behind (statsForGen). The merge is
+// outside the memo's lock, which every ask takes, and kept only if no
+// read stored another base meanwhile.
+func gatewayNow(days int, k *statsKept) (sessions.Stats, uint64) {
+	statsMemo.Lock()
+	st, gen, base := k.st, k.gen, k.base
+	statsMemo.Unlock()
+	if base == nil || !base.logKnown {
+		return st, gen
+	}
+	log, known := usage.LogVersion()
+	if !known || log == base.log {
+		return st, gen
+	}
+	next := withGatewaySessions(base.native, days, base.nativeKeys)
+	statsMemo.Lock()
+	defer statsMemo.Unlock()
+	if k.base != base {
+		return k.st, k.gen
+	}
+	if !sameStats(k.st, next) {
+		k.st, k.gen = next, statsGen.Add(1)
+	}
+	k.base = &statsBase{native: base.native, nativeKeys: base.nativeKeys, log: log, logKnown: true}
+	return k.st, k.gen
+}
+
+// keepStats keeps made as days' stats unless another ask kept them first,
 // and gives what is kept.
-func keepStats(days int, st sessions.Stats) (sessions.Stats, uint64) {
+func keepStats(days int, made statsMade) (sessions.Stats, uint64) {
+	st := made.st
 	gen := statsGen.Add(1)
 	statsMemo.Lock()
 	defer statsMemo.Unlock()
@@ -811,7 +896,7 @@ func keepStats(days int, st sessions.Stats) (sessions.Stats, uint64) {
 			delete(statsMemo.m, oldest)
 		}
 		statsMemo.asks++
-		statsMemo.m[days] = &statsKept{at: time.Now(), st: st, gen: gen, used: statsMemo.asks}
+		statsMemo.m[days] = &statsKept{at: time.Now(), st: st, gen: gen, used: statsMemo.asks, base: made.base}
 	}
 	return st, gen
 }
@@ -838,8 +923,8 @@ func warmStats(days ...int) {
 	if len(todo) == 0 {
 		return
 	}
-	for i, st := range combinedSessionStatsAll(todo) {
-		keepStats(todo[i], st)
+	for i, made := range combinedSessionStatsMade(todo) {
+		keepStats(todo[i], made)
 	}
 }
 
@@ -915,17 +1000,34 @@ func combinedSessionStats(days int) sessions.Stats {
 // combinedSessionStatsAll is combinedSessionStats for each of days, the
 // session files read once for all of them.
 func combinedSessionStatsAll(days []int) []sessions.Stats {
-	sts, nativeKeys := statsAndNative(days)
-	for i := range sts {
-		sts[i] = withGatewaySessions(sts[i], days[i], nativeKeys)
+	made := combinedSessionStatsMade(days)
+	sts := make([]sessions.Stats, len(made))
+	for i := range made {
+		sts[i] = made[i].st
 	}
 	return sts
+}
+
+// combinedSessionStatsMade is combinedSessionStatsAll with what each
+// range's stats were made from. The log's version is read first: a call
+// written while the files are read is merged again at the next ask.
+func combinedSessionStatsMade(days []int) []statsMade {
+	log, known := usage.LogVersion()
+	sts, nativeKeys := statsAndNative(days)
+	made := make([]statsMade, len(sts))
+	for i := range sts {
+		made[i] = statsMade{
+			st:   withGatewaySessions(sts[i], days[i], nativeKeys),
+			base: &statsBase{native: sts[i], nativeKeys: nativeKeys, log: log, logKnown: known},
+		}
+	}
+	return made
 }
 
 func withGatewaySessions(st sessions.Stats, days int, nativeKeys map[string]bool) sessions.Stats {
 	var since time.Time
 	if days > 0 && st.From != "" {
-		since, _ = time.ParseInLocation(time.DateOnly, st.From, time.Local)
+		since, _ = time.ParseInLocation(time.DateOnly, st.From, sessions.Local())
 	}
 	gs, gd := usage.GatewaySessionWindowExcept(since, nativeKeys)
 	ext := make([]sessions.ExternalSession, 0, len(gs))
@@ -1069,6 +1171,10 @@ func coldTurn(h http.HandlerFunc) http.HandlerFunc {
 			case coldTurns.turn <- struct{}{}:
 				defer coldTurnDone()
 			case <-t.C:
+			case <-r.Context().Done():
+				// the reader went while it waited: nothing to read for it
+				t.Stop()
+				return
 			}
 			t.Stop()
 		}

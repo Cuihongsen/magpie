@@ -12,6 +12,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { inEditor } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const until = new Date(Date.now() + 10 * 60e3).toISOString();
@@ -50,6 +51,7 @@ function serve(lang, posts) {
     if (url.pathname === "/api/providers") return json(providers);
     if (url.pathname === "/api/groups") return json({ groups: [] });
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
+    if (url.pathname === "/api/update/using") return route.fulfill({ status: 204 });
     if (url.pathname.startsWith("/api/") && route.request().method() === "POST") {
       const body = route.request().postDataJSON();
       posts.push({ path: url.pathname, body });
@@ -117,8 +119,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(await rows(page).first().getAttribute("data-account-id"), idOf(0));
       assert.equal((await page.locator(".keys-more .n").textContent()).trim(), w.all);
       assert.deepEqual(await plain(page), { selects: 0, leftBorders: [] });
+      const more = page.locator(".keys-more");
+      await inEditor(page, more);
       const sc = await scrolled(page);
-      await page.locator(".keys-more").click();
+      await more.click();
       const filter = page.locator(".keys-tools .keys-filter");
       await filter.waitFor();
       assert.equal(await filter.getAttribute("aria-label"), await filter.getAttribute("placeholder"));
@@ -151,8 +155,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(await page.getByRole("button", { name: w.off }).count(), 1);
       // nothing typed, nothing to remove by the filter
       assert.equal(await page.locator(".keys-tools .keys-remove").filter({ hasText: w.matching }).count(), 0);
-      const sc = await scrolled(page);
       const failing = page.getByRole("button", { name: w.failing });
+      await inEditor(page, failing);
+      const sc = await scrolled(page);
       const ask = page.locator("dialog.action-confirm[open]");
       await failing.click();
       await ask.waitFor();

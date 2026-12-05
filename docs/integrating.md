@@ -84,7 +84,9 @@ a stream as it comes. So Ark's task list is `GET
 provider added with an API key, not a subscription or sign-in. Ark's
 short paths (`images/generations`, `contents/generations/tasks[/<id>]`)
 still work under the key's base. It takes the same gateway key as every
-route, and a key held to models, accounts or a budget is refused it.
+route, and a key held to models, accounts or a budget is refused it. A
+provider set to Select none serves no chat model here; its Ark media
+paths still work for a key picked for images and video.
 
 **Optional.** Send `X-Magpie-Session: <id>` with a conversation's requests
 and `GET /v1/magpie/route?session=<id>` says which model a routing group
@@ -180,6 +182,10 @@ config, so it is not how an app registers itself.
   and agent rows come from adapters in magpie's source.
 - `magpie://import` links add a *provider* (a source of models, with its
   key), not an agent or an app; see [Import links](reference.md#import-links).
+- `magpie://plugin?name=<npm package>` and a plugin page's
+  `magpie.openPlugin(name)` open the package's sheet in Plugins, where the
+  user reads it and presses Install; neither installs it. See
+  [Plugin links](reference.md#plugin-links).
 
 Questions, or an adapter you'd like to discuss first: open an issue at
 <https://github.com/yetone/magpie/issues> or ask on

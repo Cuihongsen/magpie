@@ -640,7 +640,8 @@ func parse(reply string) []found {
 // new ones. Each rests on words the user wrote (in their, as bare gives
 // it): one without is the assistant's own instructions or notes said back,
 // or made up, and is dropped. A kind not known is a fact; a project scope
-// without a project is everyone's.
+// without a project is everyone's, and a scope not said is the kind's
+// (memory.DefaultScope).
 func keep(fs []found, s sessions.Session, proj *memory.Project, their string) int {
 	n := 0
 	for i, f := range fs {
@@ -659,8 +660,18 @@ func keep(fs []found, s sessions.Session, proj *memory.Project, their string) in
 			kind = memory.Fact
 		}
 		scope, p := memory.Global, (*memory.Project)(nil)
-		if strings.EqualFold(strings.TrimSpace(f.Scope), "project") && proj != nil {
-			scope, p = "project:"+proj.Key, proj
+		switch strings.ToLower(strings.TrimSpace(f.Scope)) {
+		case "global":
+		case "project":
+			if proj != nil {
+				scope = "project:" + proj.Key
+			}
+		default:
+			// none said: by kind, as memory_save keeps it
+			scope = memory.DefaultScope(kind, proj)
+		}
+		if scope != memory.Global {
+			p = proj
 		}
 		why, status := cut(strings.TrimSpace(f.Why), 300), memory.Candidate
 		src := &memory.Source{Agent: s.Agent, Session: s.ID, Dir: s.Cwd, Quote: cut(strings.TrimSpace(f.Quote), 300)}
@@ -675,8 +686,12 @@ func keep(fs []found, s sessions.Session, proj *memory.Project, their string) in
 // Keep runs Run first after first, then every interval, until ctx ends,
 // and Dream after it when one is due (Dreams); auto gives the automatic
 // model at each run. Each tick applies memory's retention first
-// (memory.Prune), distilling on or off.
-func Keep(ctx context.Context, first, interval time.Duration, auto func() string, complete Complete) {
+// (memory.Prune), distilling on or off. serves, when not nil, says
+// whether complete can be sent anything now: a magpie beside the one
+// serving the gateway leaves the reading and the tidy to that one, which
+// runs Keep too, rather than writing its own failure into distill.json
+// every hour (#7399).
+func Keep(ctx context.Context, first, interval time.Duration, auto func() string, complete Complete, serves func() bool) {
 	t := time.NewTimer(first)
 	defer t.Stop()
 	for {
@@ -690,6 +705,9 @@ func Keep(ctx context.Context, first, interval time.Duration, auto func() string
 		// by agents leave candidates and archived ones too
 		if _, err := memory.Prune(); err != nil {
 			log.Println("memory: retention:", err)
+		}
+		if serves != nil && !serves() {
+			continue
 		}
 		// switched off (the default): nothing to read, nor a model to
 		// ask. auto picks one from every provider's models, and that

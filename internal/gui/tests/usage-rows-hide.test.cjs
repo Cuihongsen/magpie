@@ -58,11 +58,11 @@ function server(lang, web, saved, posts) {
 }
 
 const L = {
-  en: { hide: (g) => `Hide ${g} from Overview`, card: "Hide from Overview", n: (n) => `${n} hidden`, unhide: "Unhide", more: (n) => `Show ${n} Hidden` },
-  zh: { hide: (g) => `从概览中隐藏 ${g}`, card: "从概览中隐藏", n: (n) => `已隐藏 ${n} 个`, unhide: "取消隐藏", more: (n) => `显示已隐藏的 ${n} 个` },
-  "zh-TW": { hide: (g) => `從概覽中隱藏 ${g}`, card: "從概覽中隱藏", n: (n) => `已隱藏 ${n} 個`, unhide: "取消隱藏", more: (n) => `顯示已隱藏的 ${n} 個` },
-  ja: { hide: (g) => `${g} を概要から隠す`, card: "概要から隠す", n: (n) => `${n} 件非表示`, unhide: "再表示", more: (n) => `非表示の ${n} 件を表示` },
-  de: { hide: (g) => `${g} in der Übersicht ausblenden`, card: "In der Übersicht ausblenden", n: (n) => `${n} ausgeblendet`, unhide: "Einblenden", more: (n) => `${n} ausgeblendete anzeigen` },
+  en: { hide: (g) => `Hide ${g} from Overview`, card: "Hide from Overview", merge: "Merge into…", n: (n) => `${n} hidden`, unhide: "Unhide", more: (n) => `Show ${n} Hidden` },
+  zh: { hide: (g) => `从概览中隐藏 ${g}`, card: "从概览中隐藏", merge: "合并到…", n: (n) => `已隐藏 ${n} 个`, unhide: "取消隐藏", more: (n) => `显示已隐藏的 ${n} 个` },
+  "zh-TW": { hide: (g) => `從概覽中隱藏 ${g}`, card: "從概覽中隱藏", merge: "合併到…", n: (n) => `已隱藏 ${n} 個`, unhide: "取消隱藏", more: (n) => `顯示已隱藏的 ${n} 個` },
+  ja: { hide: (g) => `${g} を概要から隠す`, card: "概要から隠す", merge: "統合先…", n: (n) => `${n} 件非表示`, unhide: "再表示", more: (n) => `非表示の ${n} 件を表示` },
+  de: { hide: (g) => `${g} in der Übersicht ausblenden`, card: "In der Übersicht ausblenden", merge: "Zusammenführen mit…", n: (n) => `${n} ausgeblendet`, unhide: "Einblenden", more: (n) => `${n} ausgeblendete anzeigen` },
 };
 const SIZES = [{ width: 1200, web: false }, { width: 560, web: false }, { width: 390, web: true }];
 
@@ -111,12 +111,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.equal(await p.locator("#quotaHid").isHidden(), true);
           // a card with one row offers no hiding of it
           await menuOn(p, p.locator('#subscriptionUsage > [data-provider="claude"] .quota'));
-          assert.deepEqual(await items(p), [w.card]);
+          assert.deepEqual(await items(p), [w.card, w.merge]);
           await p.keyboard.press("Escape");
 
           // a row's own menu: its group alone
           await menuOn(p, p.locator('#subscriptionUsage > [data-provider="antigravity"] .quota', { hasText: "Claude & GPT" }).first());
-          assert.deepEqual(await items(p), [w.card, w.hide("Claude & GPT")]);
+          assert.deepEqual(await items(p), [w.card, w.hide("Claude & GPT"), w.merge]);
           await p.locator(".row-menu .rm-item", { hasText: w.hide("Claude & GPT") }).click();
           await p.waitForFunction(() => document.querySelectorAll('[data-provider="antigravity"] .quota').length === 2);
           assert.deepEqual(await groups(p), ["Gemini", "Gemini"]);
@@ -127,7 +127,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
           // the last group can't be hidden
           await menuOn(p, p.locator('#subscriptionUsage > [data-provider="antigravity"] .quota').first());
-          assert.deepEqual(await items(p), [w.card, w.more(1)]);
+          assert.deepEqual(await items(p), [w.card, w.merge, w.more(1)]);
           await p.keyboard.press("Escape");
 
           // still hidden when the page is opened again
@@ -149,7 +149,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await reader.inView(p, more);
           await more.click({ force: true });
           await p.locator(".row-menu").waitFor();
-          assert.deepEqual(await items(p), [w.card, w.hide("Gemini"), w.hide("Claude & GPT")]);
+          assert.deepEqual(await items(p), [w.card, w.hide("Gemini"), w.hide("Claude & GPT"), w.merge]);
           assert.deepEqual(errors, []);
           await ctx.close();
         });

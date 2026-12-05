@@ -2,8 +2,7 @@
 // The sidebar's list of a page's tabs (app.js navSubs) gives each tab a
 // mark of its own (NAV_SUB_IC), as the pages above it have: Library,
 // Usage, Plugins and Settings. Every row has one, they stand in one
-// column, and the name beside it is whole (German's longest names were
-// cut short with an ellipsis before the marks, and still are). Every
+// column, and the name beside it is whole, wrapping when it needs room. Every
 // language, Chromium and WebKit. No backend: the API is faked here.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -44,7 +43,7 @@ function serve(lang) {
 }
 
 // how many rows each page's list has here: Library with Pi has its Pi tab
-const pages = { library: 10, usage: 4, plugins: 3, settings: 8 };
+const pages = { library: 10, usage: 5, plugins: 3, settings: 8 };
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   test(`${engine}: every row of the sidebar's tab lists has its own mark`, async (t) => {
@@ -64,7 +63,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // the marks come from navicons.js, imported with the first list
       assert.ok(await page.evaluate(() => document.body.classList.contains("side-nav")), "a sidebar");
       for (const [view, n] of Object.entries(pages)) {
-        await page.locator(view === "settings" ? "#prefs" : `#nav button[data-view="${view}"]`).click();
+        await page.locator(view === "settings" ? "#prefs" : `#nav button[data-view="${view}"]`).press("Enter");
         await page.waitForFunction(() => window.NAV_SUB_IC);
         await page.waitForFunction(([v, n]) => document.querySelectorAll(`.nav-sub[data-view="${v}"]:not(.leaving) .nav-s`).length >= n, [view, n]);
         await page.waitForFunction(() => [...document.querySelectorAll(".nav-sub, .nav-sub *")].every((e) => e.getAnimations().every((a) => a.playState !== "running")));
@@ -78,7 +77,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.equal(Math.round(r.ic.w), 14, `${view}: ${r.text}'s mark is 14px`);
           assert.ok(r.ic.right <= r.nameLeft, `${view}: ${r.text}'s mark is before its name`);
           assert.ok(Math.abs(r.ic.mid - r.mid) <= 1.5, `${view}: ${r.text}'s mark is level with its name`);
-          if (lang !== "de") assert.ok(r.whole, `${view}: ${r.text} is whole (${r.over}px over, row ${r.sw})`);
+          assert.ok(r.whole, `${view}: ${r.text} is whole (${r.over}px over, row ${r.sw})`);
         }
         assert.equal(new Set(rows.map((r) => Math.round(r.ic.left))).size, 1, `${view}: the marks stand in one column`);
       }

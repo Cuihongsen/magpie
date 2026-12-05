@@ -88,14 +88,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const ep = ed.locator("input[type=url]").last();
         assert.equal(await ep.inputValue(), ws("cn-beijing"));
         await ed.locator("input[type=password]").first().fill("sk-test");
-        await ed.locator(".bar button.primary", { hasText: w.add }).click();
+        await ed.locator(".bar button.primary", { hasText: w.add }).press("Enter");
         assert.equal(await ed.locator(".editor-error").textContent(), w.needed);
         assert.equal(saves().length, 0);
         await wsIn.fill("ws-abc");
         assert.equal(await ep.inputValue(), "https://ws-abc.cn-beijing.maas.aliyuncs.com/compatible-mode/v1");
         await ed.locator(".segs.regions .opt", { hasText: w.sg }).click();
         assert.equal(await ep.inputValue(), "https://ws-abc.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1");
-        await ed.locator(".bar button.primary", { hasText: w.add }).click();
+        await ed.locator(".bar button.primary", { hasText: w.add }).press("Enter");
         await page.waitForFunction(() => !document.querySelector(".editor.new"));
         assert.equal(saves().length, 1);
         assert.equal(saves()[0].preset, "bailian-decision");
@@ -108,7 +108,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await ed.locator("input.workspace-id").isVisible(), false);
         assert.equal(await ed.locator("input[type=url]").last().inputValue(), "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1");
         await ed.locator("input[type=password]").first().fill("sk-sp-test");
-        await ed.locator(".bar button.primary", { hasText: w.add }).click();
+        await ed.locator(".bar button.primary", { hasText: w.add }).press("Enter");
         await page.waitForFunction(() => !document.querySelector(".editor.new"));
         assert.equal(saves()[1].decide, "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1");
 

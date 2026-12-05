@@ -79,7 +79,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const field = page.locator("#netMoreList input.instance-name");
         await field.waitFor({ state: "attached" });
         assert.equal(await more.evaluate((d) => d.open), false, "under Advanced, closed while no name is set");
-        await more.locator("summary").click();
+        await more.locator("summary").press("Enter");
         await field.waitFor();
         assert.equal(await field.inputValue(), "");
         assert.equal(await field.getAttribute("placeholder"), "nas");
@@ -103,7 +103,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
     await t.test("a name set opens Advanced, and fits a narrow window", async () => {
       const { page, errors } = await open("en", true, 360);
-      await page.locator("#netMore summary").click();
+      await page.locator("#netMore summary").press("Enter");
       const field = page.locator("#netMoreList input.instance-name");
       await field.fill("A rather long name for a server in a closet");
       await field.press("Enter");

@@ -402,10 +402,12 @@ func TestAnthropicKeepaliveBeforeStartIsAComment(t *testing.T) {
 // agentQuietMost's 4 minutes is 200ms.
 func TestQueuedUpstreamKeepsResponsesClientAlive(t *testing.T) {
 	keepFast(t, 10*time.Millisecond, 20*time.Millisecond, 100*time.Millisecond)
+	const quietLimit = time.Second
+	const queueFor = 1500 * time.Millisecond
 	k, w, q, l := keepHeldAfter, watchEvery, agentQuietMost, translatedQuietLongest
-	keepHeldAfter, watchEvery, agentQuietMost, translatedQuietLongest = 30*time.Millisecond, 10*time.Millisecond, 200*time.Millisecond, 300*time.Millisecond
+	keepHeldAfter, watchEvery, agentQuietMost, translatedQuietLongest = 30*time.Millisecond, 10*time.Millisecond, 200*time.Millisecond, quietLimit
 	t.Cleanup(func() { keepHeldAfter, watchEvery, agentQuietMost, translatedQuietLongest = k, w, q, l })
-	const idleFor = 600 * time.Millisecond
+	const idleFor = 2 * time.Second
 	fresh(t)
 	release := make(chan struct{})
 	var comments atomic.Int32
@@ -458,12 +460,12 @@ func TestQueuedUpstreamKeepsResponsesClientAlive(t *testing.T) {
 			lines <- sc.Text()
 		}
 	}()
-	// the queue holds the request until the client has heard 40 events of
-	// its own (40 x 20ms, several times every bound above); each must come
-	// within idleFor of the one before
+	// Hold the queue past the quiet cutoff even if the client receives
+	// its first 40 events sooner; each must come within idleFor of the last.
 	idle := time.NewTimer(idleFor)
 	defer idle.Stop()
 	events, released, completed, text := 0, false, false, false
+	var firstEvent time.Time
 	for !completed {
 		select {
 		case line, ok := <-lines:
@@ -475,13 +477,16 @@ func TestQueuedUpstreamKeepsResponsesClientAlive(t *testing.T) {
 			}
 			idle.Reset(idleFor)
 			events++
+			if firstEvent.IsZero() {
+				firstEvent = time.Now()
+			}
 			if strings.Contains(line, `"delta":"hello"`) {
 				text = true
 			}
 			if strings.Contains(line, `"type":"response.completed"`) {
 				completed = true
 			}
-			if events >= 40 && !released {
+			if !released && events >= 40 && time.Since(firstEvent) >= queueFor {
 				released = true
 				close(release)
 			}

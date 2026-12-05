@@ -15,6 +15,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const now = Date.now();
@@ -146,6 +147,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("magpie.usageAllFolded"))), ["codex"]);
 
       // the chevron unfolds; from the keyboard it folds again and keeps focus
+      await reach(page, chev);
       await chev.click();
       await page.waitForFunction((c) => document.querySelectorAll(c + " .subscription-account").length === 2, card);
       assert.equal(await chev.getAttribute("aria-expanded"), "true");

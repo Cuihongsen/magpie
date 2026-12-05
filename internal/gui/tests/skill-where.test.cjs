@@ -10,6 +10,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const HOME = "/Users/ada";
@@ -108,8 +109,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       if (errors.length) console.log(errors);
       await browser.close();
     });
-    const open = async (lang, width, posts) => {
-      const ctx = await browser.newContext({ viewport: { width, height: 760 } });
+    const open = async (scenario, lang, width, posts) => {
+      const ctx = await browser.newContext({ viewport: { width, height: 760 }, reducedMotion: "reduce" });
+      scenario.after(() => ctx.close());
       await ctx.addInitScript(() => { try { localStorage.setItem("magpie.libTab", "skills"); } catch {} });
       const page = await ctx.newPage();
       page.setDefaultTimeout(5000);
@@ -127,9 +129,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
     for (const lang of Object.keys(words)) {
       for (const width of [900, 400]) {
-        await t.test(`${lang} at ${width}px`, async () => {
+        await t.test(`${lang} at ${width}px`, async (scenario) => {
           const w = words[lang], posts = [];
-          const page = await open(lang, width, posts);
+          const page = await open(scenario, lang, width, posts);
           const bar = page.locator("#lib-skillwhere");
           assert.equal((await bar.locator(".label").textContent()).trim(), w.label);
           const segs = bar.locator(".segs .opt");
@@ -140,36 +142,33 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.deepEqual(await pastEdge(page), [], "nothing past the window's edge");
           // at a phone's width the bar is below the fold: scrolled to as a
           // reader does, with the wheel, till its note is in view
-          await page.mouse.move(width / 2, 500);
-          for (let i = 0; i < 10; i++) {
-            const b = await bar.locator(".note").boundingBox();
-            if (b.y + b.height <= 740) break;
-            await page.mouse.wheel(0, 200);
-            await page.waitForTimeout(150);
-          }
+          await reach(page, bar.locator(".note"));
           const before = await labelAt(page);
 
           await press(page, segs.nth(1));
           await bar.locator(".segs .opt.on", { hasText: SHARED }).waitFor();
           assert.deepEqual(posts, [{ how: "shared" }]);
-          assert.equal((await page.locator("#status").textContent()).trim(), w.toShared);
+          const status = page.locator("#status");
+          await status.filter({ hasText: w.toShared }).waitFor();
+          assert.equal((await status.textContent()).trim(), w.toShared);
           const now = page.locator("#lib-skillwhere");
           assert.equal((await now.locator(".note").textContent()).trim(), w.sharedNote);
           // Codex and Pi read ~/.agents/skills: every skill, locked on
           assert.deepEqual(await locked(page, "pdf"), ["codex", "pi"]);
           assert.deepEqual(await locked(page, "tdd"), ["codex", "pi"]);
-          assert(Math.abs(await labelAt(page) - before) <= 2, "the switch scrolls nothing");
+          const after = await labelAt(page);
+          assert(Math.abs(after - before) <= 2, `the switch scrolls nothing: label ${before} → ${after}`);
           assert.deepEqual(await pastEdge(page), [], "nothing past the window's edge");
 
           await press(page, now.locator(".segs .opt").nth(0));
           await page.locator("#lib-skillwhere .segs .opt.on", { hasText: w.agents }).waitFor();
           assert.deepEqual(posts[1], { how: "agents" });
-          assert.equal((await page.locator("#status").textContent()).trim(), w.toAgents);
+          await status.filter({ hasText: w.toAgents }).waitFor();
+          assert.equal((await status.textContent()).trim(), w.toAgents);
           assert.deepEqual(await locked(page, "pdf"), []);
 
           assert.equal(await page.locator("select").count(), 0, "no native select");
           assert.deepEqual(await leftBorders(page, "#lib-skillwhere"), []);
-          await page.context().close();
         });
       }
     }

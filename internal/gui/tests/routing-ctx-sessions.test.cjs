@@ -13,6 +13,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach, pickItem } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const iso = (ms) => new Date(ms).toISOString();
@@ -64,14 +65,28 @@ function serve(lang, first, feed) {
   };
 }
 
-async function open(browser, lang, width, first) {
-  const context = await browser.newContext({ viewport: { width, height: 900 } });
+async function open(scenario, browser, lang, width, first) {
+  const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   page.setDefaultNavigationTimeout(60000);
-  const errors = [];
+  const errors = [], traceActivity = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  const traceRequest = (url) => new URL(url).pathname === "/api/gateway/trace";
+  page.on("request", (request) => {
+    if (traceRequest(request.url())) traceActivity.push(["request", new URL(request.url()).search]);
+  });
+  page.on("response", (response) => {
+    if (traceRequest(response.url())) traceActivity.push(["response", new URL(response.url()).search, response.status()]);
+  });
+  page.on("requestfailed", (request) => {
+    if (traceRequest(request.url())) traceActivity.push(["failed", new URL(request.url()).search, request.failure()]);
+  });
   const feed = { next: null };
+  scenario.after(async () => {
+    feed.next?.([]);
+    await context.close();
+  });
   await page.route("**/*", serve(lang, first, feed));
   await page.goto("http://magpie.test/?view=routing");
   await page.locator(".rt-req").first().waitFor();
@@ -79,12 +94,19 @@ async function open(browser, lang, width, first) {
   const send = async (...rs) => {
     for (let i = 0; i < 100 && !feed.next; i++) await page.waitForTimeout(50);
     const next = feed.next;
-    assert(next, "the page asks for the next trace");
+    if (!next) {
+      const sight = await page.evaluate(() => ({ document: document.visibilityState, routing: document.querySelector("#view-routing").hidden, frames: window.__frames?.length }));
+      assert.fail(`the page asks for the next trace: ${JSON.stringify({ sight, traceActivity, errors })}`);
+    }
+    const frame = await page.evaluate(() => window.__on ? window.__frames.length : null);
+    const response = page.waitForResponse((reply) => traceRequest(reply.url()) && reply.ok());
     feed.next = null;
     next(rs);
-    await page.waitForTimeout(300);
+    await response;
+    if (frame === null) await page.waitForTimeout(300);
+    else await page.waitForFunction((frame) => window.__frames.length >= frame + 3, frame);
   };
-  return { context, page, errors, send };
+  return { page, errors, send };
 }
 
 const blocks = (page) => page.$$eval(".rt-ctx-sess:not([hidden]) .rt-ctx-s", (bs) => bs.map((b) => ({
@@ -97,10 +119,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     t.after(() => browser.close());
     for (const lang of ["en", "zh", "zh-TW", "ja", "de"]) {
       for (const width of [1100, 390]) {
-        await t.test(`${lang} ${width}px`, async () => {
+        await t.test(`${lang} ${width}px`, async (scenario) => {
           // session a began first, then b: b is the newer session
-          const { context, page, errors, send } = await open(browser, lang, width, [req(101, "a"), req(102, "b")]);
-          t.after(() => context.close());
+          const { page, errors, send } = await open(scenario, browser, lang, width, [req(101, "a"), req(102, "b")]);
           await page.locator(".rt-ctx-sess:not([hidden]) .rt-ctx-s").nth(1).waitFor();
           const label = await page.evaluate(([l]) => (l === "en" ? "Each session's context window" : I18N[l]?.["Each session's context window"]), [lang]);
           assert.ok(label, `the strip's label has its ${lang}`);
@@ -141,7 +162,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.ok(!crumbs.includes(SESS.b.id.slice(0, 8)), crumbs);
 
           // a's block clicked: the card tells of a's newest, 105
-          await page.locator(".rt-ctx-s").nth(1).click();
+          const session = page.locator(".rt-ctx-s").nth(1);
+          await reach(page, session);
+          await pickItem(page, session);
           await page.waitForFunction(() => document.querySelectorAll(".rt-ctx-s")[1]?.getAttribute("aria-pressed") === "true");
           assert.ok((await page.locator(".rt-ctx .ctx-crumbs").textContent()).includes("#105"));
           assert.ok((await page.locator(".rt-ctx .ctx-crumbs").textContent()).includes(SESS.a.title.slice(0, 20)));
@@ -163,8 +186,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
   test(`${engine}: one session alone shows no blocks, and one with no title is named by its folder`, async (t) => {
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
     t.after(() => browser.close());
-    const { context, page, errors, send } = await open(browser, "en", 1100, [req(101, "a"), req(102, "a")]);
-    t.after(() => context.close());
+    const { page, errors, send } = await open(t, browser, "en", 1100, [req(101, "a"), req(102, "a")]);
     await page.waitForTimeout(300);
     assert.equal(await page.locator(".rt-ctx-sess").isHidden(), true, "one session: the card is its own");
     // b comes in without a title yet: named by its folder, never its id
@@ -190,9 +212,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     SESS.b.title = prompt;
     for (const lang of ["en", "zh", "zh-TW", "ja", "de"]) {
       for (const width of [1100, 700, 390]) {
-        await t.test(`${lang} ${width}px`, async () => {
-          const { context, page, errors } = await open(browser, lang, width, [req(101, "a"), req(102, "b"), req(103, "a")]);
-          t.after(() => context.close());
+        await t.test(`${lang} ${width}px`, async (scenario) => {
+          const { page, errors } = await open(scenario, browser, lang, width, [req(101, "a"), req(102, "b"), req(103, "a")]);
           await page.locator(".rt-ctx-sess:not([hidden]) .rt-ctx-s").nth(1).waitFor();
           const got = await page.$$eval(".rt-ctx-s", (bs) => bs.map((b) => {
             const h = (q) => b.querySelector(q).getBoundingClientRect().height;
@@ -236,9 +257,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     for (const k of ["a", "b", "c"]) SESS[k].title = names[k];
     for (const lang of ["en", "zh", "zh-TW", "ja", "de"]) {
       for (const width of [1600, 1100, 700, 390]) {
-        await t.test(`${lang} ${width}px`, async () => {
-          const { context, page, errors } = await open(browser, lang, width, [req(101, "a"), req(102, "b"), req(103, "c")]);
-          t.after(() => context.close());
+        await t.test(`${lang} ${width}px`, async (scenario) => {
+          const { page, errors } = await open(scenario, browser, lang, width, [req(101, "a"), req(102, "b"), req(103, "c")]);
           await page.locator(".rt-ctx-sess:not([hidden]) .rt-ctx-s").nth(2).waitFor();
           const got = await page.$$eval(".rt-ctx-s", (bs) => bs.map((b) => {
             const nm = b.querySelector(".nm"), box = b.getBoundingClientRect(), r = nm.getBoundingClientRect(), cs = getComputedStyle(b);

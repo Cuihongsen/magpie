@@ -86,8 +86,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         t.after(() => browser.close());
         await page.goto("http://magpie.test/?view=library");
         const box = page.locator('#view-library .mk[data-market="mcp"]');
-        await box.locator(".mk-card").first().waitFor();
-        const ids = () => box.locator(".mk-card").evaluateAll((cs) => cs.map((c) => c.dataset.id));
+        const cards = box.locator(".mk-card[data-id]");
+        await cards.first().waitFor();
+        const ids = () => cards.evaluateAll((cs) => cs.map((c) => c.dataset.id));
         const curated = servers.map((x) => x.id);
         if (name === "used") {
           assert.deepEqual(await ids(), ["io.github.o9/m9", "io.github.o5/m5", ...curated.filter((id) => id !== "io.github.o9/m9" && id !== "io.github.o5/m5")]);
@@ -115,7 +116,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // a search keeps the registry's order, counts shown or not
         await box.locator('input[data-lib="market-mcp"]').fill("m");
         const found = servers.filter((x) => x.name.startsWith("m")).reverse().map((x) => x.id);
-        await page.waitForFunction((n) => document.querySelectorAll('.mk[data-market="mcp"] .mk-card').length === n, found.length);
+        await page.waitForFunction((n) => document.querySelectorAll('.mk[data-market="mcp"] .mk-card[data-id]').length === n, found.length);
         assert.deepEqual(await ids(), found);
         if (name === "used") assert.equal(await box.locator('.mk-card[data-id="io.github.o9/m9"] .mk-installs').count(), 1);
         // asked once, not with every search

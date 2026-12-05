@@ -105,7 +105,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const other = page.locator(".editor .mchips .mchip", { hasText: "model-p" });
       await other.waitFor();
       await rightClick(other);
-      assert.equal(await menu.getByRole("menuitem").count(), 3, "Test this model, Copy model ID and image input alone");
+      assert.equal(await menu.getByRole("menuitem").count(), 4, "Test this model, Copy model ID, image input and proxy only");
+      assert.equal(await codex.count() + await claude.count(), 0, "no client-specific test actions");
       assert.deepEqual(errors, []);
     });
   }

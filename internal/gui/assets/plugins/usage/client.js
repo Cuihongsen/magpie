@@ -49,6 +49,9 @@ magpie.plugin("usage", (ctx) => {
     <div class="row-head"><button class="fold" type="button" data-fold="agents" aria-expanded="true" aria-controls="usageAgents"><span class="label" data-t>Agents</span></button></div>
     <div class="list" id="usageAgents"></div>
     <div class="us-hid" id="usageAgentsHid" hidden><button class="text us-hidline" type="button" aria-expanded="false"></button><div class="list" hidden></div></div>
+    <div class="row-head" id="usageRoutingGroupsHead" hidden><span class="label" data-t>Routing groups</span></div>
+    <p class="usage-note" id="usageRoutingGroupsNote" data-t hidden>Usage follows recorded routing paths. Older records only identify the group requested directly.</p>
+    <div class="list" id="usageRoutingGroups" hidden></div>
     <div class="row-head"><button class="fold" type="button" data-fold="models" aria-expanded="true" aria-controls="usageModels"><span class="label" data-t>Models</span></button></div>
     <div class="list" id="usageModels"></div>
     <div class="row-head" id="usageAccountsHead" hidden><button class="fold" type="button" data-fold="accounts" aria-expanded="true" aria-controls="usageAccounts"><span class="label" data-t>Accounts</span></button></div>
@@ -58,6 +61,13 @@ magpie.plugin("usage", (ctx) => {
     <p class="usage-note" id="usageNote"></p>
     <p class="usage-clear"><button class="text" id="usageClear" type="button" hidden><span data-t>Clear all usage…</span></button></p>
     <div class="plugin-slot" data-slot="usage" hidden></div>
+  </div>
+  <div class="usage-pane" id="groupsPane" hidden>
+    <div class="grp-toolbar"><h2 data-t>Routing group usage</h2><span id="usageGroupsSort"></span></div>
+    <section class="stats" id="usageGroupStats" hidden></section>
+    <section class="grp-mix" id="usageGroupMix" hidden></section>
+    <div class="list" id="usageGroupList"></div>
+    <p class="usage-note" data-t>Each group counts the requests that passed through it. A request through nested groups counts in each of them.</p>
   </div>
   <div class="usage-pane" id="ledgerPane" hidden>
     <div class="sess-tools">
@@ -94,6 +104,7 @@ magpie.plugin("usage", (ctx) => {
         </div>
       </section>
       <section class="led-speed" id="ledSpeed" hidden></section>
+      <section class="led-speed" id="ledTools" hidden></section>
     </div>
     <section class="led-heat" id="ledHeat" hidden>
       <div class="led-bar">
@@ -151,6 +162,9 @@ magpie.plugin("usage", (ctx) => {
     reload() { return refreshUsage(true); },
     costs() { renderCosts(); },
     tab() { return usageTab; },
+    // its tabs, [id, name], for the phone's More before the page has drawn
+    // them (phonetabs.js)
+    tabs() { return USAGE_TABS.map(([id, name]) => [id, t(name)]); },
     // the reader goes to another page: the Requests give back what a
     // click lent them (ledLeave)
     leave() { if (usageTab === "requests") ledLeave(true); },

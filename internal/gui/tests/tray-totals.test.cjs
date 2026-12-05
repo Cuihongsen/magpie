@@ -208,6 +208,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.waitForFunction(() => document.body.dataset.ptab === "stats");
         for (let i = 0; i < 60 && !asked.some((a) => a.includes("period=7d")); i++) await page.waitForTimeout(40);
         assert(asked.some((a) => a.startsWith("/api/usage/requests?") && a.includes("period=7d")), "asked: " + asked.join(" "));
+        await page.waitForFunction(() => panelUseFlight === null);
+        assert.equal(asked.filter((a) => a.startsWith("/api/usage/requests?") && a.includes("period=7d")).length, 1, "opening the panel should read the selected period once");
         await shot(page, "panel");
         // a period that isn't the panel's does nothing
         const n = asked.length;

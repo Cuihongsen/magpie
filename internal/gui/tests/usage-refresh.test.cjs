@@ -13,6 +13,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { openUsageTab } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const now = Date.now();
@@ -75,7 +76,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
       const p = await open();
       await p.locator('[data-view="usage"]').first().click();
-      await p.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click(); // Requests
+      await openUsageTab(p, "requests");
       await p.locator("#ledWrap .led tbody tr").first().waitFor();
       assert.equal((await p.locator("#usageEvery").textContent()).trim(), w.label, "every 5 s to begin with");
 
@@ -115,7 +116,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert(/\d{1,2}:\d{2}:\d{2}/.test(await p.locator("#usageReload").getAttribute("title")), "when they were read");
 
       // on Overview it reads the summary, and the allowances are read now too
-      await p.locator(":is(#usageTab .opt, .nav-s):visible").nth(0).click();
+      await openUsageTab(p, "usage");
       await p.locator("#stats .kpi:not(.loading-kpi)").first().waitFor();
       const o = calls.overview, q = calls.quotas, a = calls.asked, every = calls.all;
       await p.locator("#usageReload").click();

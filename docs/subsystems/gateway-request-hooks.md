@@ -42,7 +42,7 @@ reply it asked for). A rolled-back hook counts as failed and gets no `onResponse
 for that request. It cannot reject requests or register tools. The synchronous middleware API remains available separately.
 
 Context fields: `protocol` (`chat`, `responses`, `anthropic`, `gemini`), `model`,
-`stream`, `path`, `origin`, `agent`, `caller`, `session`, `cwd`, `query`, `kind`, package `options`, private
+`stream`, `path`, `origin`, `key`, `agent`, `caller`, `session`, `cwd`, `query`, `kind`, package `options`, private
 request `state`, an `AbortSignal` and `report(code, bytes)`. Headers and client
 credentials are not forwarded to the hook. Query extraction keeps original model
 input intact while excluding client environment/instruction notices from recall.
@@ -85,11 +85,22 @@ agents beyond `local` checks `magpie-key`, never `gateway-key`
 (plugins#526). Hosts before `magpie-key` (v0.1.2208) sent `gateway-key` for
 the sharing key too, so a plugin that trusts only `local` sees both as
 not local, as before. Forwarded traffic stays
-remote even with `MAGPIE_TRUST_PROXY=1`. No key, key name, peer address or
+remote even with `MAGPIE_TRUST_PROXY=1`. No key secret, peer address or
 client-supplied origin claim is exposed. Missing origin on an older host means
 unknown. This classification is not a user identity; plugins that export
 conversations must obtain their own explicit opt-in and default to skipping
 non-local or unknown origins. It is available in both lifecycle callbacks.
+
+`key` is `{id, name}`, the gateway key the request authenticated with, as
+Gateway keys lists it (`hookKey` in `internal/gateway/middleware.go`, from
+`access.Caller`): set with `magpie-key` and with a named key's
+`gateway-key`, absent for a request with no key. It never holds the
+secret. A plugin uses it to leave one key's requests alone, such as an
+app's own background model wired to magpie under its own key (plugins#1772,
+Nowledge Mem's organising model). It is a label the owner chose, not a
+person: the key can be shared or renamed. `TestAsyncGatewayOrigin` checks
+it in both callbacks for every origin and that no hook's context holds the
+key's secret.
 
 The `gatewayTimeoutMs` option is an integer from 100 to 30000 ms (default
 1000 ms); a value outside the range is clamped to the nearer bound, and one that
@@ -167,6 +178,16 @@ Host request state is limited to 128 runs and expires after 15 minutes. The
 response RPC has the request RPC's limit (the budget plus one second, at least
 eleven seconds); each callback uses the configured bounded hook timeout. Request-owned state is released after notification.
 
+The host answers the request RPC over one stdout line, which Go reads up to
+`maxWireLine` (32 MiB, told to the host at init as `lineMax`); a longer line
+used to kill the shared host and every plugin's request with it (#5699). When
+no hook changed the request, the answer is `{id, token, unchanged: true}` with
+no body, and the gateway sends the caller's own bytes, as it does with no hook
+installed. A changed body that makes the answer longer than the line gives up
+that hook run: the request goes on unchanged, its run is closed and gets no
+`onResponse`, and a warning is logged. Any other answer or event too long for
+a line fails only its own call (#7306): a plugin's error text, an RPC result.
+
 ## Sources and verification
 
 - `internal/plugin/gateway.go`: entry discovery, cancellation, completion dispatch.
@@ -202,6 +223,11 @@ eleven seconds); each callback uses the configured bounded hook timeout. Request
   8000 ms hooks still sharing ten seconds, an over-long timeout
   clamped, caller cancellation under a long budget, and the Go mirror of the
   budget.
+  `internal/plugin/gateway_wire_test.go`: a body over 32 MiB that no hook
+  changed, one whose hook timed out, and one a hook grew past the line each
+  keep the request and the host; a small rewrite still arrives; and
+  `TestPluginAnswerTooLongFailsThatCallOnly` fails only a fetch whose error
+  text is over the line.
   `TestGatewaySignInHook` (a sign-in-only hook, options, a throwing hook)
   and `TestRevokedAccountToldToHooksOnce` (a revoked ChatGPT account told
   once, not before a hook is installed, with no token) guard sign-ins.

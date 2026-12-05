@@ -83,14 +83,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const tabAt = (p, id) => p.evaluate((id) => USAGE_TABS.findIndex(([x]) => x === id), id).then((i) => p.locator(":is(#usageTab .opt, .nav-s):visible").nth(i));
       // away to the Agents page and back to the Usage page's Requests
       const awayByPage = async (p) => {
-        await p.locator('#nav button[data-view="agents"]').click();
+        await p.locator('#nav button[data-view="agents"]').press("Enter");
         await p.locator("#view-agents").waitFor();
-        await p.locator('#nav button[data-view="usage"]').click();
+        await p.locator('#nav button[data-view="usage"]').press("Enter");
       };
       // away to the Overview tab and back
       const awayByTab = async (p) => {
-        await (await tabAt(p, "usage")).click();
-        await (await tabAt(p, "requests")).click();
+        await (await tabAt(p, "usage")).press("Enter");
+        await (await tabAt(p, "requests")).press("Enter");
       };
       const allAgents = async (p, asked, what) => {
         await lastAsked(p, asked, (q) => !q.has("agent") && !q.has("route"), what);

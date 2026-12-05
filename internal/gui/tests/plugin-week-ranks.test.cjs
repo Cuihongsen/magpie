@@ -79,8 +79,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.route("**/*", server(lang, live));
         await page.goto("http://magpie.test/?view=plugins");
         const view = page.locator("#view-plugins");
-        await view.locator(".pm-recs .pm-hero").waitFor();
-        await view.locator(".pm-recs .pm-rank").first().waitFor();
+        await view.locator(".pm-recs .pm-hero[data-pkg]").waitFor();
+        await view.locator(".pm-recs .pm-rrow").first().waitFor();
         const ranks = () => view.locator(".pm-recs .pm-rank").evaluateAll((bs) => bs.map((b) => ({
           head: b.querySelector(".pm-rhead b").textContent.trim(),
           rows: [...b.querySelectorAll(".pm-rrow")].map((r) => r.dataset.pkg),
@@ -92,8 +92,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           // the 47k-star repository after Gamma, which more people use
           const order = () => view.locator(".pm-sec:not(.pm-recs) .pm-card[data-pkg]").evaluateAll((cs) => cs.map((c) => c.dataset.pkg));
           assert.deepEqual((await order()).filter((k) => [A, B, C, GH].includes(k)), [A, C, B, GH]);
-          await view.locator(".pm-pop").filter({ has: page.locator("span", { hasText: new RegExp("^" + w.sort + "$") }) }).click();
-          await page.locator(".pm-sortmenu .pm-item", { hasText: w.liked }).click();
+          await view.locator(".pm-pop").filter({ has: page.locator("span", { hasText: new RegExp("^" + w.sort + "$") }) }).press("Enter");
+          await page.locator(".pm-sortmenu .pm-item", { hasText: w.liked }).press("Enter");
           await page.waitForFunction(() => document.querySelector("#view-plugins .pm-sec:not(.pm-recs) .pm-card[data-pkg]")?.dataset.pkg?.includes("beta"));
           assert.deepEqual((await order()).filter((k) => [A, B, C, GH].includes(k)), [B, A, C, GH]);
         } else {

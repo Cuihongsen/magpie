@@ -14,7 +14,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { watchSettingsReads, agentRow, openAgentSettings } = require("./reader.cjs");
+const { watchSettingsReads, agentRow, openAgentSettings, wheelTo, watchViewScroll, pickItem: clickVisible } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 
@@ -99,6 +99,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await browser.close();
         });
         await watchSettingsReads(page);
+        await watchViewScroll(page, "view-agents", "codexPredictionsRow");
         await page.goto("http://magpie.test/?view=agents");
         await openAgentSettings(page); // on Codex's opened row, not in Settings (the owner, 10-20)
         const row = page.locator("#codexPredictionsRow");
@@ -119,20 +120,18 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
         // scrolled by a wheel till the row is mid-view, so a click that
         // moved the page would show
-        const box = await page.locator("#view-agents").boundingBox();
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        const top = () => pick.evaluate((e) => e.getBoundingClientRect().top);
-        for (let i = 0; i < 80 && (await top()) > 200; i++) { await page.mouse.wheel(0, 100); await page.waitForTimeout(30); }
+        await wheelTo(page, pick, 200);
         const before = await view(page);
+        await page.evaluate(() => { window.viewScrollTrace.length = 0; });
         assert(before > 0, "the agents list must scroll to the row");
         const pickItem = async (s) => {
-          await pick.click();
+          await clickVisible(page, pick);
           await page.locator("#pop:not([hidden]) #list li").first().waitFor();
-          await page.locator("#list li:not(.group)").filter({ hasText: s }).first().click();
+          await clickVisible(page, page.locator("#list li:not(.group)").filter({ hasText: s }).first());
         };
 
         // the app's menu: the session's, Off and magpie's models
-        await pick.click();
+        await clickVisible(page, pick);
         await page.locator("#pop:not([hidden]) #list li").first().waitFor();
         const items = (await page.locator("#list li:not(.group)").allTextContents()).join("|");
         for (const s of [want[lang].own, want[lang].off, "DeepSeek V4 Flash", "cheap"]) assert(items.includes(s), `${s} in ${items}`);
@@ -151,7 +150,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         for (const other of ["#codexTitlesPick button", "#codexDescriptionsPick button"])
           assert.equal((await page.locator(other).textContent()).trim(), want[lang].own, `${other} is its own setting`);
         await page.waitForTimeout(300);
-        assert.equal(await view(page), before, "picking a model scrolled the page");
+        const chosenTop = await view(page);
+        if (chosenTop !== before) {
+          assert.equal(chosenTop, before, "picking a model scrolled the page: " + JSON.stringify(await page.evaluate(() => window.viewScrollTrace.slice(-50))));
+        }
         assert.equal(await row.locator(".sub").count(), 0);
 
         // and back to the session's

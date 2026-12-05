@@ -75,7 +75,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     test(`${engine} ${lang}: a preset's and a subscription's model asked on the API picked`, async (t) => {
       const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
       const page = await (await browser.newContext({ viewport: { width: 900, height: 760 }, reducedMotion: "reduce" })).newPage();
+      let releaseLimits = () => {};
       t.after(async () => {
+        releaseLimits();
         if (process.env.ARTIFACT_DIR) {
           await fs.mkdir(process.env.ARTIFACT_DIR, { recursive: true });
           await page.screenshot({ path: path.join(process.env.ARTIFACT_DIR, `${engine}-${lang}-model-api-preset.png`) });
@@ -88,6 +90,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       page.on("pageerror", (e) => errors.push(e.message));
       const posts = [];
       await page.route("**/*", serve(lang, posts));
+      const limitsHeld = new Promise((resolve) => { releaseLimits = resolve; });
+      await page.route("**/modellimits.js", async (route) => { await limitsHeld; await route.fallback(); });
       await page.goto("http://magpie.test/?view=providers");
       const open = async (name) => {
         await page.locator(".row.provider", { hasText: name }).first().click();
@@ -142,16 +146,22 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await rclick(chip("GPT-9"));
       await rowMenu.getByRole("menuitem", { name: w.resp }).waitFor();
       await page.keyboard.press("Escape");
-      await page.locator(".editor").getByRole("button", { name: lang === "en" ? "Model settings" : "模型设置" }).click();
+      await Promise.all([
+        page.waitForRequest("**/modellimits.js"),
+        page.locator(".editor").getByRole("button", { name: lang === "en" ? "Model settings" : "模型设置" }).click(),
+      ]);
       await page.locator(".editor .mnames .mapi").waitFor();
 
       // one API: nothing to pick
       await page.keyboard.press("Escape");
+      await page.locator(".editor").waitFor({ state: "hidden" });
+      releaseLimits();
+      await page.waitForFunction(() => typeof window.modelLimitsFill === "function");
       await open("Solo");
       await rclick(chip("solo-1"));
       await rowMenu.waitFor();
-      // its test, Copy model ID (81879b90) and image input, no API to pick
-      assert.equal(await rowMenu.getByRole("menuitem").count(), 3, "the test, the copy and image input only");
+      // its test, Copy model ID, image input and proxy, no API to pick
+      assert.equal(await rowMenu.getByRole("menuitem").count(), 4, "the test, the copy, image input and proxy only");
       assert.equal(await rowMenu.getByRole("menuitem", { name: /Asked on|协议/ }).count(), 0, "no API to pick");
       assert.deepEqual(errors, []);
     });

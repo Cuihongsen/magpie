@@ -39,6 +39,7 @@ function serve(lang, theme, posts) {
     }
     if (url.pathname === "/api/gateway/history") return json({ cut: false, days: [], routes: [] });
     if (url.pathname === "/api/groups") return json(groups());
+    if (url.pathname === "/api/groups/savings") return json({});
     if (url.pathname.startsWith("/api/groups/")) {
       posts.push({ path: url.pathname, body: JSON.parse(r.request().postData() || "{}") });
       return json(groups());
@@ -55,7 +56,14 @@ function serve(lang, theme, posts) {
 // drawn under it: its colour with every opacity above it, over the
 // backgrounds of the boxes it sits in, composited from the page down
 const contrast = (loc) => loc.evaluate((e) => {
-  const rgba = (c) => { const m = c.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m.length > 3 ? m[3] : 1]; };
+  const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const rgba = (color) => {
+    canvas.clearRect(0, 0, 1, 1);
+    canvas.fillStyle = color;
+    canvas.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
   const chain = [];
   for (let n = e; n; n = n.parentElement) chain.unshift(n);
   let bg = [255, 255, 255];
@@ -65,11 +73,12 @@ const contrast = (loc) => loc.evaluate((e) => {
   }
   let alpha = 1;
   for (const n of chain) alpha *= Number(getComputedStyle(n).opacity);
-  const [r, g, b, a] = rgba(getComputedStyle(e).color);
+  const color = getComputedStyle(e).color;
+  const [r, g, b, a] = rgba(color);
   const fg = [r, g, b].map((v, i) => v * a * alpha + bg[i] * (1 - a * alpha));
   const lum = (c) => c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
   const [hi, lo] = [lum(fg), lum(bg)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
+  return { ratio: (hi + 0.05) / (lo + 0.05), color, alpha, bg, fg };
 });
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
@@ -90,13 +99,20 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await off.waitFor();
         await on.waitFor();
         await page.evaluate(() => document.fonts.ready);
+        await page.waitForFunction(() => {
+          const name = document.querySelector(".rt-group.disabled .nm b");
+          if (!name) return false;
+          for (let node = name; node; node = node.parentElement) if (Number(getComputedStyle(node).opacity) < 0.99) return false;
+          return true;
+        });
         if (process.env.ARTIFACT_DIR) await page.locator(".rt-groups").screenshot({ path: path.join(process.env.ARTIFACT_DIR, `${engine}-${lang}-${theme}-group-disabled.png`) });
-        const nameOff = await contrast(off.locator(".nm b")), nameOn = await contrast(on.locator(".nm b"));
-        const memOff = await contrast(off.locator(".mem").first()), memOn = await contrast(on.locator(".mem").first());
-        const idOff = await contrast(off.locator(".nm code.mdl"));
+        const disabled = await contrast(off.locator(".nm b"));
+        const nameOff = disabled.ratio, nameOn = (await contrast(on.locator(".nm b"))).ratio;
+        const memOff = (await contrast(off.locator(".mem").first())).ratio, memOn = (await contrast(on.locator(".mem").first())).ratio;
+        const idOff = (await contrast(off.locator(".nm code.mdl"))).ratio;
         t.diagnostic(`off: name ${nameOff.toFixed(2)}, members ${memOff.toFixed(2)}, id ${idOff.toFixed(2)}; on: name ${nameOn.toFixed(2)}, members ${memOn.toFixed(2)}`);
         // readable: its name as body text is, its members and id as an on group's members are
-        assert.ok(nameOff >= 4.5, `the name reads at ${nameOff.toFixed(2)}:1`);
+        assert.ok(nameOff >= 4.5, `the name reads at ${nameOff.toFixed(2)}:1 (${JSON.stringify(disabled)})`);
         assert.ok(memOff >= Math.min(memOn, 3.4) - 0.01, `the members read at ${memOff.toFixed(2)}:1 (an on group's: ${memOn.toFixed(2)}:1)`);
         assert.ok(idOff >= 4.5, `the id reads at ${idOff.toFixed(2)}:1`);
         // and still visibly off

@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
 const { fixture } = require("./fixtures/caller-keys.cjs");
-const { openPart } = require("./reader.cjs");
+const { openPart, reach, settingsDrawn, watchSettingsReads } = require("./reader.cjs");
 
 // Settings › About had Discord and GitHub but no link to usemagpie.ai (the
 // owner). Its Website row names the site and opens it, in every language and
@@ -23,15 +23,21 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const errors = [];
         page.on("pageerror", (e) => errors.push(e.message));
         await page.route("**/*", fixture(lang, "light", []));
+        await watchSettingsReads(page);
         await page.goto("http://magpie.test/");
         await page.locator("#prefs").click();
         await openPart(page, "about");
+        await settingsDrawn(page);
         const row = page.locator("#about .row", { has: page.locator(".who", { hasText: words[lang] }) });
         await row.waitFor();
         assert.equal(await row.locator("code").textContent(), "usemagpie.ai");
-        const opened = page.waitForRequest((r) => r.url().includes("/api/open"));
-        await row.locator("button.text").click();
-        assert.equal(JSON.parse((await opened).postData()).url, "https://usemagpie.ai");
+        const link = row.locator("button.text");
+        await reach(page, link);
+        const [opened] = await Promise.all([
+          page.waitForRequest((r) => r.url().includes("/api/open")),
+          link.click(),
+        ]);
+        assert.equal(JSON.parse(opened.postData()).url, "https://usemagpie.ai");
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "About wider than the window");
         assert.deepEqual(errors, []);
       });

@@ -221,7 +221,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await p.route("**/*", server(lang));
           await p.goto("http://magpie.test/");
           await goUsage(p);
-          await p.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+          await reader.openUsageTab(p, "requests");
           await p.locator("#ledKpi .blk").first().waitFor();
           await p.waitForTimeout(200);
           const fit = await p.locator("#ledKpi .blk").first().evaluate((b) => {

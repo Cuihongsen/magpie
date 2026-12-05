@@ -12,6 +12,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach } = require("./reader.cjs");
 
 const assets = path.resolve(process.env.MAGPIE_ASSETS || path.join(__dirname, "../assets"));
 const models = [
@@ -83,8 +84,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const list = ed.locator(".fbl").first();
         const order = () => list.locator(".fbrow .n > span:first-child").allTextContents();
         const row = (name) => list.locator(".fbrow", { has: page.locator(".n > span:first-child", { hasText: new RegExp(`^${name}$`) }) });
-        await ed.evaluate((x) => x.scrollIntoView({ block: "center" })); // by the test, as the reader would
-        await page.waitForTimeout(200);
+        await reach(page, list);
+        await page.waitForFunction(() => !readerTurn());
         const at = () => page.evaluate(() => [...document.querySelectorAll("*")].filter((e) => e.scrollTop).map((e) => [e.id || e.className, e.scrollTop]).join(";") + "|" + Math.round(document.querySelector(".rt-gedit").getBoundingClientRect().top));
         const before = await at();
         // a press at (x, y) dragged to the top of the row named `over`

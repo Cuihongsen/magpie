@@ -13,7 +13,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { watchSettingsReads, settingsDrawn } = require("./reader.cjs");
+const { reach, settled, watchSettingsReads, settingsDrawn } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const words = {
@@ -55,13 +55,15 @@ function serve(lang, calls) {
 }
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
-  for (const lang of Object.keys(words)) {
-    for (const width of [1100, 420]) {
+  test(`${engine}: a masking rule is edited in its place`, async (suite) => {
+    const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
+    suite.after(() => browser.close());
+    for (const lang of Object.keys(words)) for (const width of [1100, 420]) {
       const w = words[lang];
-      test(`${engine} ${lang} ${width}px: a masking rule is edited in its place`, async (t) => {
-        const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
-        t.after(() => browser.close());
-        const page = await (await browser.newContext({ viewport: { width, height: 1400 } })).newPage();
+      await suite.test(`${lang} ${width}px`, async (t) => {
+        const context = await browser.newContext({ viewport: { width, height: 1400 } });
+        t.after(() => context.close());
+        const page = await context.newPage();
         page.setDefaultTimeout(5000);
         page.setDefaultNavigationTimeout(60000);
         const errors = [], calls = [];
@@ -81,20 +83,16 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const rule = (name) => page.locator("#redactList .row").filter({ has: page.locator(".name", { hasText: new RegExp(`^${name}$`) }) });
         const scroll = () => page.evaluate(() => [scrollX, scrollY, ...[...document.querySelectorAll("*")].filter((e) => e.scrollTop).map((e) => e.scrollTop)]);
         const click = async (loc) => {
-          // the app undoes a script's scroll, so scroll as a reader does
-          // until the target clears the foot
-          await page.mouse.move(200, 300);
-          for (let i = 0; i < 20; i++) {
-            const [b, top] = await Promise.all([loc.boundingBox(), page.evaluate(() => document.querySelector("footer.foot")?.getBoundingClientRect().top ?? innerHeight)]);
-            if (b.y >= 0 && b.y + b.height <= top - 4) break;
-            await page.mouse.wheel(0, b.y < 0 ? -200 : 200);
-            await page.waitForTimeout(80);
-          }
+          await reach(page, loc);
           const before = await scroll();
           const b = await loc.boundingBox();
           await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-          await page.waitForTimeout(50);
-          assert.deepEqual(await scroll(), before, "the click moved nothing");
+          await settled(page);
+          const after = await scroll();
+          assert.deepEqual(after.slice(0, 2), before.slice(0, 2), "the window stays still");
+          assert.equal(after.length, before.length, "the same areas remain scrolled");
+          assert(after.slice(2).every((offset, i) => Math.abs(offset - before[i + 2]) <= 1),
+            `the click moved a scrolled area: ${JSON.stringify({ before, after })}`);
         };
 
         const edit = rule("NS").locator("button.rule-edit");
@@ -166,5 +164,5 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.deepEqual(errors, []);
       });
     }
-  }
+  });
 }

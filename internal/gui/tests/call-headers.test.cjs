@@ -13,7 +13,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { reach } = require("./reader.cjs");
+const { openFirstRoutingDay, reach } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const now = new Date();
@@ -124,6 +124,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const toggle = item.locator(".call-wire-toggle");
       assert.equal(await toggle.innerText(), w.toggle);
       assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+      await reach(page, toggle);
       await toggle.click();
       await item.locator(".call-wire-grid").waitFor();
       assert.equal(await toggle.getAttribute("aria-expanded"), "true");
@@ -134,7 +135,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // a refresh of the list keeps it open
       await page.evaluate(() => loadProviders());
       await item.locator(".call-wire-grid").waitFor();
-      await item.locator(".call-wire-toggle").click();
+      await reach(page, toggle);
+      await toggle.click();
       await item.locator(".call-wire-grid").waitFor({ state: "detached" });
       assert.equal(await item.locator(".call-body").count(), 2);
       assert.deepEqual(errors, []);
@@ -148,8 +150,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.mouse.click(x, y);
       };
       await page.goto("http://magpie.test/?view=routing");
-      await page.locator(".rt-day").nth(1).waitFor({ state: "visible", timeout: 15000 });
-      await page.locator(".rt-day").nth(1).click();
+      await openFirstRoutingDay(page);
       await page.locator(".rt-req").nth(routes.length - 1).waitFor();
       await page.locator(".rt-req").nth(0).click();
       await tap(page.locator(".rt-log-head .rt-bodies-b"));

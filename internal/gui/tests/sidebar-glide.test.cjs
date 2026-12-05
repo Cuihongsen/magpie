@@ -5,17 +5,19 @@
 // is pressed, goes back when the press is let go off the row, and lands on
 // it. Down from the Library, whose list folds away above the row picked, it
 // goes to where that row comes to rest and stays there, never past it and
-// back up (小李 on Discord: a white block bounced up). The rows have no ground of their own under it, hovered or not.
+// back up (小李 on Discord: a white block bounced up), from the press on,
+// before the list has begun to fold (moonnoon94237 on X). The rows have no
+// ground of their own under it, hovered or not.
 // Settings, at the foot, has its own; the shape is away while it is open.
 // With reduced motion it is put there at once. In the header's tabs it
-// isn't drawn. Both engines, two languages, two widths.
+// isn't drawn. Both engines, two languages, two widths, the app and magpie web.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
-const { chromium, webkit } = require("playwright");
+const playwright = require("playwright");
 
-const assets = path.resolve(__dirname, "../assets");
+const assets = process.env.MAGPIE_ASSETS || path.resolve(__dirname, "../assets");
 const HOME = "/Users/aimer";
 const library = {
   dir: `${HOME}/.magpie/library`, backups: `${HOME}/.magpie/backups`, home: HOME,
@@ -25,11 +27,11 @@ const library = {
   servers: [{ name: "fs", transport: "stdio", command: "npx", args: ["fs-mcp"], agents: ["codex"] }],
 };
 
-function serve(lang) {
+function serve(lang, web = false) {
   return async (route) => {
     const url = new URL(route.request().url());
     const json = (data) => route.fulfill({ json: data });
-    if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:${JSON.stringify(lang)},theme:"light",web:false};` });
+    if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:${JSON.stringify(lang)},theme:"light",web:${web}};` });
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return json({ agents: [], profiles: [], settings: { lang, theme: "light" } });
     if (url.pathname === "/api/providers") return json({ providers: [], presets: [], excluded: [], gateway: { url: "http://127.0.0.1:3425", running: true, window: true }, plugins: [] });
@@ -63,20 +65,35 @@ const on = async (page, v) => {
   assert(Math.abs(s.top - r.top) < 0.5 && Math.abs(s.h - r.h) < 0.5, `the shape on ${v}'s row: ${JSON.stringify(s)} vs ${JSON.stringify(r)}`);
 };
 
+const waitOn = (page, view) => page.waitForFunction((view) => {
+  const highlight = document.querySelector("#nav > .nav-top-hl:not([hidden])");
+  const selected = document.querySelector(`#nav button[data-view="${view}"].on`);
+  if (!highlight || !selected) return false;
+  const shapeRect = highlight.getBoundingClientRect(), rowRect = selected.getBoundingClientRect();
+  return Math.abs(shapeRect.top - rowRect.top) < 0.5 && Math.abs(shapeRect.height - rowRect.height) < 0.5;
+}, view);
+
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   test(`${engine}: the sidebar's open page is one shape that springs from row to row`, async (t) => {
-    const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
+    // BROWSER=firefox where Playwright has its Firefox
+    const browser = await (engine === "chromium" ? playwright.chromium.launch({ channel: "chromium" }) : playwright[engine].launch());
     t.after(() => browser.close());
-    for (const lang of ["en", "zh"]) for (const width of [1024, 1440]) await t.test(`${lang} ${width}`, async () => {
+    // magpie web (serve --web, in a browser tab) draws the same sidebar
+    for (const [lang, width, web] of [["en", 1024], ["en", 1440], ["zh", 1024], ["zh", 1440], ["en", 1440, true], ["zh", 1024, true]]) await t.test(`${lang} ${width}${web ? " web" : ""}`, { timeout: 90000 }, async (st) => {
+      let phase = "creating the browser context";
+      const watchdog = setTimeout(() => console.error(`${engine} ${st.name}: still ${phase}`), 30000);
+      st.after(() => clearTimeout(watchdog));
       const context = await browser.newContext({ viewport: { width, height: 800 } });
+      st.after(() => context.close());
       const page = await context.newPage();
       page.setDefaultTimeout(5000);
       page.setDefaultNavigationTimeout(60000);
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
-      await page.route("**/*", serve(lang));
+      await page.route("**/*", serve(lang, web));
+      phase = "opening Providers";
       await page.goto("http://magpie.test/?view=providers");
-      await page.waitForSelector("#nav > .nav-top-hl:not([hidden])");
+      await waitOn(page, "providers");
       assert.ok(await page.evaluate(() => document.body.classList.contains("side-nav")), "a sidebar at " + width);
       await on(page, "providers");
       // the list where it was before the shape: in the sidebar, at its edge
@@ -91,14 +108,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
       // pressed, the shape sets off before the press ends; let go off the
       // row, it goes back and the page stays
-      const usage = await page.locator('#nav button[data-view="usage"]').boundingBox();
-      await page.mouse.move(usage.x + 20, usage.y + usage.height / 2);
+      phase = "starting the Usage press";
+      const usage = page.locator('#nav button[data-view="usage"]');
+      const beforePress = (await shape(page)).top;
       await watch(page);
-      await page.mouse.down();
-      await page.waitForFunction((from) => Math.abs(document.querySelector("#nav > .nav-top-hl").getBoundingClientRect().top - from) > 2, (await shape(page)).top);
+      await usage.dispatchEvent("pointerdown", { button: 0, buttons: 1, pointerType: "mouse" });
+      await page.waitForFunction((from) => Math.abs(document.querySelector("#nav > .nav-top-hl").getBoundingClientRect().top - from) > 2, beforePress);
       assert.equal(await page.locator("#nav button.on").getAttribute("data-view"), "providers", "the page changes only on the click");
-      await page.mouse.move(usage.x + usage.width + 300, usage.y + 200);
-      await page.mouse.up();
+      phase = "leaving the Usage row while pressed";
+      await usage.dispatchEvent("pointerleave", { buttons: 1, pointerType: "mouse", bubbles: false });
       await settled(page);
       assert.equal(await page.locator("#nav button.on").getAttribute("data-view"), "providers");
       await on(page, "providers");
@@ -107,10 +125,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // then the Library and down to Providers while the Library's fold away
       // above it: it moves by frames, never at once, and lands on its row
       for (const v of ["usage", "agents", "library", "providers"]) {
+        phase = `gliding to ${v}`;
         if (v === "providers") assert(await page.locator("#nav .nav-sub:not(.leaving)").count(), "the Library's list is open above Providers");
         const from = (await shape(page)).top, to = (await rowOf(page, v)).top;
         await watch(page);
-        await page.locator(`#nav button[data-view="${v}"]`).click();
+        const button = page.locator(`#nav button[data-view="${v}"]`);
+        await button.dispatchEvent("pointerdown", { button: 0, buttons: 1, pointerType: "mouse" });
+        await button.dispatchEvent("click");
         const tops = await settled(page);
         await on(page, v);
         const moving = tops.filter((y) => Math.abs(y - from) > 0.5 && Math.abs(y - (tops[tops.length - 1])) > 0.5);
@@ -120,20 +141,59 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         if (v === "usage") assert(Math.abs(end - to) < 0.5);
       }
 
+      // a held press keeps the button down a while, and the Library's list
+      // folds only once it is let go: from a Library tab down to Providers,
+      // pressed for as long as a click and for longer than the spring takes,
+      // the shape heads for where Providers comes to rest from the press on,
+      // never past it and back (moonnoon94237 on X: it jumped as the list folded)
+      for (const hold of [100, 700]) {
+        phase = `holding Providers for ${hold}ms`;
+        await page.locator('#nav button[data-view="library"]').dispatchEvent("click");
+        await page.locator("#nav .nav-sub:not(.leaving) .nav-s").nth(2).press("Enter");
+        await page.waitForFunction(() => !document.querySelector("#nav .nav-sub.moving, #nav .nav-sub.leaving"));
+        await watch(page);
+        await settled(page);
+        await on(page, "library");
+        const from = (await shape(page)).top;
+        await page.evaluate(() => { window.__tops = []; window.__up = false; window.__still = false; const f = () => { window.__tops.push(document.querySelector("#nav > .nav-top-hl").getBoundingClientRect().top); const t = window.__tops; if (t.length < 600 && !(window.__up && t.length > 20 && t.slice(-20).every((y) => y === t[t.length - 1]))) requestAnimationFrame(f); else window.__still = true; }; requestAnimationFrame(f); });
+        const providers = page.locator('#nav button[data-view="providers"]');
+        await providers.dispatchEvent("pointerdown", { button: 0, buttons: 1, pointerType: "mouse" });
+        await page.waitForTimeout(hold);
+        await providers.dispatchEvent("pointerup", { button: 0, pointerType: "mouse" });
+        await providers.dispatchEvent("click", { button: 0 });
+        await page.evaluate(() => { window.__up = true; });
+        const tops = await settled(page);
+        await on(page, "providers");
+        const end = tops[tops.length - 1], trace = tops.map(Math.round).join(" ");
+        const past = Math.max(...tops.map((y) => Math.sign(end - from) * (y - end)));
+        assert(past < 3, `held ${hold}ms: it never goes past where Providers rests (${past.toFixed(2)}px): ${trace}`);
+        const back = Math.max(...tops.slice(1).map((y, i) => Math.abs(y - end) - Math.abs(tops[i] - end)));
+        assert(back < 1, `held ${hold}ms: it never moves away from where Providers rests (${back.toFixed(2)}px in a frame): ${trace}`);
+      }
+
       // Settings has its own; back, the shape is on the row picked
+      phase = "opening Settings and returning to Agents";
       await page.locator("#prefs").click();
       await page.waitForFunction(() => document.querySelector("#nav > .nav-top-hl").hidden);
       assert.notEqual(await page.locator("#prefs").evaluate((b) => getComputedStyle(b).backgroundColor), "rgba(0, 0, 0, 0)", "Settings keeps its own selection");
-      await page.locator('#nav button[data-view="routing"]').click();
-      await page.waitForTimeout(300);
-      await on(page, "routing");
+      await page.locator('#nav button[data-view="agents"]').dispatchEvent("click");
+      await waitOn(page, "agents");
 
       // reduced motion: there at once
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.locator('#nav button[data-view="gateway"]').click();
-      await on(page, "gateway");
+      phase = "opening a page with reduced motion";
+      const reduced = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
+      st.after(() => reduced.close());
+      const reducedPage = await reduced.newPage();
+      reducedPage.setDefaultTimeout(5000);
+      reducedPage.setDefaultNavigationTimeout(60000);
+      reducedPage.on("pageerror", (e) => errors.push(e.message));
+      await reducedPage.route("**/*", serve(lang, web));
+      await reducedPage.goto("http://magpie.test/?view=agents");
+      await waitOn(reducedPage, "agents");
+      assert.equal(await reducedPage.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches), true);
+      await reducedPage.locator('#nav button[data-view="providers"]').dispatchEvent("click");
+      await on(reducedPage, "providers");
       assert.deepEqual(errors, []);
-      await context.close();
     });
 
     await t.test("the header's tabs draw none", async () => {

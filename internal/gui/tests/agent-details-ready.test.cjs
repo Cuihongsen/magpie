@@ -1,6 +1,6 @@
 // First Details must measure the settings it will show, including the lazy
-// Long conversations row. Hold each read rather than racing a wall-clock
-// delay; sample the sheet's last animation frame and its natural height.
+// Long conversations and Context window rows. Hold each read, then sample
+// the sheet's last animation frame and its natural height.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -24,7 +24,8 @@ async function openPage(t, engine, lang = "en", width = 1180, reducedMotion = "n
   page.setDefaultTimeout(8000);
   page.setDefaultNavigationTimeout(60000);
   const errors = [], settingsAsked = held(), settings = held(), compactAsked = held(), compact = held();
-  t.after(async () => { settings.release(); compact.release(); await browser.close(); });
+  const contextWindowAsked = held(), contextWindow = held();
+  t.after(async () => { settings.release(); compact.release(); contextWindow.release(); await browser.close(); });
   let reads = 0, fail = false;
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(() => {
@@ -47,7 +48,7 @@ async function openPage(t, engine, lang = "en", width = 1180, reducedMotion = "n
     if (url.pathname === "/api/settings") {
       reads++;
       settingsAsked.release();
-      await settings.promise;
+      if (reads === 1) await settings.promise;
       if (fail) return route.fulfill({ status: 500, body: "settings unavailable" });
       return json({ lang, theme: "light", tray: "panel", compactAt: 200000, codexAgentsV1: true, visionModels: [], imageGenModels: [], workbuddyCheckins: [], lanURLs: [], titleModels: [], redactWords: [] });
     }
@@ -57,6 +58,7 @@ async function openPage(t, engine, lang = "en", width = 1180, reducedMotion = "n
     if (url.pathname === "/api/providers") return json({ providers: [], presets: [], excluded: [], gateway: { running: true, window: true } });
     if (url.pathname.startsWith("/api/")) return json({});
     if (url.pathname === "/agentcompact.js") { compactAsked.release(); await compact.promise; }
+    if (url.pathname === "/agentwindow.js") { contextWindowAsked.release(); await contextWindow.promise; }
     const file = path.join(assets, url.pathname === "/" ? "index.html" : url.pathname);
     const contentType = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" }[path.extname(file)];
     try { await route.fulfill({ body: await fs.readFile(file), contentType }); }
@@ -64,7 +66,7 @@ async function openPage(t, engine, lang = "en", width = 1180, reducedMotion = "n
   });
   await page.goto("http://magpie.test/?view=agents");
   await link(page, "codex").waitFor();
-  return { page, errors, settingsAsked, settings, compactAsked, compact, reads: () => reads, fail: (v) => { fail = v; } };
+  return { page, errors, settingsAsked, settings, compactAsked, compact, contextWindowAsked, contextWindow, reads: () => reads, fail: (v) => { fail = v; } };
 }
 
 async function slideEndsWhole(page, id) {
@@ -96,7 +98,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await f.compactAsked.promise;
       assert.equal(await page.locator(row("codex") + " .ag-exp").count(), 0, "no partial Details while its last settings row loads");
       f.compact.release();
+      await f.contextWindowAsked.promise;
+      assert.equal(await page.locator(row("codex") + " .ag-exp").count(), 0, "no partial Details while Context window loads");
+      f.contextWindow.release();
       await page.locator(row("codex") + " .ag-prefs .agent-compact").waitFor();
+      assert.equal(await page.locator(row("codex") + " .ag-prefs .agent-window").count(), 1, "the Context window is part of the first opening");
       const full = await slideEndsWhole(page, "codex");
       assert(full > shut.height + 100, "the whole settings list is present");
       assert.equal(await page.locator("#view-agents").evaluate((v) => v.scrollTop), 0, "opening never scrolls the page");
@@ -121,7 +127,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     await link(page, id).click();
     await f.settingsAsked.promise;
     assert.equal(await page.locator(row(id) + " .ag-exp").count(), 0);
-    f.settings.release(); f.compact.release();
+    f.settings.release(); f.compact.release(); f.contextWindow.release();
     await page.locator(row(id) + " .agent-compact").waitFor();
     await slideEndsWhole(page, id);
     assert.deepEqual(f.errors, []);
@@ -131,7 +137,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     const f = await openPage(t, engine), { page } = f;
     await link(page, "codex").click();
     await f.settingsAsked.promise;
-    f.settings.release(); f.compact.release();
+    f.settings.release(); f.compact.release(); f.contextWindow.release();
     await page.locator(row("codex") + " .ag-prefs .agent-compact").waitFor();
     await slideEndsWhole(page, "codex");
     assert.deepEqual(f.errors, []);
@@ -143,11 +149,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     await page.locator("#prefs").click();
     await page.locator("#view-settings").waitFor();
     await page.waitForFunction(() => document.querySelector("#fullContextSegs .opt"));
-    await page.locator('#nav button[data-view="agents"]').click();
+    await page.locator('#nav button[data-view="agents"]').press("Enter");
     await link(page, "codex").click();
     await f.compactAsked.promise;
     assert.equal(await page.locator(row("codex") + " .ag-exp").count(), 0, "a cold controls module still delays measurement");
     f.compact.release();
+    f.contextWindow.release();
     await page.locator(row("codex") + " .agent-compact").waitFor();
     await slideEndsWhole(page, "codex");
     assert.equal(f.reads(), 1);
@@ -156,7 +163,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
   test(`${engine}: a failed settings read leaves Details closed and retryable`, async (t) => {
     const f = await openPage(t, engine), { page } = f;
-    f.fail(true); f.compact.release();
+    f.fail(true); f.compact.release(); f.contextWindow.release();
     await link(page, "codex").click();
     await f.settingsAsked.promise;
     f.settings.release();
@@ -175,12 +182,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     const f = await openPage(t, engine), { page } = f;
     await link(page, "codex").click();
     await f.settingsAsked.promise;
+    const pending = await link(page, "codex").elementHandle();
+    f.compact.release(); f.contextWindow.release();
     await link(page, "goose").click();
     await slideEndsWhole(page, "goose");
     const answered = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/settings");
-    f.settings.release(); f.compact.release();
+    f.settings.release();
     await answered;
-    await page.waitForFunction(() => !document.querySelector('.row.agent[data-id="codex"] .ag-link').hasAttribute("aria-busy"));
+    await page.waitForFunction((button) => !button.hasAttribute("aria-busy"), pending);
     assert.equal(await page.locator(row("codex") + " .ag-exp").count(), 0);
     assert.equal(await link(page, "goose").getAttribute("aria-expanded"), "true");
     assert.deepEqual(f.errors, []);
@@ -191,7 +200,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     await link(page, "codex").click();
     await f.settingsAsked.promise;
     assert.equal(await page.locator(row("codex") + " .ag-exp").count(), 0);
-    f.settings.release(); f.compact.release();
+    f.settings.release(); f.compact.release(); f.contextWindow.release();
     await page.locator(row("codex") + " .agent-compact").waitFor();
     assert.equal(await page.evaluate(() => detailSlides.length), 0, "no sheet animation with reduced motion");
     assert.deepEqual(f.errors, []);
@@ -201,9 +210,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     const f = await openPage(t, engine), { page } = f;
     await link(page, "codex").click();
     await f.settingsAsked.promise;
-    await page.locator('#nav button[data-view="providers"]').click();
+    await page.locator('#nav button[data-view="providers"]').press("Enter");
     await page.locator("#view-providers").waitFor();
-    f.settings.release(); f.compact.release();
+    f.settings.release(); f.compact.release(); f.contextWindow.release();
     await page.waitForFunction(() => !document.querySelector('.row.agent[data-id="codex"] .ag-link').hasAttribute("aria-busy"));
     assert.equal(await page.locator(row("codex") + " .ag-exp").count(), 0);
     assert.deepEqual(f.errors, []);

@@ -21,6 +21,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { settled } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const now = Date.now();
@@ -107,7 +108,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // list below takes a scrollbar's width off the page: the story's
         // height is measured again then, not at the next live request
         await page.setViewportSize({ width: width - 10, height: 900 });
-        await page.waitForTimeout(300);
+        await page.evaluate(() => document.fonts.ready.then(() => null));
+        await settled(page);
         const tr = (s) => page.evaluate(([l, s]) => (l === "en" ? s : I18N[l][s]), [lang, s]);
         const w = { last: await tr("The last request's · this one is on its way"), none: await tr("The vendor didn't say"), soon: await tr("Read once the vendor answers") };
         for (const [k, v] of Object.entries(w)) assert.ok(v, `${k} has its ${lang}`);

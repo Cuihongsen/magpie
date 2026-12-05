@@ -16,6 +16,7 @@ const { test } = require("node:test");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { chromium, webkit } = require("playwright");
+const { openFirstRoutingDay } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const now = Date.now(), iso = (ms) => new Date(ms).toISOString();
@@ -111,8 +112,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     await page.goto("http://magpie.test/?view=routing");
     await page.locator(".rt-req").first().waitFor();
     await page.locator(".rt-hub").waitFor();
-    await page.locator(".rt-days .rt-day:not(.rt-day-more)").nth(1).click();
-    await page.waitForFunction((n) => document.querySelectorAll("#view-routing .rt-req").length > 3 && document.querySelector(".rt-day.on")?.textContent.includes(String(n)), N);
+    await openFirstRoutingDay(page);
+    await page.waitForFunction((n) => document.querySelectorAll("#view-routing .rt-req").length > 3 &&
+      document.querySelector(".rt-days .rt-day.on:not([hidden])")?.textContent.includes(String(n)), N);
     // a request picked: its story and its context card are shown too
     await page.locator("#view-routing .rt-reqs > .rt-req").nth(2).click();
     await page.locator("#view-routing .ctx-card").waitFor();
@@ -120,7 +122,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     const wide = await page.evaluate(() => document.querySelector("#view-routing .rt-col").className);
     assert(!/max760/.test(wide), `the list's column is wide at 1400px: ${wide}`);
 
-    const nav = (v) => page.locator(`#nav button[data-view="${v}"]`).click();
+    const nav = (v) => page.locator(`#nav button[data-view="${v}"]`).press("Enter");
     await nav("providers");
     await page.locator("#view-providers").waitFor();
     await settle();

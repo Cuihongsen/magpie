@@ -2,7 +2,7 @@
 // #3168 (miaomiaozi on Discord): a slow-starting MCP server couldn't be
 // given a longer startup timeout in magpie. The server's editor has a
 // "Startup timeout" in seconds, shown only when an agent that takes one
-// (Codex, startup_timeout_sec) is here, digits only, saved with the
+// is here, digits only, saved with the
 // server as startupTimeout and shown again; emptied, it saves 0 (the
 // agent's own). Every language, Chromium and WebKit, 1100 and 390 wide;
 // nothing scrolls sideways. No backend: the API is faked here.
@@ -11,6 +11,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const { I18N } = require("./strings.cjs").strings(); // i18n.js's and the plugins'
@@ -53,7 +54,7 @@ function server(lang, calls, agents) {
 }
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
-  test(engine + ": an MCP server's startup timeout, for Codex", async (t) => {
+  test(engine + ": an MCP server's startup timeout, for agents that read one", async (t) => {
     assert(["chromium", "webkit"].includes(engine), "BROWSER must be chromium or webkit");
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || "chromium" }));
     const errors = [];
@@ -75,10 +76,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             page.on("pageerror", (e) => errors.push(e.message));
             await page.route("**/*", server(lang, calls, agents));
             await page.goto("http://magpie.test/");
+            await page.waitForFunction(() => load.done);
             await page.locator('button[data-view="library"]').click();
-            const row = page.locator("#view-library .lib-server", { has: page.locator('.lib-health[data-server="slow"]') });
+            const name = page.locator('#view-library .lib-server[data-server="slow"] .name');
             const ed = page.locator("#modal .lib-editor");
-            const open = async () => { await row.locator(".name").click(); await ed.waitFor(); };
+            const open = async () => { await reach(page, name); await name.click(); await ed.waitFor(); };
             const save = async () => { await ed.locator(":scope > .bar button.primary").click(); await ed.waitFor({ state: "detached" }); };
             return { ctx, page, ed, calls, open, save, wait: ed.getByLabel(w("Startup timeout"), { exact: true }) };
           };
@@ -88,16 +90,18 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             const { ctx, ed, open, wait } = await go([agent("claude", "Claude Code")]);
             await open();
             await ed.getByText(w("Agents"), { exact: true }).first().waitFor();
-            assert.equal(await wait.count(), 0, "a startup timeout with no Codex here");
+            assert.equal(await wait.count(), 0, "a startup timeout with no supporting agent here");
             await ctx.close();
           }
 
-          const { ctx, page, ed, calls, open, save, wait } = await go([agent("claude", "Claude Code"), { ...agent("codex", "Codex"), startup: true }]);
-          // empty: Codex's own; the hint names Codex and that a hand-written value stays
+          const names = ["Codex", "Grok Build", "Grok App", "Kigi", "Hermes Agent", "Crush"];
+          const ids = ["codex", "grok", "grok-app", "kigi", "hermes", "crush"];
+          const { ctx, page, ed, calls, open, save, wait } = await go([agent("claude", "Claude Code"), ...ids.map((id, i) => ({ ...agent(id, names[i]), startup: true }))]);
+          // Each agent keeps its own default and a hand-written config value
           await open();
           assert.equal(await wait.inputValue(), "");
-          assert.equal(await wait.getAttribute("placeholder"), "30");
-          await ed.locator(".hint", { hasText: w("Seconds {agents} waits for it to start and list its tools. Empty leaves {agents}'s own 30; a value you wrote in its config.toml by hand is kept", { agents: "Codex" }) }).waitFor();
+          assert.equal(await wait.getAttribute("placeholder"), "", "no one number stands for every agent's default");
+          await ed.locator(".hint", { hasText: w("Seconds {agents} waits for the server to start. Empty uses each agent's own default; hand-written values in its config are kept", { agents: names.join(", ") }) }).waitFor();
           // digits only, saved with the server
           await wait.pressSequentially("1a20");
           assert.equal(await wait.inputValue(), "120");

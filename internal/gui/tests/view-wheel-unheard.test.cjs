@@ -67,11 +67,24 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const errors = [];
         p.on("pageerror", (e) => { if (!/^ResizeObserver loop/.test(e.message)) errors.push(e.message); });
         await p.addInitScript(DEAF);
+        await p.addInitScript(() => {
+          const scroll = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+          window.wheelScrollWrites = [];
+          Object.defineProperty(Element.prototype, "scrollTop", {
+            ...scroll,
+            set(top) {
+              if (this.id === "view-agents" && window.wheelScrollWrites.length < 64) {
+                window.wheelScrollWrites.push([scroll.get.call(this), top, performance.now(), new Error().stack?.split("\n").slice(1, 5)]);
+              }
+              scroll.set.call(this, top);
+            },
+          });
+        });
         await p.route("**/*", server(lang));
         const view = p.locator("#view-agents");
         await p.goto("http://magpie.test/?view=agents");
         await p.locator("#view-agents .ag-lead").first().waitFor();
-        await rested(p, view);
+        const start = await rested(p, view);
         const over = await view.evaluate((v) => v.scrollHeight - v.clientHeight);
         assert(over > 400, `the page must be tall enough to scroll: ${over}`);
         const r = await view.boundingBox();
@@ -79,16 +92,23 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await p.evaluate(() => { let heard = 0; addEventListener("wheel", () => heard++, { capture: true }); window.__heard = () => heard; return 0; }), 0);
 
         // a run of wheels down, as fingers on the pad or a wheel turned
+        await p.evaluate(() => { window.wheelScrollWrites.length = 0; });
         for (let i = 0; i < 10; i++) { await p.mouse.wheel(0, 20); await p.waitForTimeout(16); }
         // a wheel turned slowly, a notch every 400ms (a run broken on a loaded
         // Mac looks the same): every notch still lands
-        const before = await rested(p, view);
+        const fastDown = await rested(p, view);
         for (let i = 0; i < 5; i++) { await p.mouse.wheel(0, 20); await p.waitForTimeout(400); }
-        assert(await rested(p, view) >= before + 95, "five slow notches of 20px land");
+        const slowDown = await rested(p, view);
         for (let i = 0; i < 5; i++) { await p.mouse.wheel(0, -20); await p.waitForTimeout(400); }
         const down = await rested(p, view);
         assert.equal(await p.evaluate(() => window.__heard()), 0, "the page heard none of the wheels");
-        assert(down >= 190, `ten wheels of 20px scroll the view the page never heard them in: left at ${down}`);
+        const positions = JSON.stringify({ start, fastDown, slowDown, down });
+        if (fastDown - start < 190) {
+          assert.fail(`ten wheels of 20px scroll the view: ${positions}; scroll writes: ${JSON.stringify(await p.evaluate(() => window.wheelScrollWrites))}`);
+        }
+        if (slowDown - fastDown < 95 || slowDown - down < 95) {
+          assert.fail(`five slow notches land in each direction: ${positions}; scroll writes: ${JSON.stringify(await p.evaluate(() => window.wheelScrollWrites))}`);
+        }
         // and back up
         for (let i = 0; i < 6; i++) { await p.mouse.wheel(0, -20); await p.waitForTimeout(16); }
         const up = await rested(p, view);
@@ -107,12 +127,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // reader's, and is put back. (A run of scrolls with nothing redrawn
         // is the reader's, a click before it or not: view-wheel-after-click.)
         const [x, y] = await p.evaluate(([x, y]) => {
-          const row = window.__clicked = document.elementFromPoint(x, y)?.closest(".row.agent");
+          const row = document.elementFromPoint(x, y)?.closest(".row.agent");
+          window.__clicked = row?.dataset.id;
           const b = row?.getBoundingClientRect();
           return b ? [b.left + 3, b.top + b.height / 2] : [0, 0];
         }, [r.x + r.width / 2, r.y + r.height / 2]);
         assert(x > 0, "an agent's row is in the middle of the window");
-        const rowTop = () => p.evaluate(() => window.__clicked.getBoundingClientRect().top);
+        const rowTop = () => p.evaluate(() => document.querySelector(`.row.agent[data-id="${CSS.escape(window.__clicked)}"]`).getBoundingClientRect().top);
         await p.mouse.click(x, y);
         const at = await rowTop();
         await view.evaluate((v) => { v.scrollTop += 120; });

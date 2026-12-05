@@ -16,6 +16,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 // the reporter's rows: "低-ultra · 922K · 跟随分组推理 · 标准速度"
@@ -121,7 +122,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             document.querySelectorAll(".rt-group").forEach((g, i) => { if (g.getBoundingClientRect().bottom < innerHeight - 60) k = i; });
             return k;
           });
-          await page.locator(".rt-group").nth(n).click({ position: { x: 40, y: 12 } });
+          const groupName = page.locator(".rt-group").nth(n).locator(".main .nm > b");
+          await reach(page, groupName);
+          await groupName.click();
           await page.locator(".rt-gedit .fbrow").first().waitFor();
           await settle(page);
           const opened = await capsule(page, v);

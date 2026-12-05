@@ -50,9 +50,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // the state centred on the title's line, not sat low on its baseline
         // (the owner: "没有水平对齐")
         const off = await page.locator("#gateway .name").evaluate((n) => {
-          const r = document.createRange();
-          r.selectNodeContents(n.firstChild);
-          const a = r.getBoundingClientRect(), b = n.querySelector(".state").getBoundingClientRect();
+          const a = n.querySelector(".gw-title").getBoundingClientRect(), b = n.querySelector(".state").getBoundingClientRect();
           return Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2);
         });
         assert(off <= 0.25, `the state's middle is ${off}px off the title's`);
@@ -105,9 +103,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const menu = page.locator(".row-menu");
         await menu.waitFor();
         const items = (await menu.getByRole("menuitem").allTextContents()).map((s) => s.trim());
-        assert.equal(items.length, 8);
+        assert.equal(items.length, 9);
         if (w.rotate) assert.deepEqual(items.filter((s) => [w.off, w.readOnly, w.rotate, w.remove].includes(s)), [w.off, w.readOnly, w.rotate, w.remove]);
-        assert.deepEqual(items, await page.evaluate(() => [t("Disable key"), t("Make read-only"), t("MCP servers"), t("Model names"), t("Keep accounts out"), t("Rotate key"), t("Advanced"), t("Remove")]));
+        assert.deepEqual(items, await page.evaluate(() => [t("Disable key"), t("Make read-only"), t("MCP servers"), t("Model names"), t("Keep accounts out"), t("Sessions at once"), t("Rotate key"), t("Advanced"), t("Remove")]));
         // off from the menu, then on again: the key stays, only its switch moves
         await menu.getByRole("menuitem").first().click();
         await menu.waitFor({ state: "detached" });

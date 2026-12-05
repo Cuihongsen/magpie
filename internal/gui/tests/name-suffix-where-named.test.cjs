@@ -121,14 +121,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await page.locator("#plainNamesSegs .opt.on", { hasText: w.own }).waitFor();
       assert.deepEqual(posts, [{ mode: "own" }]);
       // back on Providers, its editor says it
-      await page.locator("button[data-view=providers]").first().click();
-      await page.locator("#view-providers.on, #view-providers:not([hidden])").first().waitFor();
-      await page.locator("#view-providers .row.provider:visible, .mnames:not([hidden])").first().waitFor();
-      if (!(await page.locator(".mnames:not([hidden])").count())) {
-        if (await page.locator(".row.provider").isVisible()) await page.locator(".row.provider").click();
-        if (!(await page.locator(".mnames:not([hidden])").count())) await page.getByRole("button", { name: w.names, exact: true }).click();
-      }
-      await says(page.locator(".mnames:not([hidden]) .msuffix .hint"), w.shows("My Sol"));
+      await page.locator("#navBack").press("Enter");
+      const modelSettings = page.getByRole("button", { name: w.names, exact: true });
+      await modelSettings.waitFor();
+      await modelSettings.evaluate((button) => { if (!button.classList.contains("on")) button.click(); });
+      await says(sfx.locator(".hint"), w.shows("My Sol"));
       assert.deepEqual(errors, []);
     });
 

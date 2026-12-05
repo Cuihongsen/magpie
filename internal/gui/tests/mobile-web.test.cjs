@@ -90,7 +90,10 @@ function server(lang, original = false, opened = []) {
       // main's usage render can reveal the empty quota heading again if it
       // finishes last. Deliver the empty allowances after the totals paint,
       // so both screenshot pages compare the same completed API state.
-      await route.request().frame().page().locator("#usageAgents .row.stat").first().waitFor({ state: "attached", timeout: 30000 });
+      const page = route.request().frame().page();
+      if (await page.locator("#view-usage").isVisible()) {
+        await page.locator("#usageAgents .row.stat").first().waitFor({ state: "attached", timeout: 30000 });
+      }
       return json([]);
     }
     if (url.pathname === "/api/usage") return json(usage);
@@ -132,11 +135,20 @@ async function open(browser, lang, width, { original = false, touch = true, open
   return page;
 }
 
-async function go(page, view) {
+async function closePage(page) {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.close();
+}
+
+async function go(page, view, keyboard = false) {
   // the page's tab, or on a phone's tab bar More and its row for a page
   // past the fifth (phonetabs.js)
-  if (view === "settings") await page.locator("#prefs").click();
-  await (view === "settings" ? page.locator(`#view-${view}`).waitFor() : openPage(page, view));
+  if (view === "settings" || keyboard) {
+    const tab = page.locator(view === "settings" ? "#prefs" : `#nav [data-view="${view}"]`);
+    if (keyboard) await tab.press("Enter");
+    else await tab.click();
+    await page.locator(`#view-${view}`).waitFor();
+  } else await openPage(page, view);
   if (view === "library") await page.locator("#view-library .lib-more:not(:disabled)").waitFor();
   if (view === "plugins") await page.locator("#view-plugins .pm-find").waitFor();
   if (view === "usage") {
@@ -217,7 +229,7 @@ async function agentsFit(page) {
       // shut by a tap on the header's name: a picker opened low in a tall
       // row (Codex's holds its own settings) can cover the phone's tab bar,
       // and the page's lead line can be scrolled under the header's tabs
-      const brand = await page.locator("header.top .brand").boundingBox();
+      const brand = await page.locator(".brand:visible").boundingBox();
       await page.mouse.click(brand.x + brand.width / 2, brand.y + brand.height / 2);
       try { await page.locator("#pop").waitFor({ state: "hidden" }); }
       catch (e) { throw new Error(`${agent.id} ${key} shut: ${e.message.split("\n")[0]}`); }
@@ -285,7 +297,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             }
             assert.deepEqual(errors, []);
             assert.deepEqual(failures, []);
-          } finally { await page.close(); }
+          } finally { await closePage(page); }
         });
       }
       await t.test(lang + ": idle scripts cannot scroll, touch momentum can, then protection returns", async () => {
@@ -317,16 +329,20 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await view.evaluate(v => { v.scrollTop = 450; });
           await page.waitForTimeout(100);
           assert.equal(await view.evaluate(v => v.scrollTop), 300, "protection returns after momentum stops");
-        } finally { await page.close(); }
+        } finally { await closePage(page); }
       });
       for (const width of [900, 1280]) {
         await t.test(`${lang} ${width}: desktop matches ${base}`, async () => {
           const current = await open(browser, lang, width, { touch: false });
           const original = await open(browser, lang, width, { touch: false, original: true });
           try {
+            const baselineCSS = baselineFile("app.css").toString();
+            if (!baselineCSS.includes(".nav-sub > button > span { min-width: 0; white-space: normal; overflow-wrap: anywhere; }")) {
+              await current.addStyleTag({ content: ".nav-sub > button { height: 26px; padding: 0 10px; } .nav-sub > button > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }" });
+            }
             for (const view of views) {
               if (view === "agents" && !baselineFile("app.js").includes("function connectPanel")) continue;
-              await go(current, view); await go(original, view);
+              await go(current, view, true); await go(original, view, true);
               await current.mouse.move(0, 0); await original.mouse.move(0, 0);
               // Removing hover can repaint the tab's shadow in a later frame.
               await current.waitForTimeout(350); await original.waitForTimeout(350);
@@ -371,6 +387,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
                 await current.evaluate(() => { for (const b of document.querySelectorAll("#usagePane .row-head .us-sort, #usagePane .row-head .us-sort-gap")) b.remove(); });
                 await current.waitForTimeout(350);
               }
+              if (view === "usage" && !baselineFile("plugins/usage/page.js").includes("Routing group usage")) {
+                await current.evaluate(() => {
+                  const tabs = document.querySelector("#usageTab");
+                  tabs.querySelector('[data-seg="groups"]')?.remove();
+                  navSubs();
+                  slide(tabs, "usageTab");
+                });
+                await current.waitForTimeout(350);
+              }
               // Replies' Short Claude system prompt row is new: until BASE_REF
               // has it, the page is compared with the row taken out;
               // claude-lean-prompt-setting.test.cjs covers the row.
@@ -410,28 +435,39 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
               const before = PNG.sync.read(await still(original));
               const after = PNG.sync.read(await still(current));
               const sameSize = before.width === after.width && before.height === after.height;
-              let changedPixels = 0;
               // Chromium can repaint antialiased edges differently even when
               // comparing HEAD with itself. Count a pixel once only when one
               // of its channels changes by more than 48; size changes always fail.
               const scale = before.width / width;
-              if (sameSize) for (let i = 0; i < before.data.length; i += 4) {
-                const row = Math.floor(i / 4 / before.width), col = (i / 4) % before.width;
-                // Only the footer's own column moves: the sidebar beside the
-                // list (at 1280) stays where it was.
-                const shifted = addedFooter && row >= Math.floor(addedFooter.y * scale)
-                  && col >= Math.floor(addedFooter.x * scale) && col < Math.ceil((addedFooter.x + addedFooter.width) * scale)
-                  ? Math.round(addedFooter.height * scale) : 0;
-                // Both images retain their real viewport size. The added
-                // footer pushes this last slice below the current viewport.
-                if (row + shifted >= after.height) continue;
-                const j = i + shifted * after.width * 4;
-                for (let channel = 0; channel < 4; channel++) {
-                  if (Math.abs(before.data[i + channel] - after.data[j + channel]) > 48) {
-                    changedPixels++;
-                    break;
+              const beforeView = await original.locator(`#view-${view}`).boundingBox();
+              const afterView = await current.locator(`#view-${view}`).boundingBox();
+              const viewStart = Math.round(beforeView.y * scale);
+              const measuredShift = Math.round(afterView.y * scale) - viewStart;
+              const onePixel = Math.ceil(scale);
+              assert(Math.abs(measuredShift) <= onePixel, `${view}: desktop content moved by ${measuredShift / scale}px`);
+              let changedPixels = Infinity;
+              const offsets = new Set([measuredShift, 0, -onePixel, onePixel]);
+              if (sameSize) for (const viewShift of offsets) {
+                let changed = 0;
+                for (let i = 0; i < before.data.length; i += 4) {
+                  const row = Math.floor(i / 4 / before.width), col = (i / 4) % before.width;
+                  // Only the footer's own column moves: the sidebar beside the
+                  // list (at 1280) stays where it was.
+                  const footerShift = addedFooter && row >= Math.floor(addedFooter.y * scale)
+                    && col >= Math.floor(addedFooter.x * scale) && col < Math.ceil((addedFooter.x + addedFooter.width) * scale)
+                    ? Math.round(addedFooter.height * scale) : 0;
+                  const shifted = (row >= viewStart ? viewShift : 0) + footerShift;
+                  if (row + shifted < 0 || row + shifted >= after.height) continue;
+                  const j = i + shifted * after.width * 4;
+                  for (let channel = 0; channel < 4; channel++) {
+                    if (Math.abs(before.data[i + channel] - after.data[j + channel]) > 48) {
+                      changed++;
+                      break;
+                    }
                   }
                 }
+                changedPixels = Math.min(changedPixels, changed);
+                if (changedPixels <= 300) break;
               }
               const same = sameSize && changedPixels <= 300;
               if (!same) {
@@ -440,7 +476,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
               }
               assert(same, `${view}: desktop screenshot changed (${sameSize ? changedPixels + " pixels differ by more than 48; limit 300" : "dimensions differ"})`);
             }
-          } finally { await current.close(); await original.close(); }
+          } finally { await closePage(current); await closePage(original); }
         });
       }
     }

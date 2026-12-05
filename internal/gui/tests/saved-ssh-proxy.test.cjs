@@ -88,7 +88,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await list.getByLabel(l.host, { exact: true }).fill("203.0.113.5:22");
         await list.getByLabel(l.user, { exact: true }).fill("root");
         await list.getByLabel(l.pass, { exact: true }).fill("wrong");
-        await list.getByRole("button", { name: l.save, exact: true }).click();
+        await list.getByRole("button", { name: l.save, exact: true }).press("Enter");
 
         // a refused login says why, translated, and keeps what was typed
         await list.locator(".proxy-form .sub.err").getByText(l.refused, { exact: false }).waitFor();
@@ -98,7 +98,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await list.getByLabel(l.host, { exact: true }).inputValue(), "203.0.113.5:22");
 
         await list.getByLabel(l.pass, { exact: true }).fill("s3cret");
-        await list.getByRole("button", { name: l.save, exact: true }).click();
+        await list.getByRole("button", { name: l.save, exact: true }).press("Enter");
         const row = list.locator(".saved-proxy").filter({ hasText: "VPS" });
         await row.getByText("SSH root@203.0.113.5:22", { exact: false }).waitFor();
         // tested at once
@@ -112,9 +112,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await row.getByRole("button", { name: l.edit, exact: true }).click();
         await list.locator("details.proxy-advanced summary").click();
         await list.getByText(FP, { exact: false }).waitFor();
-        await list.getByRole("button", { name: l.trust, exact: true }).click();
+        await list.getByRole("button", { name: l.trust, exact: true }).press("Enter");
         await list.getByText(l.trusted, { exact: true }).waitFor();
-        await list.getByRole("button", { name: l.save, exact: true }).click();
+        await list.getByRole("button", { name: l.save, exact: true }).press("Enter");
         await list.locator(".proxy-form").waitFor({ state: "detached" });
         const last = posts.filter((p) => p.save).at(-1).save;
         assert.equal(last.trustNewKey, true);

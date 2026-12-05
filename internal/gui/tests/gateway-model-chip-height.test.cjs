@@ -58,12 +58,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       page.on("pageerror", (e) => errors.push(e.message));
       await page.route("**/*", serveAs(lang, theme));
       await page.goto("http://magpie.test/?view=gateway");
-      await page.locator("#gwModels .row.model .minfo .mi-img").first().waitFor();
-      const rows = await page.locator("#gwModels .row.model .minfo").evaluateAll((boxes) => boxes.map((box) =>
-        [...box.querySelectorAll(".badge")].filter((b) => b.offsetParent).map((b) => {
-          const r = b.getBoundingClientRect();
-          return { cls: b.className, h: r.height, mid: r.top + r.height / 2 };
-        })));
+      const measured = await page.waitForFunction(() => {
+        const rows = [...document.querySelectorAll("#gwModels .row.model .minfo")].map((box) =>
+          [...box.querySelectorAll(".badge")].filter((b) => b.offsetParent).map((b) => {
+            const r = b.getBoundingClientRect();
+            return { cls: b.className, h: r.height, mid: r.top + r.height / 2 };
+          }));
+        return rows.flat().filter((chip) => chip.cls.includes("mi-img")).length >= 2 && rows;
+      });
+      const rows = await measured.jsonValue();
       const where = `${lang} ${theme} ${width}px`;
       let imgs = 0;
       for (const chips of rows) {

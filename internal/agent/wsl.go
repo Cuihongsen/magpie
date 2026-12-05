@@ -73,6 +73,9 @@ type place struct {
 	// wsl is the distro of an agent there, for one magpie runs there
 	// itself (Claude Science's daemon); nil on this machine
 	wsl *distro
+	// gen: a place made for a headless generation (gen.go), whose files
+	// go to another computer
+	gen bool
 }
 
 func here(home string) place { return place{home: home} }
@@ -515,6 +518,25 @@ var wslKinds = []wslKind{
 					return withVia(ownOptions("", cur["model"]), "pi", magpieID+"/")
 				}
 			}
+			if key == "subagent" {
+				// whether pi-subagents is there is the distro's files' to
+				// say: offered while one is set, as magpie last saw it
+				return func(cur map[string]string) []Option {
+					if cur["subagent"] == "" {
+						return nil
+					}
+					return withVia(ownOptions("", cur["subagent"]), "pi", magpieID+"/")
+				}
+			}
+			if key == "subagent_effort" {
+				// and the level they run at, the same way
+				return func(cur map[string]string) []Option {
+					if cur["subagent_effort"] == "" {
+						return nil
+					}
+					return static(piLevels...)
+				}
+			}
 			return nil
 		}},
 	// OmO, a fork of Pi, at its default folder: the distro's variables
@@ -546,6 +568,17 @@ var wslKinds = []wslKind{
 			if key == "model" {
 				return func(cur map[string]string) []Option {
 					return withVia(ownOptions("", cur["model"]), "mu", magpieID+"/")
+				}
+			}
+			return nil
+		}},
+	// Feynman, Pi's files in ~/.feynman/agent: the distro's FEYNMAN_HOME
+	// that moves it isn't read
+	{id: "feynman", name: "Feynman", dir: ".feynman/agent", bin: "feynman", in: feynmanIn,
+		asleep: func(key string) func(map[string]string) []Option {
+			if key == "model" {
+				return func(cur map[string]string) []Option {
+					return withVia(ownOptions("", cur["model"]), "feynman", magpieID+"/")
 				}
 			}
 			return nil
@@ -620,14 +653,16 @@ var wslKinds = []wslKind{
 		}},
 	// Qwen Code's ~/.qwen, one settings.json of the same shape as this
 	// machine's; a stopped distro's is looked at once it is started
-	{id: "qwen", name: "Qwen Code", dir: ".qwen", bin: "qwen", in: qwenIn,
+	// its version says whether its settings are 1.x's providers or 0.x's
+	// modelProviders (qwenOneX)
+	{id: "qwen", name: "Qwen Code", dir: ".qwen", bin: "qwen", in: qwenIn, version: true,
 		restart: newNotice("{agent} in WSL {distro} reads a session's model at start-up — start a new session, or /model anew, to use this."),
 		asleep: func(key string) func(map[string]string) []Option {
 			if key != "model" {
 				return nil
 			}
 			return func(cur map[string]string) []Option {
-				return withVia(qwenOwnOptions("", cur["model"]), "qwen", magpieID+"/")
+				return withVia(qwenOwnOptions("", "", "", cur["model"]), "qwen", magpieID+"/")
 			}
 		}},
 	{id: "omp", name: "omp", dir: ".omp", bin: "omp", in: ompIn, version: true,
@@ -1052,6 +1087,14 @@ func wslAgent(k wslKind, d distro) *Agent {
 			return check()
 		}
 	}
+	if outside := a.Outside; outside != nil {
+		a.Outside = func() string {
+			if !d.live() {
+				return ""
+			}
+			return outside()
+		}
+	}
 	for _, p := range []*func() bool{&a.Routed, &a.Joined, &a.Beside} {
 		if f := *p; f != nil {
 			*p = func() bool { return d.live() && f() }
@@ -1064,6 +1107,27 @@ func wslAgent(k wslKind, d distro) *Agent {
 				return false, false
 			}
 			return f()
+		}
+	}
+	// its telemetry is the distro's file's (#7460); one stopped since is
+	// asked first, and isn't started for it
+	if tm := a.Telemetry; tm != nil {
+		stopped := func() error {
+			return fmt.Errorf("WSL %s isn't running; start it to change %s's telemetry", d.Name, k.name)
+		}
+		a.Telemetry = &Telemetry{all: tm.all,
+			Get: func() (TelemetryState, error) {
+				if !d.live() {
+					return TelemetryState{}, stopped()
+				}
+				return tm.Get()
+			},
+			Set: func(off bool) error {
+				if !d.live() {
+					return stopped()
+				}
+				return tm.Set(off)
+			},
 		}
 	}
 	// what a set leaves is kept at once, in case the distro stops before
@@ -1090,6 +1154,7 @@ func wslAgent(k wslKind, d distro) *Agent {
 func unreached(a *Agent, err error) *Agent {
 	a.unreached = err
 	a.Notice = func() string { return err.Error() }
+	a.Telemetry = nil // its file can't be opened
 	for i := range a.Fields {
 		if a.Fields[i].Set != nil {
 			a.Fields[i].Set = func(string) error { return err }
@@ -1126,6 +1191,17 @@ func WSLOpen(a *Agent, path string) (string, error) {
 	return c.open(path)
 }
 
+// WSLLocal is linux, an absolute path as the distro of a spells it
+// (one an agent's own config names), where magpie opens it: through the
+// distro's root, below a link where the link leads (WSLOpen).
+func WSLLocal(a *Agent, linux string) (string, error) {
+	d, err := agentDistro(a)
+	if err != nil {
+		return "", err
+	}
+	return d.open(d.local(linux))
+}
+
 // asleep is a stopped distro's agent: its fields read what magpie last
 // saw, their options come from magpie alone, and it has no files to check,
 // sync or migrate (Path and Dir are empty); setting a field goes to the
@@ -1141,7 +1217,7 @@ func asleep(live *Agent, k wslKind, d distro) *Agent {
 		}}
 	for _, lf := range live.Fields {
 		key := lf.Key
-		f := Field{Key: key, Label: lf.Label, Quiet: lf.Quiet, Live: lf.Live, Follows: lf.Follows, Own: lf.Own, Options: lf.Options,
+		f := Field{Key: key, Label: lf.Label, Quiet: lf.Quiet, Live: lf.Live, Follows: lf.Follows, Own: lf.Own, Setting: lf.Setting, Options: lf.Options,
 			Get: func() string { return wslLastSeen(d.Name, k.memo(key)) },
 			Set: func(v string) error {
 				// opening a stopped distro's files is aborted rather than
@@ -1869,6 +1945,13 @@ func wslClaudeStandIn(model string) string {
 // wslClaudeClassifier is ClassifierStandIn for a Claude Code in a running
 // distro, known by the same User-Agent. Detection off reads none (#4872).
 func wslClaudeClassifier(model string) string {
+	return wslClaudeFirst(func(at place) string { return claudeClassifierIn(at, model) })
+}
+
+// wslClaudeFirst is the first answer of read for the Claude Code of a
+// running distro, its files mirrored first; "" with detection off (#4872)
+// or none running.
+func wslClaudeFirst(read func(place) string) string {
 	if !wslLooks() {
 		return ""
 	}
@@ -1886,7 +1969,7 @@ func wslClaudeClassifier(model string) string {
 	cfg := wslConfig()
 	for _, d := range ds {
 		d.mirror(cfg)
-		if m := claudeClassifierIn(d.place("claude@wsl:"+d.Name), model); m != "" {
+		if m := read(d.place("claude@wsl:" + d.Name)); m != "" {
 			return m
 		}
 	}

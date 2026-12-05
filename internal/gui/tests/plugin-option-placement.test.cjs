@@ -96,15 +96,16 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             spill: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           };
         }, w);
-        assert.ok(seen.accounts >= 0 && seen.routing > seen.accounts && seen.models > seen.routing, JSON.stringify(seen));
+        const nextSection = seen.routing >= 0 ? seen.routing : seen.models;
+        assert.ok(seen.accounts >= 0 && nextSection > seen.accounts && seen.models >= nextSection, JSON.stringify(seen));
         const shape = seen.blocks.map((b) => [b.top, b.label, b.keys, b.note]);
         if (which === "mixed") {
           assert.deepEqual(shape, [[true, w.field, ["panel"], true], [false, w.field, ["free_only"], false]]);
-          assert.ok(seen.blocks[0].at > seen.accounts && seen.blocks[0].at < seen.routing, "the top block sits between the accounts and Routing: " + JSON.stringify(seen));
+          assert.ok(seen.blocks[0].at > seen.accounts && seen.blocks[0].at < nextSection, "the top block follows Accounts and precedes Routing or Models: " + JSON.stringify(seen));
           assert.ok(seen.blocks[1].at > seen.models, "the rest stay under the models: " + JSON.stringify(seen));
         } else if (which === "top") {
           assert.deepEqual(shape, [[true, w.field, ["panel"], true]]);
-          assert.ok(seen.blocks[0].at > seen.accounts && seen.blocks[0].at < seen.routing, JSON.stringify(seen));
+          assert.ok(seen.blocks[0].at > seen.accounts && seen.blocks[0].at < nextSection, JSON.stringify(seen));
         } else {
           assert.deepEqual(shape, [[false, w.field, ["panel", "free_only"], true]]);
           assert.ok(seen.blocks[0].at > seen.models, "as before, under the models: " + JSON.stringify(seen));

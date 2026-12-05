@@ -113,8 +113,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await picked(page.locator("#plainNamesSegs .opt.on"), await tr("Off"));
         // the groups tab is the sidebar's; the header's row reaches them from Routing
         const tab = page.locator('#nav button[data-view="groups"]');
-        if (await tab.isVisible()) await tab.click();
-        else { await openPage(page, "routing"); await page.locator("#rtToGroups").click(); }
+        if (await tab.isVisible()) await tab.press("Enter");
+        else { await openPage(page, "routing"); await page.locator("#rtToGroups").press("Enter"); }
         await picked(page.locator(".rt-gnames .opt.on"), await tr("Off"));
         assert.deepEqual(posts, [], "nothing is written");
         assert.deepEqual(errors, []);
@@ -137,7 +137,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // the state answering after the editor is drawn: its line follows it
         const { page, errors, tr } = await launch(t, engine, lang, width, OFF, { stateDelay: 600 }, posts);
         await page.goto("http://magpie.test/?view=providers");
-        await page.locator(".row.provider").click();
+        await page.locator('.row.provider[data-id="relay"]').click();
         if (!(await page.locator(".mnames:not([hidden])").count())) await page.getByRole("button", { name: await tr("Model settings"), exact: true }).click();
         const sfx = page.locator(".mnames:not([hidden]) .msuffix");
         await sfx.waitFor();

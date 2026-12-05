@@ -59,19 +59,26 @@ for (const engine of engines) {
         const errors = [];
         page.on("pageerror", (e) => errors.push(e.message));
         await page.route("**/*", serve(lang));
+        const openEditor = async (name, id) => {
+          const keys = page.waitForResponse((response) => {
+            const url = new URL(response.url());
+            return url.pathname === "/api/provider-keys" && url.searchParams.get("provider") === id;
+          });
+          await page.locator(".row.provider", { hasText: name }).first().click();
+          await page.locator(".editor .acc").first().waitFor();
+          await (await keys).finished();
+        };
         for (const routing of ["smart", ""]) {
           providers = [sub("antigravity", "Antigravity", "antigravity-color", "Antigravity", routing), sub("codex", "Codex", "openai", "Codex", "smart")];
           await page.goto("http://magpie.test/?view=providers");
-          await page.locator(".row.provider", { hasText: "Antigravity" }).first().click();
-          await page.locator(".editor .acc").first().waitFor();
+          await openEditor("Antigravity", "antigravity");
           const text = await page.locator(".editor").innerText();
           if (routing) assert.ok(text.includes(says[lang][0]), `with Routing, Antigravity's editor doesn't say the app keeps its sign-in:\n${text}`);
           else assert.ok(text.includes(says[lang][1]), `without Routing, Antigravity's editor doesn't name the gateway:\n${text}`);
           if (signsIn[lang]) assert.ok(!text.includes(signsIn[lang]), "Antigravity's editor says the app signs in to the first");
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "the editor is wider than the window");
           await page.goto("http://magpie.test/?view=providers");
-          await page.locator(".row.provider", { hasText: "Codex" }).first().click();
-          await page.locator(".editor .acc").first().waitFor();
+          await openEditor("Codex", "codex");
           assert.ok(!(await page.locator(".editor").innerText()).includes(says[lang][0].replace("Antigravity", "Codex")), "Codex's editor says its own sign-in stays");
         }
         assert.deepEqual(errors, []);

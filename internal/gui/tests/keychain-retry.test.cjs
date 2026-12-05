@@ -35,6 +35,7 @@ function serve(lang, posts, retry) {
     if (url.pathname === "/api/providers") return json(providers());
     if (url.pathname === "/api/groups") return json({ groups: [] });
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
+    if (url.pathname === "/api/update/using") return json({});
     if (route.request().method() === "POST") {
       posts.push({ path: url.pathname, body: route.request().postDataJSON() });
       if (url.pathname === "/api/provider/keychain-retry") read = true;

@@ -90,7 +90,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // folded, away and back: it stays folded, its chevron there to open it
       await prefs.click();
       await folded(page);
-      await page.locator('#nav button[data-view="agents"]').click();
+      await page.locator('#nav button[data-view="agents"]').press("Enter");
       await page.waitForFunction(() => !document.querySelector("#prefs").classList.contains("on"));
       assert.equal(await chev.isVisible().catch(() => false), false, "the chevron goes with the page");
       await prefs.click();

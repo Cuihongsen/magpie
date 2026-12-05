@@ -94,11 +94,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     t.after(() => browser.close());
 
     for (const lang of ["en", "zh", "ja", "de"]) {
-      await t.test(lang, async () => {
+      await t.test(lang, async (scenario) => {
         const w = (key, vars) => tr(lang, key, vars);
         const state = { servers: [sv("fs", "stdio", ["claude"]), sv("web", "sse", ["claude"]), sv("docs", "http", [])] };
         const posts = [], copied = [], errors = [];
         const ctx = await browser.newContext({ viewport: { width: 440, height: 1000 }, reducedMotion: "reduce" });
+        scenario.after(() => ctx.close());
         await ctx.addInitScript(() => { try { localStorage.setItem("magpie.libTab", "mcp"); } catch {} });
         const page = await ctx.newPage();
         page.setDefaultTimeout(5000);
@@ -109,7 +110,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.locator('button[data-view="library"]').click();
         const v = page.locator("#view-library");
         await v.locator(".lib-server").first().waitFor();
-        const row = (name) => v.locator(".lib-server").filter({ has: page.locator(".name", { hasText: new RegExp("^" + name) }) });
+        const row = (name) => v.locator(`.lib-server[data-server="${name}"]`);
         const menuItems = async () => (await page.locator(".proto-menu .pm-item").evaluateAll((bs) => bs.map((b) => b.querySelector(".pm-name").textContent + " " + b.querySelector(".pm-note").textContent)));
 
         // nothing picked: no button
@@ -144,9 +145,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
         // a server's own editor has it too
         await v.locator(".lib-serverhead .lib-select").click();
-        await row("docs").click();
+        await row("docs").locator(".who > .name").click();
         const ed = page.locator("#modal .lib-editor");
         await ed.waitFor();
+        assert.equal(await ed.locator(".ehead > b").textContent(), "docs");
         const ec = ed.locator(".bar .lib-copyconfig");
         assert.equal(await ec.getAttribute("title"), w("Copy {name} as an agent's project file has it, to paste into a project yourself", { name: "docs" }));
         assert.deepEqual(await sideways(page), [], "sideways scroll in the editor's bar");
@@ -157,7 +159,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.deepEqual(copied.slice(1), [FILES.claude.text]);
         assert.equal(await ed.count(), 1, "the editor closed");
         assert.deepEqual(errors, []);
-        await ctx.close();
       });
     }
   });

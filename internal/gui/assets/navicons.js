@@ -21,14 +21,14 @@ window.navSubIc = (v, b) => {
   e.append(s);
   return e;
 };
-// the tabs [tab, its place in the strip, its section's name where one starts],
+// the tabs [tab, its section's name where one starts],
 // in sections in order, each in the strip's order
 window.navSections = (view, items, t) => {
   const gs = window.NAV_SUB_GROUPS[view], grp = (b) => gs?.[b.dataset.seg], ranks = gs ? [...new Set(Object.values(gs))] : [];
   const named = new Set(items.map(grp)).size > 1;
   let sect;
-  return items.map((b, i) => [b, i]).sort(([a], [b]) => ranks.indexOf(grp(a)) - ranks.indexOf(grp(b)))
-    .map(([b, i]) => [b, i, named && grp(b) !== sect ? t((sect = grp(b)) || "") : ""]);
+  return [...items].sort((a, b) => ranks.indexOf(grp(a)) - ranks.indexOf(grp(b)))
+    .map((b) => [b, named && grp(b) !== sect ? t((sect = grp(b)) || "") : ""]);
 };
 // The open page's row folds its list and unfolds it, as a Mac sidebar's
 // disclosure (hkwok06 on X: Settings' list unrolled, and only another page
@@ -48,6 +48,35 @@ window.navFoldRows = (at, folds, shut) => {
     r.setAttribute("aria-expanded", String(!shut));
   }
 };
+// the list's rows changed while it unrolls: it unrolls on to their height
+// now, not the one it had when it began. Library's tabs drop from a dozen
+// to three once the library is read with no agent here, and the list held
+// the dozen's height, empty, until it was done (chen on Discord). Rows gone
+// fold it at once, so no frame of it is taller than its rows. Watched here,
+// since the lists are drawn again (app.js navSubs) once this file has come
+const navSubOpening = (a) => a.playState === "running" && (a.id === "nav-sub-open" || a.effect?.getKeyframes()[0]?.height === "0px");
+window.navSubRefit = (box) => {
+  const a = box.getAnimations().find(navSubOpening);
+  if (!a) return;
+  const cs = getComputedStyle(box), keys = a.effect.getKeyframes();
+  const from = { height: box.getBoundingClientRect().height + "px", marginTop: cs.marginTop, marginBottom: cs.marginBottom, opacity: cs.opacity };
+  const d = a.effect.getComputedTiming().duration || 0, at = a.currentTime || 0;
+  a.cancel();
+  const end = getComputedStyle(box), h = box.offsetHeight;
+  if (h <= parseFloat(from.height) || d - at < 16) { box.classList.remove("moving"); return; }
+  // the same rows' height: it goes on as it was; else on from here to theirs
+  const same = keys.at(-1)?.height === h + "px";
+  const n = same ? box.animate(keys, { id: "nav-sub-open", duration: d, easing: NAV_EASE })
+    : box.animate([from, { height: h + "px", marginTop: end.marginTop, marginBottom: end.marginBottom, opacity: 1 }], { id: "nav-sub-open", duration: d - at, easing: NAV_EASE });
+  if (same) n.currentTime = at;
+  n.finished.then(() => box.classList.remove("moving"), () => {});
+};
+{
+  const side = document.getElementById("side");
+  if (side) new MutationObserver((recs) => {
+    for (const box of new Set(recs.map((r) => r.target).filter((x) => x.classList?.contains("nav-sub") && !x.classList.contains("leaving")))) window.navSubRefit(box);
+  }).observe(side, { childList: true, subtree: true });
+}
 // v's row clicked: folded or unfolded when its list is the one there, else false
 window.navFold = (v) => {
   const r = v === "settings" ? $("#prefs") : $(`#nav button[data-view="${v}"]`);
@@ -84,6 +113,7 @@ window.NAV_SUB_IC = {
     requests: "M3 5.5h9.5 M10.5 3.5l2 2-2 2 M13 10.5H3.5 M5.5 8.5l-2 2 2 2",
     sessions: "M3 3.25h10v7H7l-3 2.5v-2.5H3z",
     context: "M8 2.25l5.5 3L8 8.25l-5.5-3z M2.5 8.25 8 11.25l5.5-3 M2.5 10.75 8 13.75l5.5-3",
+    groups: "M8 2.5v4m-4 4v-4h8v4 M2.5 10.5h3v3h-3z M10.5 10.5h3v3h-3z",
   },
   plugins: {
     builtin: "M8 2.5l5 2.5v6L8 13.5 3 11V5z M3 5l5 2.5L13 5 M8 7.5v6",

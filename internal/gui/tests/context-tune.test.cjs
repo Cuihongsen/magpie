@@ -15,8 +15,16 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach, wheelTo } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
+async function commitTune(page, button, action) {
+  await reach(page, button);
+  await Promise.all([
+    page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api/tune/${action}`),
+    button.press("Enter"),
+  ]);
+}
 const curve = (lo, hi, best) => {
   const pts = [];
   for (let v = lo; v <= hi; v += 10000) pts.push({ value: v, cost: 1e9 + Math.abs(v - best) * 3000, compacts: Math.round(9e6 / v) });
@@ -248,23 +256,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const row = page.locator(".ctx-tune-row").nth(0);
         await row.locator(".ctx-tune-pick").waitFor();
         await page.locator(".ctx-none").waitFor(); // the history has answered: the pane is its full length
-        // the reader scrolls to the picker, as a wheel does
-        await page.mouse.move(width / 2, 300);
-        // the row can re-render under the wheel, and a picker being replaced has no box
-        // for a moment: wait for one instead of reading null (#4221)
-        const pickY = async () => {
-          for (let i = 0; i < 50; i++) {
-            const b = await row.locator(".ctx-tune-pick").boundingBox();
-            if (b) return b.y;
-            await page.waitForTimeout(20);
-          }
-          throw new Error("the picker never had a box");
-        };
-        for (let i = 0; i < 20 && (await pickY()) > height * 0.6; i++) {
-          await page.mouse.wheel(0, 120);
-          await page.waitForTimeout(60);
-        }
-        await page.waitForTimeout(200);
+        await wheelTo(page, row.locator(".ctx-tune-pick"), height * 0.6);
+        await page.waitForFunction(() => !readerTurn());
         assert.equal(await page.locator("select").count(), 0, "no native select");
         const y = await page.evaluate(() => document.querySelector("#view-usage").scrollTop + scrollY);
         await row.locator(".ctx-tune-pick").click();
@@ -718,7 +711,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           return out;
         });
         assert.deepEqual(await over(), []);
-        await go.click();
+        await go.press("Enter");
         const chip = row.locator(".ctx-chip.good.ctx-tune-async");
         await chip.waitFor();
         assert.deepEqual(posts, [{ path: "/api/tune/apply", agent: "codex", knob: "async_compact", model: "", value: "30" }]);
@@ -727,7 +720,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const undo = row.locator(".ctx-tune-foot button.text", { hasText: asyncUndo[lang] });
         assert.equal(await undo.count(), 1);
         assert.deepEqual(await over(), []);
-        await undo.click();
+        await undo.press("Enter");
         await go.waitFor();
         assert.deepEqual(posts[1], { path: "/api/tune/undo", agent: "codex", knob: "async_compact", model: "", value: "" });
         assert.equal(await chip.count(), 0);
@@ -811,7 +804,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         });
         assert.equal(over, "");
         assert.deepEqual(posts, []);
-        await btn.click();
+        await commitTune(page, btn, "takeover");
         await btn.waitFor({ state: "detached" });
         assert.deepEqual(posts, [{ path: "/api/tune/takeover", agent: "codex", knob: "compact", model: "", value: "" }]);
         assert.equal(await btn.count(), 0);
@@ -889,7 +882,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           return out;
         });
         assert.deepEqual(over, []);
-        await go.click();
+        await commitTune(page, go, "apply");
         await page.locator(".ctx-tune-row.done .ctx-chip.good").waitFor();
         assert.deepEqual(posts.map((b) => [b.path, b.agent, b.knob, b.value]), [["/api/tune/apply", "codex", "compact", "170000"]]);
         assert.deepEqual([...new Set(asked)], [days], "the range shown is asked again");
@@ -947,7 +940,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const go = row.locator(".ctx-tune-foot button.primary");
         await go.waitFor();
         assert.equal(await go.innerText(), use170[lang]);
-        await go.click();
+        await commitTune(page, go, "apply");
         const undo = row.locator(".ctx-tune-foot button.text:not(.primary)", { hasText: undoName[lang] });
         await undo.waitFor();
         assert.equal(await row.locator(".ctx-tune-foot .ctx-chip").innerText(), inUse[lang]);
@@ -964,7 +957,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           return out;
         });
         assert.deepEqual(over, []);
-        await undo.click();
+        await commitTune(page, undo, "undo");
         await go.waitFor();
         assert.equal(await go.innerText(), use170[lang]);
         assert.deepEqual(posts.map((b) => [b.path, b.agent, b.knob, b.value]), [["/api/tune/apply", "codex", "compact", "170000"], ["/api/tune/undo", "codex", "compact", ""]]);

@@ -38,7 +38,7 @@ function fixture() {
     if (url.pathname === "/api/providers") return json(providers);
     if (url.pathname === "/api/groups") return json({ groups: [] });
     if (url.pathname === "/api/login/usage") return json(Object.fromEntries(logins.map((l, i) => [l.user, { windows: Array.from({ length: i % 3 + 1 }, () => ({ label: "Weekly", used: 10, limit: 100 })) }])));
-    if (request.method() === "POST" && url.pathname.startsWith("/api/")) {
+    if (request.method() === "POST" && ["/api/agents/arrange", "/api/provider/arrange", "/api/provider/save", "/api/keys/use", "/api/login/switch"].includes(url.pathname)) {
       const body = request.postDataJSON();
       f.posted.push({ action: url.pathname, body });
       if (url.pathname === "/api/agents/arrange") { state.settings.agentOrder = body.order; return json(state.settings); }

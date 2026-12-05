@@ -90,11 +90,20 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const b = page.locator(".editor .proxy-mode .opt", { hasText: name });
       await b.scrollIntoViewIfNeeded();
       await page.waitForTimeout(200);
-      const before = await b.evaluate((e) => e.getBoundingClientRect().top);
+      const measure = () => b.evaluate((control) => {
+        const body = control.closest(".ebody");
+        return {
+          top: control.getBoundingClientRect().top,
+          scroll: body.scrollTop,
+          limit: body.scrollHeight - body.clientHeight,
+          dialogTop: body.closest(".dialog").getBoundingClientRect().top,
+        };
+      });
+      const before = await measure();
       await b.click();
       await page.waitForTimeout(250);
-      const after = await b.evaluate((e) => e.getBoundingClientRect().top);
-      assert(Math.abs(after - before) <= 1, `${name} moved from ${before} to ${after}`);
+      const after = await measure();
+      assert(Math.abs(after.top - before.top) <= 1, `${name} moved from ${JSON.stringify(before)} to ${JSON.stringify(after)}`);
     };
     const save = async (page, posts) => {
       const n = posts.length;

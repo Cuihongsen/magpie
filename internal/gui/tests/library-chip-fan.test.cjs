@@ -93,15 +93,21 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             window.__frames = [];
             const chips = [...box.querySelectorAll(".lib-ag[data-agent]")];
             const t0 = performance.now();
+            const sampled = new Set();
             const tick = () => {
+              for (const transition of box.getAnimations({ subtree: true })) {
+                if (transition.transitionProperty !== "translate" || sampled.has(transition)) continue;
+                sampled.add(transition);
+                transition.updatePlaybackRate(0.5);
+              }
               window.__frames.push({ t: performance.now() - t0, x: chips.map((c) => c.getBoundingClientRect().left), laid: chips.map((c) => c.offsetLeft) });
-              if (performance.now() - t0 < 700) requestAnimationFrame(tick);
+              if (performance.now() - t0 < 1000) requestAnimationFrame(tick);
             };
             requestAnimationFrame(tick);
           });
           const b = await strip.boundingBox();
           await page.mouse.move(b.x + b.width - 4, b.y + b.height / 2);
-          await page.waitForTimeout(motion === "reduce" ? 60 : 800);
+          await page.waitForTimeout(motion === "reduce" ? 60 : 1100);
           const fan = await strip.evaluate(look);
           // fanned: 3px apart, the top card where it was, All and the strip unmoved
           assert.deepEqual(pitch(fan.x), [27, 27, 27, 27, 27], JSON.stringify(fan));
@@ -110,7 +116,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           // nothing laid out again: the same margins and places throughout
           assert.deepEqual([fan.margins, fan.laid], [rest.margins, rest.laid], JSON.stringify([rest, fan]));
           if (motion === "reduce") return;
-          await page.waitForFunction(() => window.__frames.at(-1).t >= 700);
+          await page.waitForFunction(() => window.__frames.at(-1).t >= 1000);
           const frames = await page.evaluate(() => window.__frames);
           for (const f of frames) {
             assert.deepEqual(f.laid, rest.laid, JSON.stringify(f));

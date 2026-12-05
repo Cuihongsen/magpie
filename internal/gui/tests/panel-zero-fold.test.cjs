@@ -10,6 +10,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { reach } = require("./reader.cjs");
 
 const assets = path.resolve(process.env.MAGPIE_ZERO_ASSETS || path.resolve(__dirname, "../assets"));
 const quotas = [
@@ -105,8 +106,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.waitForFunction((was) => document.querySelector("#view-agents").scrollTop !== was, was, { timeout: 1000 }).catch(() => {});
       }
       assert(await view.evaluate((v) => v.scrollTop > 0), "the reader scrolled down");
+      await reach(page, zero);
       const keep = await view.evaluate((v) => v.scrollTop);
-      await zero.click();
+      const button = await zero.boundingBox();
+      await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
       await page.waitForFunction(() => document.querySelector('#panelQuota [data-card="deepseek"]'));
       shown = await cards();
       for (const id of [...folded, ...always]) assert(shown.includes(id), `${id} is shown once opened`);

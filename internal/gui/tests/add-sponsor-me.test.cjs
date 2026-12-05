@@ -62,8 +62,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
     t.after(() => browser.close());
     for (const lang of Object.keys(L)) for (const width of [900, 440]) {
-      await t.test(lang + " " + width, async () => {
-        const page = await (await browser.newContext({ viewport: { width, height: 800 } })).newPage();
+      await t.test(lang + " " + width, async (scenario) => {
+        const context = await browser.newContext({ viewport: { width, height: 800 } });
+        scenario.after(() => context.close());
+        const page = await context.newPage();
         const errors = [], opened = [];
         page.on("pageerror", (e) => errors.push(e.message));
         await page.route("**/*", server(lang, opened));
@@ -82,13 +84,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert(w.gridNext, "the partners' tiles follow the heading's row");
 
         const asked = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/open");
-        await page.locator("#addSheet .sponsor-me").click();
+        await page.locator("#addSheet .sponsor-me").press("Enter");
         await asked;
         assert.deepEqual(opened, [MAIL]);
         // the sheet stays open
         assert(await page.locator("#addSheet").isVisible());
         assert.deepEqual(errors, []);
-        await page.context().close();
       });
     }
     await t.test("no partners, no button", async () => {

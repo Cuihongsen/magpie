@@ -138,12 +138,12 @@ function saveContext(settings) {
     ed: { querySelector: () => ({ focus() {} }) }, saveBtn: {}, NO_SCROLL: {},
     apiField: { openai: "chat" }, WORKSPACE: "{workspace}", slug: (value) => value,
     chosenIds: () => [], headersOf: () => ({}), extraBodyOf: () => ({ value: {} }),
-    replyHeadersOf: () => ({ value: [] }), noneChosen: () => false, bestChosen: () => false,
+    replyHeadersOf: () => ({ value: [] }), noneChosen: () => false, bestChosen: () => false, freeChosen: () => false,
     modelPrefsOfDraft: () => ({}), routingOfDraft: () => ({}), searchable: () => false,
     pickingNone: () => false,
-    twoKeyHeaders: () => false, unmaskable: () => true, tlsTakes: () => false,
+    twoKeyHeaders: () => false, unmaskable: () => true, tlsTakes: () => false, http1Takes: () => false,
     certTakes: () => false,
-    pinBody() {}, socketable: () => false, CERT_FIELDS: [], onHTTPS: () => false,
+    pinBody() {}, socketable: () => false, restOff: false, CERT_FIELDS: [], onHTTPS: () => false,
     decideOnly: () => false, carriesCompaction: () => false, uaPassable: () => true,
     parseContexts: () => ({ map: {} }), proxyOfDraft: () => "", perKey: false,
     concurrencyOfDraft: () => null, queueOfDraft: () => ({}), priceRateOfDraft: () => 0,
@@ -158,6 +158,11 @@ function saveContext(settings) {
   const end = source.indexOf("\n  saveBtn.onclick = save;", start);
   assert(start >= 0 && end > start);
   vm.runInContext(source.slice(start, end) + "\nthis.save = save;", context);
+  const save = context.save;
+  context.save = async () => {
+    save();
+    await new Promise(setImmediate);
+  };
   return context;
 }
 

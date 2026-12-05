@@ -14,8 +14,8 @@ const { test } = require("node:test");
 // the pointer onto an element where it is: a locator's hover would scroll
 // the card to it first, as a reader's pointer doesn't
 async function pointTo(p, loc) {
-  const b = await loc.boundingBox();
-  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 2 });
+  await loc.hover();
+  await p.waitForFunction((date) => document.querySelector("#ledHeatTip")?.cell?.dataset.date === date, await loc.getAttribute("data-date"));
 }
 const { chromium, webkit } = require("playwright");
 
@@ -98,9 +98,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       p.setDefaultNavigationTimeout(60000);
       p.on("pageerror", (e) => errors.push(e.message));
       await p.route("**/*", server(lang, theme, variant, asked));
-      await p.goto("http://magpie.test/");
-      await p.locator('[data-view="usage"]').first().click();
-      await p.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+      await p.goto("http://magpie.test/?view=usage&tab=requests");
       await p.locator("#ledRank .rk").first().waitFor();
       return { p, errors, asked, context };
     };
@@ -143,8 +141,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const sc = await p.evaluate(() => {
           const s = document.querySelector("#ledHeatScroll"), r = s.getBoundingClientRect(), last = [...s.querySelectorAll(".heat-grid i")].at(-1).getBoundingClientRect();
           const card = document.querySelector("#ledHeat").getBoundingClientRect();
+          const view = document.querySelector("#view-usage"), edge = view.getBoundingClientRect().left + view.clientWidth;
+          const overflow = [...view.querySelectorAll("*")].filter((e) => !e.closest(".heat-scroll, .ledger-scroll, .led-wrap") && e.getBoundingClientRect().right > edge + 1).slice(0, 8)
+            .map((e) => [e.id || e.getAttribute("class") || e.tagName, Math.round(e.getBoundingClientRect().right - edge)]);
           return { over: s.scrollWidth > s.clientWidth + 1, left: s.scrollLeft, sw: s.scrollWidth, cw: s.clientWidth, lr: [last.left, last.right, r.left, r.right], inView: last.right <= r.right + 1 && last.left >= r.left - 1, inCard: r.left >= card.left && r.right <= card.right,
-            page: document.documentElement.scrollWidth <= window.innerWidth + 1, view: document.querySelector("#view-usage").scrollWidth <= document.querySelector("#view-usage").clientWidth + 1 };
+            page: document.documentElement.scrollWidth <= window.innerWidth + 1, view: view.scrollWidth <= view.clientWidth + 1, overflow };
         });
         assert(sc.inView, "the newest day in sight: " + JSON.stringify(sc));
         assert(sc.inCard && sc.page && sc.view, "no sideways scroll outside the card: " + JSON.stringify(sc));

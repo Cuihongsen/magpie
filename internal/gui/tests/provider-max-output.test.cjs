@@ -84,15 +84,26 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.locator(".row.provider").click();
         const box = page.locator("input.outputs");
         await box.waitFor();
-        const hint = await box.evaluate((b) => document.getElementById(b.getAttribute("aria-describedby").split(" ").pop()).textContent);
+        const hintID = (await box.getAttribute("aria-describedby")).split(" ").pop();
+        let label = page.locator(`#${hintID}`);
+        const hint = await label.textContent();
         assert.match(hint, /max_tokens/, hint);
         assert.match(hint, /Anthropic/, hint);
         if (lang !== "en") assert.doesNotMatch(hint, /sent as max_tokens/, "translated: " + hint);
-        const over = await box.evaluate((b) => {
-          const h = document.getElementById(b.getAttribute("aria-describedby").split(" ").pop());
-          return h.scrollWidth - h.clientWidth + Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (await label.evaluate((h) => getComputedStyle(h).getPropertyValue("--hint").trim() === "1")) {
+          const name = page.locator(`label[for="${await box.getAttribute("id")}"]`);
+          await name.scrollIntoViewIfNeeded();
+          await page.mouse.move(1, 1);
+          await name.hover();
+          label = page.locator(".set-hint.on");
+          await label.waitFor();
+          assert.ok((await label.textContent()).includes(hint.trim()));
+        }
+        const fits = await label.evaluate((h) => {
+          const box = h.getBoundingClientRect(), width = document.documentElement.clientWidth;
+          return box.left >= -1 && box.right <= width + 1 && h.scrollWidth <= h.clientWidth + 1;
         });
-        assert.equal(over, 0, "the hint wraps inside the window");
+        assert.ok(fits, "the hint wraps inside the window");
         assert.deepEqual(errors, []);
       });
     }

@@ -13,13 +13,14 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { settled } = require("./reader.cjs");
 
 const assets = path.resolve(process.env.MAGPIE_ASSETS || path.join(__dirname, "../assets"));
 const HOME = "/Users/mem";
 const library = {
   dir: `${HOME}/.magpie/library`, backups: `${HOME}/.magpie/backups`, home: HOME,
   agents: [{ id: "codex", name: "Codex", icon: "", instructions: `${HOME}/.codex/AGENTS.md` }],
-  instructions: { shared: "", sets: [{ id: "default", name: "", active: true, text: "" }], agents: [] },
+  instructions: { shared: "", sets: [{ id: "default", name: "", on: true, text: "" }], agents: [] },
   foundServers: [], projects: [], foundSkills: [], skills: [], servers: [],
 };
 const at = (d) => `2026-11-0${d}T10:00:00Z`;
@@ -86,6 +87,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.locator('button[data-view="library"]').click();
         const row = page.locator(`${view} .lib-mems .lib-mem[data-id="a1"]`);
         await row.waitFor();
+        await page.waitForFunction(() => load.done && typeof window.memStatsCard === "function"
+          && !document.querySelector("#view-library .lib-memstats-hold"));
         await row.evaluate((e) => e.click()); // at 420px the header can sit over it while the page settles
         const ta = page.locator(`${view} .lib-memdetail textarea`);
         await ta.waitFor();
@@ -94,6 +97,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await ta.evaluate((e) => e.setSelectionRange(e.value.length, e.value.length));
         await page.keyboard.type(" here");
         await ta.evaluate((e) => e.setSelectionRange(4, 4));
+        await settled(page);
         await page.evaluate(async () => {
           const det = document.querySelector("#view-library .lib-memdetail");
           // its own entrance played out first

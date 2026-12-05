@@ -41,6 +41,7 @@ function server(lang, posts, refuse) {
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     // the panel fitting its window is no setting
     if (req.method() === "POST" && url.pathname.startsWith("/api/") && !url.pathname.startsWith("/api/window/")) {
+      if (url.pathname === "/api/update/using") return route.fulfill({ status: 204 });
       posts.push({ path: url.pathname, body: req.postDataJSON() });
       if (url.pathname === "/api/agent-fast") {
         if (refuse()) return route.fulfill({ status: 500, contentType: "text/plain", body: "codex/gpt-5.5 has no fast mode magpie can ask for" });
@@ -99,19 +100,22 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.locator(pop).first().waitFor();
         const gpt = page.locator(pop).filter({ hasText: "GPT-5.5" }).first();
         const bolt = gpt.locator("button.fast");
-        const body = (fast, ultra) => ({ for: "codex", ref: "codex/gpt-5.5", fast, ...(ultra ? { ultra: true } : {}) });
+        const change = (fast, ultra) => ({
+          path: "/api/agent-fast",
+          body: { for: "codex", ref: "codex/gpt-5.5", fast, ...(ultra ? { ultra: true } : {}) },
+        });
 
         // usual → Fast, which says the next click is Ultrafast
         await bolt.click();
         await page.waitForTimeout(150);
-        assert.deepEqual(posts.map((p) => p.body), [body(true)]);
+        assert.deepEqual(posts, [change(true)]);
         assert.equal(await bolt.getAttribute("title"), said[lang].fast);
         assert.equal(await bolt.locator("svg").count(), 1);
 
         // Fast → Ultrafast: two bolts, in the row and after the field's model
         await bolt.click();
         await page.waitForTimeout(150);
-        assert.deepEqual(posts.at(-1).body, body(true, true));
+        assert.deepEqual(posts, [change(true), change(true, true)]);
         assert.match(await bolt.evaluate((b) => b.className), /\bon\b.*\bultra\b/);
         assert.equal(await bolt.getAttribute("aria-label"), said[lang].name);
         assert.equal(await bolt.getAttribute("title"), said[lang].ultra);
@@ -132,14 +136,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         refusing = true;
         await bolt.click();
         await page.waitForTimeout(150);
-        assert.deepEqual(posts.at(-1).body, body(false));
+        assert.deepEqual(posts, [change(true), change(true, true), change(false)]);
         assert.equal(await bolt.locator("svg").count(), 2, "refused: still Ultrafast");
         refusing = false;
 
         // Ultrafast → usual
         await bolt.click();
         await page.waitForTimeout(150);
-        assert.deepEqual(posts.at(-1).body, body(false));
+        assert.deepEqual(posts, [change(true), change(true, true), change(false), change(false)]);
         assert.equal(await bolt.getAttribute("aria-pressed"), "false");
         assert.equal(await page.locator(`${field} .fast-tag`).count(), 0);
         await page.context().close();

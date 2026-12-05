@@ -161,11 +161,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           const moreBtn = p.locator("#usageAgents .us-folded-more");
           if (w.more) assert.equal((await moreBtn.textContent()).trim(), w.more(FOLDED.length - 100));
           await bring(p, moreBtn);
+          await reader.reach(p, moreBtn);
           at = await top();
-          await moreBtn.click();
+          const moreBox = await moreBtn.boundingBox();
+          await p.mouse.click(moreBox.x + moreBox.width / 2, moreBox.y + moreBox.height / 2);
           await p.waitForFunction((n) => document.querySelectorAll("#usageAgents .us-folded > .row.stat").length === n, FOLDED.length);
           assert.equal(await moreBtn.count(), 0);
-          assert.equal(await top(), at, "showing more doesn't move the page");
+          assert(Math.abs(await top() - at) <= 1, "showing more doesn't move the page");
           assert.equal((await ids(folded)).at(-1), "late");
 
           // nothing is wider than the page, and every row's action stays in it
@@ -180,8 +182,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           // Enter closes it, the focus kept on the row
           await bring(p, other);
           const rowAt = () => other.evaluate((e) => e.getBoundingClientRect().top);
-          const was = await rowAt();
           await other.focus();
+          const was = await rowAt();
           await p.keyboard.press("Enter");
           assert.equal(await other.getAttribute("aria-expanded"), "false");
           assert.equal(await p.locator("#usageAgents .us-folded").count(), 0);

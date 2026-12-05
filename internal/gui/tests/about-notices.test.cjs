@@ -30,7 +30,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.locator("#prefs").click();
         await openPart(page, "about");
         const row = page.locator("#about .row", { has: page.locator(".who", { hasText: words[lang] }) });
-        await row.locator("button.text").click();
+        await row.locator("button.text").press("Enter");
         const pre = page.locator("#modal .notices-text");
         await pre.waitFor();
         assert.equal(await pre.textContent(), text);

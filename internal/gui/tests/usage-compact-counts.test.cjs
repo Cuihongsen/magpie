@@ -13,6 +13,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { openUsageTab, reach } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const now = Date.now();
@@ -91,7 +92,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
             // the Usage page's requests: its row, its totals, the line over the list, the ranking
             await page.goto("http://magpie.test/?view=usage");
-            await page.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
+            await openUsageTab(page, "requests");
             await page.locator(".led tbody tr.led-row").first().waitFor({ timeout: 15000 });
             const cells = await page.locator(".led tbody tr.led-row").first().locator("td.n").evaluateAll((ts) => ts.map((c) => [c.textContent, c.title]));
             for (const n of [IN, OUT, READ]) {
@@ -110,7 +111,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             assert.equal(await val.getAttribute("title"), x(ALL), `${at}: the ranking's tooltip`);
             assert.ok(!(await rank.textContent()).includes(x(CALLS)), `${at}: the ranking says requests in full`);
             // the chart's tooltip over the column: the model, the rest, the total and its requests
-            await page.locator("#ledChart svg").hover();
+            const column = page.locator("#ledChart rect.col").first();
+            await reach(page, column);
+            await column.hover();
             const tip = page.locator("#ledChart .tip");
             await tip.waitFor();
             const said = await tip.locator("em").allTextContents();

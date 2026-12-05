@@ -1,0 +1,241 @@
+name: Fork UI tests
+
+# The browser regressions under internal/gui/tests, in shards. The whole
+# suite is far past GitHub's two-hour cap on one runner, so each job takes
+# every Nth file. A red shard still writes the names of its failing tests
+# (ui-failures-shard-N.txt), so two refs' runs can be compared: a branch is
+# only as good as the baseline when its reds are a subset of the baseline's,
+# because many of these tests measure font metrics and layout on a runner
+# whose fonts differ from a developer's Mac.
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: Runner label
+        default: ubuntu-24.04
+        type: string
+      checkout_ref:
+        description: Reference to compare (defaults to the triggering commit)
+        default: ''
+        type: string
+      baseline_sha:
+        description: Optional commit SHA for the desktop screenshot baseline
+        default: ''
+        type: string
+      shards:
+        description: Number of shards
+        default: '32'
+        type: string
+      only:
+        description: Restrict to these test files (space separated)
+        default: ''
+        type: string
+      concurrency:
+        description: Test files run at once
+        default: '2'
+        type: string
+      test_timeout:
+        description: Per-test timeout in milliseconds
+        default: '1200000'
+        type: string
+  pull_request:
+    paths:
+      - 'internal/gui/**'
+      - '.github/workflows/fork-ui-tests.yml'
+
+concurrency:
+  group: fork-ui-tests-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+
+permissions:
+  contents: read
+
+jobs:
+  matrix:
+    runs-on: ubuntu-24.04
+    outputs:
+      shards: ${{ steps.shards.outputs.shards }}
+    steps:
+      - id: shards
+        env:
+          SHARDS: ${{ inputs.shards || 32 }}
+        run: |
+          if [[ ! "$SHARDS" =~ ^([1-9]|[1-5][0-9]|6[0-4])$ ]]; then
+            echo "::error::shards must be an integer between 1 and 64"
+            exit 1
+          fi
+          echo "shards=$(jq -cn --argjson n "$SHARDS" '[range(1; $n + 1)]')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        id: fonts
+        if: startsWith(inputs.os || 'ubuntu-24.04', 'ubuntu-')
+        with:
+          path: ${{ runner.temp }}/ui-fonts
+          key: magpie-ui-fonts-noble-noto-cjk-v1
+
+      - name: Download CJK fonts once
+        if: startsWith(inputs.os || 'ubuntu-24.04', 'ubuntu-') && steps.fonts.outputs.cache-hit != 'true'
+        timeout-minutes: 12
+        run: |
+          mkdir -p "$RUNNER_TEMP/ui-fonts"
+          cd "$RUNNER_TEMP/ui-fonts"
+          if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
+            sudo sed -i \
+              -e 's|mirror+file:/etc/apt/apt-mirrors.txt|https://archive.ubuntu.com/ubuntu/|g' \
+              -e 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+              /etc/apt/sources.list.d/ubuntu.sources
+          fi
+          sudo apt-get -o APT::Update::Error-Mode=any update
+          apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=45 -o Acquire::https::Timeout=45 download fonts-noto-cjk
+
+      - uses: actions/upload-artifact@v4
+        if: startsWith(inputs.os || 'ubuntu-24.04', 'ubuntu-')
+        with:
+          name: ui-fonts
+          path: ${{ runner.temp }}/ui-fonts/*.deb
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  test-ui:
+    needs: matrix
+    name: test-ui (${{ inputs.os || 'ubuntu-24.04' }}, shard ${{ matrix.shard }}/${{ inputs.shards || 32 }})
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.only && 3 || 12 }}
+      matrix:
+        shard: ${{ fromJSON(needs.matrix.outputs.shards) }}
+    runs-on: ${{ inputs.os || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    env:
+      NODE_PATH: ${{ github.workspace }}/.github/ui-preview/node_modules
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
+      SHARD: ${{ matrix.shard }}
+      SHARDS: ${{ inputs.shards || 32 }}
+      ONLY: ${{ inputs.only }}
+      BASE_REF: ${{ inputs.baseline_sha || '7084ccc169e817db95b6ee98864fb85afa77d6a8' }}
+      TEST_CONCURRENCY: ${{ inputs.concurrency || 2 }}
+      TEST_TIMEOUT: ${{ inputs.test_timeout || 1200000 }}
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+        with:
+          ref: ${{ inputs.checkout_ref || github.sha }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install UI test dependencies
+        timeout-minutes: 6
+        working-directory: .github/ui-preview
+        run: npm install --no-audit --no-fund --fetch-retries=2 --fetch-timeout=90000
+
+      - uses: actions/cache/restore@v4
+        id: browsers
+        with:
+          path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+          key: magpie-playwright-${{ runner.os }}-${{ runner.arch }}-${{ inputs.os || 'ubuntu-24.04' }}-${{ hashFiles('.github/ui-preview/package.json') }}
+
+      - name: Install browser system dependencies
+        if: runner.os == 'Linux'
+        timeout-minutes: 15
+        working-directory: .github/ui-preview
+        run: |
+          if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
+            sudo sed -i \
+              -e 's|mirror+file:/etc/apt/apt-mirrors.txt|https://archive.ubuntu.com/ubuntu/|g' \
+              -e 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+              /etc/apt/sources.list.d/ubuntu.sources
+          fi
+          printf '%s\n' 'Acquire::Retries "2";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' 'APT::Update::Error-Mode "any";' \
+            | sudo tee /etc/apt/apt.conf.d/99-magpie-ci
+          npx playwright install-deps chromium webkit
+
+      - name: Install Chromium and WebKit
+        timeout-minutes: 10
+        working-directory: .github/ui-preview
+        run: npx playwright install chromium webkit
+
+      - uses: actions/cache/save@v4
+        if: steps.browsers.outputs.cache-hit != 'true'
+        with:
+          path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+          key: ${{ steps.browsers.outputs.cache-primary-key }}
+
+      - uses: actions/download-artifact@v4
+        if: runner.os == 'Linux' && startsWith(inputs.os || 'ubuntu-24.04', 'ubuntu-')
+        with:
+          name: ui-fonts
+          path: ${{ runner.temp }}/ui-fonts
+
+      - name: Install UI fonts
+        if: runner.os == 'Linux'
+        timeout-minutes: 12
+        run: |
+          if [ -d "$RUNNER_TEMP/ui-fonts" ]; then
+            sudo dpkg -i "$RUNNER_TEMP"/ui-fonts/*.deb
+          else
+            sudo apt-get install -y fonts-noto-cjk
+          fi
+
+      - name: Run this shard of the GUI suite
+        shell: bash
+        run: |
+          set -uo pipefail
+          files=()
+          if [ -n "${ONLY:-}" ]; then
+            read -r -a all <<< "$ONLY"
+            files=()
+            i=0
+            for f in "${all[@]}"; do
+              i=$((i + 1))
+              if [ $(( (i - 1) % SHARDS + 1 )) -eq "$SHARD" ]; then files+=("$f"); fi
+            done
+            echo "restricted to ${#all[@]} files, shard $SHARD gets ${#files[@]}"
+          else
+            files=()
+            i=0
+            for f in internal/gui/tests/*.test.cjs; do
+              i=$((i + 1))
+              if [ $(( (i - 1) % SHARDS + 1 )) -eq "$SHARD" ]; then files+=("$f"); fi
+            done
+            echo "shard $SHARD/$SHARDS: ${#files[@]} of $i files"
+          fi
+          if [ "${#files[@]}" -eq 0 ]; then echo "nothing to run"; exit 0; fi
+          if [[ " ${files[*]} " == *" internal/gui/tests/mobile-web.test.cjs "* ]]; then
+            if [ "$BASE_REF" = origin/main ]; then
+              git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main || exit 1
+            elif [[ "$BASE_REF" =~ ^[0-9a-fA-F]{40}$ ]]; then
+              git fetch --no-tags --depth=1 origin "$BASE_REF" || exit 1
+            else
+              echo "::error::baseline_sha must be a full commit SHA"
+              exit 1
+            fi
+            if [ "${#files[@]}" -eq 1 ]; then
+              export ARTIFACT_DIR="$RUNNER_TEMP/mobile-visual"
+            fi
+          fi
+          set +e
+          node --test --test-concurrency="$TEST_CONCURRENCY" --test-timeout="$TEST_TIMEOUT" "${files[@]}" 2>&1 | tee "ui-shard-$SHARD.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          sed -nE 's/^[[:space:]]*not ok [0-9]+ - (.*)$/\1/p' "ui-shard-$SHARD.log" \
+            | sort -u > "ui-failures-shard-$SHARD.txt"
+          echo "failing tests: $(wc -l < "ui-failures-shard-$SHARD.txt" | tr -d ' ')"
+          exit "$status"
+
+      - name: Keep the failures, and the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-shard-${{ matrix.shard }}-${{ steps.checkout.outputs.commit }}
+          path: |
+            ui-failures-shard-*.txt
+            ui-shard-*.log
+            ${{ runner.temp }}/mobile-visual/*.png
+          if-no-files-found: ignore
+          retention-days: 30

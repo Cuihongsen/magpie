@@ -9,6 +9,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { openFirstRoutingDay } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const now = new Date();
@@ -84,7 +85,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await browser.close();
         });
         await page.goto("http://magpie.test/?view=routing");
-        await page.locator(".rt-days .rt-day").nth(1).click();
+        await openFirstRoutingDay(page);
         await page.locator(".rt-req").nth(routes.length - 1).waitFor();
         const row = page.locator(".rt-req").nth(0);
         await row.click();

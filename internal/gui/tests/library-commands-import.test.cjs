@@ -180,7 +180,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.deepEqual(await sideways(page), [], `sideways scroll with what was found at ${width}`);
 
           // the other review instead: the first is unticked
-          await press(page, row(4).locator("input"));
+          await row(4).locator("input").press("Space");
           assert.deepEqual(await checked(), [true, true, true, false, true, false, false]);
           // the list scrolls past 300px: the reader's own scroll to it
           await row(5).scrollIntoViewIfNeeded();
