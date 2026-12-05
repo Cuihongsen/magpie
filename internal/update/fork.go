@@ -16,8 +16,8 @@ import (
 //
 //	-X github.com/yetone/magpie/internal/update.forkRepo=Cuihongsen/magpie
 //
-// The fork's CI publishes magpie-darwin-arm64.zip and SHA256SUMS.txt on
-// each tag; the release is read from GitHub's API and each file is
+// The fork's CI publishes the macOS zip and Windows exe with
+// SHA256SUMS.txt on each tag; the release is read from GitHub's API and each file is
 // checked against that list after verifying SHA256SUMS.txt.sig with
 // forkSigningKey. The bundle's code signature is checked as ever, so an
 // ad-hoc signed app replaces only an ad-hoc signed one.
@@ -61,11 +61,21 @@ func forkLatest(ctx context.Context, lang string) (*Release, error) {
 	}
 	delete(rel.Assets, forkSums)
 	delete(rel.Assets, forkSums+".sig")
-	if _, ok := rel.Assets[AppAsset()]; !ok {
-		return nil, fmt.Errorf("release %s has no %s", rel.Version, AppAsset())
+	asset := forkAsset()
+	if _, ok := rel.Assets[asset]; !ok {
+		return nil, fmt.Errorf("release %s has no %s", rel.Version, asset)
 	}
 	rel.Notes = InLang(rel.Notes, lang)
 	return rel, nil
+}
+
+// forkAsset is the file this platform's updater installs: the macOS app
+// bundle's zip, or the Windows GUI executable.
+func forkAsset() string {
+	if goos == "darwin" {
+		return AppAsset()
+	}
+	return BinaryAsset()
 }
 
 // forkRelease is the newest release as the fork's GitHub API gives it,

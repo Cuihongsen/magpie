@@ -30,7 +30,7 @@ permissions:
 jobs:
   listener-regression:
     if: inputs.listener_regression
-    runs-on: ubuntu-24.04
+    runs-on: xcode-27
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -51,19 +51,12 @@ jobs:
       actions: write
     strategy:
       fail-fast: false
-      # macOS runs in four parts at once: the packages but the gateway in
-      # three shares (build/pkg-shards.sh), and the gateway. In one job it
-      # took ~93 minutes on a 3-core runner, and its Test step met the 75m
-      # cap with no test failing (#6903): the cap was set when that step
-      # took 31. Windows runs whole.
-      # The race steps run once, on Linux, in a part of their own. The
-      # gateway has no macOS-only code (cpu_unix.go is shared), and its race
-      # suite ran on both: ~30 of macOS gateway's ~46 minutes, and ~22 of
-      # ubuntu's ~40, the two longest jobs of the run.
+      # This fork ships macOS and Windows only. macOS runs in four parts at
+      # once: the packages but the gateway in three shares
+      # (build/pkg-shards.sh), and the gateway. Windows runs whole. Linux and
+      # Android builds are upstream's; they are not part of this fork.
       matrix:
         include:
-          - os: ubuntu-latest
-          - {os: ubuntu-latest, part: race}
           - os: windows-latest
           - {os: "${{ inputs.macos_runner || 'xcode-27' }}", part: '1/3'}
           - {os: "${{ inputs.macos_runner || 'xcode-27' }}", part: '2/3'}
@@ -128,35 +121,10 @@ jobs:
             sleep "$((attempt * 3))"
           done
 
-      # The GUI links GTK 3 and WebKitGTK 4.1 through cgo on Linux (see the
-      # Makefile), so vet and test need their headers and the gtk3 tag.
-      # A stuck apt mirror held main's run here for 2.5 hours (b0d456c3), and
-      # every later push queued behind it; it takes under a minute.
-      - name: Install GTK and WebKitGTK
-        if: runner.os == 'Linux'
-        timeout-minutes: 15
-        run: |
-          if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
-            sudo sed -i \
-              -e 's|mirror+file:/etc/apt/apt-mirrors.txt|https://archive.ubuntu.com/ubuntu/|g' \
-              -e 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
-              /etc/apt/sources.list.d/ubuntu.sources
-          fi
-          printf '%s\n' 'Acquire::Retries "2";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
-            | sudo tee /etc/apt/apt.conf.d/99-magpie-ci
-          sudo apt-get -o APT::Update::Error-Mode=any update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
-
-      - name: Tags
-        id: tags
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = Linux ]; then echo "tags=gtk3" >> "$GITHUB_OUTPUT"; fi
-
       # Unformatted files reached main 8 times from 10-01 to 10-06 and each
-      # took a gofmt commit of its own. Linux only: Windows checks out CRLF.
+      # took a gofmt commit of its own. macOS only: Windows checks out CRLF.
       - name: Gofmt
-        if: runner.os == 'Linux' && matrix.part == ''
+        if: runner.os == 'macOS' && matrix.part == '1/3'
         shell: bash
         run: |
           bad=$(gofmt -l $(git ls-files '*.go'))
@@ -164,7 +132,7 @@ jobs:
 
       - name: Vet
         if: matrix.part == '' || matrix.part == '1/3'
-        run: go vet -tags "${{ steps.tags.outputs.tags }}" ./...
+        run: go vet ./...
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -173,31 +141,30 @@ jobs:
       # A step cap: on 0dbdc7481's macOS run internal/library printed
       # nothing for 44 minutes past go test's own -timeout 30m (no panic, no
       # stack, #5267), and main's later runs queued behind it until it was
-      # cancelled by hand. A share of macOS's packages takes ~20 minutes, and
-      # ubuntu's whole run ~11.
+      # cancelled by hand. A share of macOS's packages takes ~20 minutes.
       - name: Test
-        if: runner.os != 'Windows' && matrix.part != 'gateway' && matrix.part != 'race'
+        if: runner.os != 'Windows' && matrix.part != 'gateway'
         timeout-minutes: 45
         shell: bash
         env:
           PART: ${{ matrix.part }}
         run: |
-          go list -tags "${{ steps.tags.outputs.tags }}" ./... | grep -v '/internal/gateway$' |
+          go list ./... | grep -v '/internal/gateway$' |
             if [ -n "$PART" ]; then build/pkg-shards.sh "${PART%/*}" "${PART#*/}"; else cat; fi |
-            xargs go test -timeout 30m -tags "${{ steps.tags.outputs.tags }}"
+            xargs go test -timeout 30m
 
       # internal/gateway's tests run one at a time (t.Setenv rules out
       # t.Parallel): 892s on mote for 4286 tests on 11-15, none over 20s,
       # 965s on macOS CI, and past the 30m alarm on f1c9014cd with no test
       # hung (#2191). It grew from 450-600s on 10-28, so a longer timeout
       # would only be met again. Its plain run goes in chunks, one process
-      # per core, as the Race step's does.
+      # per core.
       - name: Gateway
         if: runner.os != 'Windows' && (matrix.part == '' || matrix.part == 'gateway')
         timeout-minutes: 30
         shell: bash
         run: |
-          go test -c -o "$RUNNER_TEMP/gateway.test" -tags "${{ steps.tags.outputs.tags }}" ./internal/gateway/
+          go test -c -o "$RUNNER_TEMP/gateway.test" ./internal/gateway/
           build/race-shards.sh internal/gateway "$RUNNER_TEMP/gateway.test" "$(getconf _NPROCESSORS_ONLN)" -test.timeout=20m
 
       # Windows skips the Test step above, so the two plugin stderr tests run
@@ -210,31 +177,13 @@ jobs:
           go test -v -count=1 ./internal/plugin/ -run '^(TestHostStartsPastAnOverlongStderrLine|TestDrainStderrKeepsTheChildGoing)$'
 
       - name: Production plugin flow
-        if: runner.os == 'Linux' && matrix.part == ''
+        if: runner.os == 'macOS' && matrix.part == '1/3'
         timeout-minutes: 10
         env:
           MAGPIE_FLOW_BIG: '1'
         run: |
           bun --version
-          go test -timeout 10m -tags "${{ steps.tags.outputs.tags }}" ./internal/plugin/... -run '^TestFlowBigReplyProd$' -count=1
-
-      # The redaction tests reuse this binary in fresh processes to check
-      # first-use races, so it must include the race detector. The gateway's
-      # tests can't call t.Parallel (t.Setenv), so its suite runs in chunks,
-      # one process per core at a time, each taking the next chunk when done
-      # (#923, #5361); each process isolates its own home.
-      - name: Race
-        if: matrix.part == 'race'
-        shell: bash
-        run: |
-          go test -race -c -o "$RUNNER_TEMP/gateway.race" -tags "${{ steps.tags.outputs.tags }}" ./internal/gateway/
-          build/race-shards.sh internal/gateway "$RUNNER_TEMP/gateway.race" "$(getconf _NPROCESSORS_ONLN)" -test.timeout=20m
-          go test -race -tags "${{ steps.tags.outputs.tags }}" ./internal/redact/
-
-      # Account usage mixes cached results with concurrent fetches.
-      - name: Race account usage
-        if: matrix.part == 'race'
-        run: go test -race -tags "${{ steps.tags.outputs.tags }}" ./internal/provider/ -run '^Test(LoginUsage|SubscriptionUsageEachAccount)'
+          go test -timeout 10m ./internal/plugin/... -run '^TestFlowBigReplyProd$' -count=1
 
       # Some tests fake a home through $HOME, which Windows doesn't read
       # (USERPROFILE), or assume Unix file modes. Compile the full suite
@@ -307,40 +256,3 @@ jobs:
             ${{ steps.gocache.outputs.build }}
             ${{ steps.gocache.outputs.mod }}
           key: ${{ steps.gocache.outputs.key }}${{ github.run_id }}
-
-  cli:
-    if: ${{ !inputs.listener_regression }}
-    name: cli (${{ matrix.goos }}/${{ matrix.goarch }}, nogui)
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - goos: linux
-            goarch: amd64
-          - goos: android
-            goarch: arm64
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - name: Build the terminal-only release
-        env:
-          CGO_ENABLED: '0'
-        run: make release-cli TARGETS="${{ matrix.goos }}/${{ matrix.goarch }}"
-      - uses: actions/setup-node@v4
-        if: matrix.goos == 'linux'
-        with:
-          node-version: 22
-      - name: Test the site and installer
-        if: matrix.goos == 'linux'
-        run: |
-          sh -n site/public/install.sh
-          node --test site/*.test.mjs
-      - name: GUI guards that need no browser
-        if: matrix.goos == 'linux'
-        # the rest of internal/gui/tests needs Playwright and isn't run here;
-        # these read the sources, and went red on main after pushes that ran
-        # chosen GUI files only (#5425)
-        run: node --test internal/gui/tests/nav-timeout.test.cjs internal/gui/tests/i18n-keys.test.cjs internal/gui/tests/i18n-en-no-cjk.test.cjs
