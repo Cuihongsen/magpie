@@ -2346,7 +2346,7 @@ func cleanGroup(g Group, f file) (Group, error) {
 		}
 	}
 	if err := cleanWindows(entries, &g); err != nil {
-		return err
+		return Group{}, err
 	}
 	if err := cleanEffortMaps(entries, &g); err != nil {
 		return Group{}, err
