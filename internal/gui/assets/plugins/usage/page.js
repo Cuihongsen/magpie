@@ -1567,9 +1567,11 @@ function groupColors(groups) {
 
 // groupUsageRow is a routing group's row: the Overview's row for a group,
 // with the colour it has in the share bar where the icon would be.
-function groupUsageRow(g, total, color) {
+function groupUsageRow(g, total, color, idx) {
   const r = el("div", "row stat grp-row");
   r.dataset.id = g.id || "";
+  r.style.setProperty("--i", String(idx || 0));
+  r.style.setProperty("--gc", color);
   const dot = el("i", "grp-dot");
   dot.style.background = color;
   r.append(dot);
@@ -1590,6 +1592,7 @@ function groupUsageRow(g, total, color) {
   const pct = 100 * usageTokens(g) / total;
   fill.style.width = pct.toFixed(1) + "%";
   fill.style.background = color;
+  fill.style.setProperty("--w", pct.toFixed(1) + "%");
   share.append(fill);
   share.title = t("{n}% of tokens", { n: Math.round(pct) });
   r.append(share);
@@ -1606,7 +1609,7 @@ function groupUsageRow(g, total, color) {
 function drawGroupUsageRows(box, groups, total) {
   const color = groupColors(groups);
   box.replaceChildren();
-  for (const g of groups) box.append(groupUsageRow(g, total, color(g)));
+  groups.forEach((g, i) => box.append(groupUsageRow(g, total, color(g), i)));
 }
 
 // drawGroupStats is the tab's strip of totals: the tokens, calls and cost
@@ -1617,8 +1620,10 @@ function drawGroupStats(totals, groups, total) {
   stats.replaceChildren();
   stats.hidden = !groups.length;
   if (!groups.length) return;
+  let ki = 0;
   const tile = (n, label, sub, title) => {
     const t = el("div", "kpi");
+    t.style.setProperty("--i", String(ki++));
     if (title) t.title = title;
     t.append(el("b", "", n), typeof label === "string" ? el("span", "", label) : label);
     if (Array.isArray(sub)) {
@@ -1648,27 +1653,31 @@ function drawGroupMix(groups, total) {
   if (box.hidden) return;
   const head = el("div", "grp-mix-head");
   head.append(el("b", "", t("Share of tokens")));
+  head.append(el("span", "grp-mix-total", fmtN(total) + " " + t("tokens").toLowerCase()));
   const bar = el("div", "grp-mix-bar");
   bar.setAttribute("role", "img");
   const legend = el("div", "grp-mix-legend");
   const said = [];
-  const part = (name, n, color) => {
+  const part = (name, n, color, idx) => {
     const share = n / total, pc = (100 * share < 1 ? "<1" : String(Math.round(100 * share))) + "%";
     const seg = el("i");
     seg.style.flexGrow = String(share);
     seg.style.background = color;
+    seg.style.setProperty("--p", String(share));
+    seg.style.setProperty("--i", String(idx));
     seg.title = name + ": " + fmtN(n) + " (" + pc + ")";
     bar.append(seg);
     const item = el("span", "grp-mix-key");
+    item.style.setProperty("--i", String(idx));
     const dot = el("i", "dot");
     dot.style.background = color;
     item.append(dot, el("span", "nm", name), el("b", "", fmtN(n)), el("span", "pc", pc));
     legend.append(item);
     said.push(name + " " + fmtN(n));
   };
-  ranked.slice(0, 6).forEach((g, i) => part(g.name || g.id, usageTokens(g), "var(--c" + (i + 1) + ")"));
+  ranked.slice(0, 6).forEach((g, i) => part(g.name || g.id, usageTokens(g), "var(--c" + (i + 1) + ")", i));
   const rest = ranked.slice(6);
-  if (rest.length) part(t("Other ({n} groups)", { n: rest.length }), rest.reduce((n, g) => n + usageTokens(g), 0), "var(--c7)");
+  if (rest.length) part(t("Other ({n} groups)", { n: rest.length }), rest.reduce((n, g) => n + usageTokens(g), 0), "var(--c7)", Math.min(ranked.length, 6));
   bar.setAttribute("aria-label", said.join(", "));
   box.append(head, bar, legend);
 }
