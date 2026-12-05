@@ -260,15 +260,15 @@ func PluginCheckinOn(s settings.Settings, id string) bool {
 	}
 	switch id {
 	case wbCN.id:
-		return s.WorkBuddyCheckin
+		return s.WorkBuddyCheckin || !s.CheckinDefaultOn
 	case TraeCNID:
-		return s.TraeCheckin
+		return s.TraeCheckin || !s.CheckinDefaultOn
 	case MiniMaxCodeID, MiniMaxCodeGlobalID:
-		return s.MiniMaxCheckin
+		return s.MiniMaxCheckin || !s.CheckinDefaultOn
 	case "qoder", QoderCNID:
-		return s.QoderCheckin
+		return s.QoderCheckin || !s.CheckinDefaultOn
 	}
-	return false
+	return true
 }
 
 // pluginRechecks says whether a plugin provider's check-in is asked again

@@ -2968,6 +2968,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		}
 		s := settings.Load()
 		s.WorkBuddyCheckin = in.On
+		s.CheckinDefaultOn = true
 		if err := settings.Save(s); err != nil {
 			fail(rw, err)
 			return
@@ -2983,6 +2984,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		}
 		s := settings.Load()
 		s.TraeCheckin = in.On
+		s.CheckinDefaultOn = true
 		if err := settings.Save(s); err != nil {
 			fail(rw, err)
 			return
@@ -2998,6 +3000,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		}
 		s := settings.Load()
 		s.MiniMaxCheckin = in.On
+		s.CheckinDefaultOn = true
 		if err := settings.Save(s); err != nil {
 			fail(rw, err)
 			return
@@ -3013,6 +3016,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		}
 		s := settings.Load()
 		s.QoderCheckin = in.On
+		s.CheckinDefaultOn = true
 		if err := settings.Save(s); err != nil {
 			fail(rw, err)
 			return

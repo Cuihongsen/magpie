@@ -579,6 +579,10 @@ type Settings struct {
 	// and Qoder CN account (its plugin's) once a Beijing day (ARNO on
 	// Discord).
 	QoderCheckin bool `json:"qoderCheckin,omitempty"`
+	// CheckinDefaultOn marks that the built-in check-in switches have
+	// been defaulted on once; it keeps an explicit off from being turned
+	// back on by that migration.
+	CheckinDefaultOn bool `json:"checkinDefaultOn,omitempty"`
 	// PluginCheckins turns a plugin's own daily check-in (auth.checkin)
 	// on or off, by the plugin's provider id; one not set follows its
 	// vendor's switch above, which the plugin took over, else is off.

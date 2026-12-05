@@ -1568,7 +1568,7 @@ function groupColors(groups) {
 // groupUsageRow is a routing group's row: the Overview's row for a group,
 // with the colour it has in the share bar where the icon would be.
 function groupUsageRow(g, total, color, idx) {
-  const r = el("div", "row stat grp-row");
+  const r = el("div", "row stat grp-row grp-row-in");
   r.dataset.id = g.id || "";
   r.style.setProperty("--i", String(idx || 0));
   r.style.setProperty("--gc", color);
@@ -1622,7 +1622,7 @@ function drawGroupStats(totals, groups, total) {
   if (!groups.length) return;
   let ki = 0;
   const tile = (n, label, sub, title) => {
-    const t = el("div", "kpi");
+    const t = el("div", "kpi grp-kpi-in");
     t.style.setProperty("--i", String(ki++));
     if (title) t.title = title;
     t.append(el("b", "", n), typeof label === "string" ? el("span", "", label) : label);
@@ -1658,8 +1658,10 @@ function drawGroupMix(groups, total) {
   bar.setAttribute("role", "img");
   const legend = el("div", "grp-mix-legend");
   const said = [];
+  const parts = [];
   const part = (name, n, color, idx) => {
     const share = n / total, pc = (100 * share < 1 ? "<1" : String(Math.round(100 * share))) + "%";
+    parts.push({ name, n, share, pc, color, idx });
     const seg = el("i");
     seg.style.flexGrow = String(share);
     seg.style.background = color;
@@ -1679,7 +1681,40 @@ function drawGroupMix(groups, total) {
   const rest = ranked.slice(6);
   if (rest.length) part(t("Other ({n} groups)", { n: rest.length }), rest.reduce((n, g) => n + usageTokens(g), 0), "var(--c7)", Math.min(ranked.length, 6));
   bar.setAttribute("aria-label", said.join(", "));
-  box.append(head, bar, legend);
+
+  const body = el("div", "grp-mix-body");
+  const donut = el("div", "grp-mix-donut");
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 120 120");
+  const bg = document.createElementNS(ns, "circle");
+  bg.setAttribute("cx", "60"); bg.setAttribute("cy", "60"); bg.setAttribute("r", "46");
+  bg.setAttribute("class", "grp-ring-bg");
+  svg.append(bg);
+  const C = 2 * Math.PI * 46;
+  let off = 0;
+  for (const p of parts) {
+    const len = C * p.share;
+    const seg = document.createElementNS(ns, "circle");
+    seg.setAttribute("cx", "60"); seg.setAttribute("cy", "60"); seg.setAttribute("r", "46");
+    seg.setAttribute("class", "grp-seg");
+    seg.style.stroke = p.color;
+    seg.style.strokeDasharray = len.toFixed(2) + " " + (C - len).toFixed(2);
+    seg.style.strokeDashoffset = (-off).toFixed(2);
+    seg.style.setProperty("--i", String(p.idx));
+    const tEl = document.createElementNS(ns, "title");
+    tEl.textContent = p.name + ": " + fmtN(p.n) + " (" + p.pc + ")";
+    seg.append(tEl);
+    svg.append(seg);
+    off += len;
+  }
+  const center = el("div", "grp-mix-center");
+  center.append(el("b", "", fmtN(total)), el("span", "", t("tokens")));
+  donut.append(svg, center);
+  const main = el("div", "grp-mix-main");
+  main.append(bar, legend);
+  body.append(donut, main);
+  box.append(head, body);
 }
 
 // renderGroupUsage is the Routing group usage tab: the same usage read as
