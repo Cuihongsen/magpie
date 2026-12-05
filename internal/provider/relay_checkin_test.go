@@ -222,8 +222,10 @@ func TestRelayCheckinRunsDaily(t *testing.T) {
 	loop := relayLoop(func() time.Time { return now })
 	ctx := context.Background()
 
-	// off, as it is until the user turns it on: nothing asked, the card
-	// says nothing of a check-in
+	// off when explicitly turned off: nothing asked, the card says nothing of a check-in
+	if err := SetRelayCheckin("relay", false); err != nil {
+		t.Fatal(err)
+	}
 	if rs := loop.checkinNow(ctx, false); len(rs) != 0 {
 		t.Fatalf("off, the loop asked: %+v", rs)
 	}
@@ -310,7 +312,7 @@ func TestRelayCheckinRunsDaily(t *testing.T) {
 	if err := SetRelayCheckin("relay", false); err != nil {
 		t.Fatal(err)
 	}
-	if s := settings.Load(); s.RelayCheckins != nil {
+	if s := settings.Load(); RelayCheckinOn(s, "relay") || s.RelayCheckins["relay"] {
 		t.Fatalf("kept %v", s.RelayCheckins)
 	}
 	now = time.Date(2026, 12, 7, 9, 0, 0, 0, beijing)

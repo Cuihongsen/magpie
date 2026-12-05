@@ -129,6 +129,7 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		AgentEfforts:         map[string]string{"cursor-local": "high"},
 		PluginCheckins:       map[string]bool{"fakeco": true},
 		RelayCheckins:        map[string]bool{"relay": true},
+		CheckinDefaultOn:     true,
 		CheckinAtOf:          map[string]string{"relay:relay": "07:30"},
 		PluginOptions:        map[string]map[string]bool{"fakeco": {"auto": true}},
 		CheckinOff:           []string{"workbuddy|u1"},

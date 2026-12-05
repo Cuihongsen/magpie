@@ -172,8 +172,13 @@ func RelayCheckinTakes(p Provider) bool {
 }
 
 // RelayCheckinOn says whether the relay provider id's accounts are checked
-// in each day: off unless the user turned it on.
-func RelayCheckinOn(s settings.Settings, id string) bool { return s.RelayCheckins[id] }
+// in each day: on unless the user turned it off.
+func RelayCheckinOn(s settings.Settings, id string) bool {
+	if v, ok := s.RelayCheckins[id]; ok {
+		return v
+	}
+	return true
+}
 
 func (p relayCheckinProvider) checkiner(now func() time.Time) checkiner {
 	return checkiner{path: relayCheckinPath(), now: now, mu: &relayCheckinMu, by: relayCheckinBy(p.ID), label: "relay " + p.ID, accounts: func() []checkinAcct {
@@ -416,16 +421,12 @@ func SetRelayCheckin(id string, on bool) error {
 	return settings.Edit(func(s *settings.Settings) error {
 		m := map[string]bool{}
 		for k, v := range s.RelayCheckins {
-			if v && k != id {
-				m[k] = true
-			}
+			m[k] = v
 		}
-		if on {
-			m[id] = true
+		if m == nil {
+			m = map[string]bool{}
 		}
-		if len(m) == 0 {
-			m = nil
-		}
+		m[id] = on
 		s.RelayCheckins = m
 		return nil
 	})
@@ -435,7 +436,7 @@ func SetRelayCheckin(id string, on bool) error {
 // provider's while settings say to, as KeepPluginsCheckedIn does the
 // plugins'.
 func KeepRelaysCheckedIn(ctx context.Context) {
-	keepCheckedIn(ctx, "relay", relayLoop(time.Now), func() bool { return len(settings.Load().RelayCheckins) > 0 })
+	keepCheckedIn(ctx, "relay", relayLoop(time.Now), func() bool { return len(relayCheckinProviders()) > 0 })
 }
 
 // relayLoop is the daily loop's checkiner: only the relays whose check-in
