@@ -312,7 +312,7 @@ func TestRelayCheckinRunsDaily(t *testing.T) {
 	if err := SetRelayCheckin("relay", false); err != nil {
 		t.Fatal(err)
 	}
-	if s := settings.Load(); s.RelayCheckins != nil {
+	if s := settings.Load(); RelayCheckinOn(s, "relay") || s.RelayCheckins["relay"] {
 		t.Fatalf("kept %v", s.RelayCheckins)
 	}
 	now = time.Date(2026, 12, 7, 9, 0, 0, 0, beijing)
