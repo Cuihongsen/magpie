@@ -1554,12 +1554,40 @@ function renderUsage() {
   if (quotas && (u.accounts?.some((g) => g.own?.calls) || $("#subscriptionUsage .quota-own"))) renderQuotas();
 }
 
+// directTokens is a group's Direct totals in tokens (what its chain
+// ended on here), 0 when the read says none: a group with no group in it
+// answers everything itself.
+function directTokens(g) {
+  const d = g.direct || {};
+  return (d.input || 0) + (d.output || 0) + (d.cache_read || 0) + (d.cache_write || 0);
+}
+
+// grpTokens is the count a group's row and the share chart use: the
+// calls its own chain ended on when the read says them (so a group in
+// a group doesn't count the calls of the group in it as its own), the
+// through count when it doesn't (older reads, flat groups).
+function grpTokens(g) {
+  return g.direct ? directTokens(g) : usageTokens(g);
+}
+
+// groupNameOf is the name a group id says now (the Usage groups tab's
+// rows and their nesting badges name parents by it): its row's name in
+// this read, else the id itself for a group gone or renamed.
+function groupNameOf(id) {
+  const n = grpNames.get(id);
+  return n || id;
+}
+let grpNames = new Map();
+function groupNamesCache(gs) {
+  grpNames = new Map(gs.map((g) => [g.id, g.name || g.id]));
+}
+
 // a routing group's colour, in the share bar and beside its row: the six
 // groups that took the most tokens take the chart's colours, and the rest
 // one grey, so a bar with many groups stays readable. By tokens, whatever
 // order the list is read in.
 function groupColors(groups) {
-  const ranked = [...groups].sort((a, b) => usageTokens(b) - usageTokens(a));
+  const ranked = [...groups].sort((a, b) => grpTokens(b) - grpTokens(a));
   const at = new Map();
   ranked.forEach((g, i) => at.set(g.id || g.name, i < 6 ? "var(--c" + (i + 1) + ")" : "var(--c7)"));
   return (g) => at.get(g.id || g.name) || "var(--c7)";
@@ -1576,7 +1604,13 @@ function groupUsageRow(g, total, color, idx) {
   dot.style.background = color;
   r.append(dot);
   const who = el("div", "who");
-  who.append(el("div", "name" + (g.name ? "" : " faint"), g.name || g.id || t("account not recorded")));
+  const name = el("div", "name" + (g.name ? "" : " faint"), g.name || g.id || t("account not recorded"));
+  // a nested group says so under its name: in <parent>, each parent it
+  // is in now, so the chain the tokens took reads off the list
+  if (g.parents?.length) {
+    name.append(el("span", "grp-nest", t("in {parent}", { parent: g.parents.map((p) => groupNameOf(p)).join(", ") })));
+  }
+  who.append(name);
   const sub = [];
   sub.push(t(g.calls === 1 ? "{n} call" : "{n} calls", { n: g.calls }));
   if (g.credited) sub.push(ledCredits(g).textContent);
@@ -1585,11 +1619,16 @@ function groupUsageRow(g, total, color, idx) {
   if (g.retried) sub.push(t("{n} answered on a retry", { n: g.retried }));
   const gs = ledGroupSpeed(g);
   if (gs) sub.push(gs.text);
+  // a nested group's own share: what its chain ended on here, the rest
+  // having passed through on the way to a group in it
+  if (g.direct && g.members?.length && directTokens(g) !== usageTokens(g)) {
+    sub.push(t("{n} direct", { n: fmtN(directTokens(g)) }));
+  }
   who.append(el("div", "sub", sub.join(" · ")));
   r.append(who);
   const share = el("div", "share");
   const fill = el("i");
-  const pct = 100 * usageTokens(g) / total;
+  const pct = 100 * grpTokens(g) / total;
   fill.style.width = pct.toFixed(1) + "%";
   fill.style.background = color;
   fill.style.setProperty("--w", pct.toFixed(1) + "%");
@@ -1599,7 +1638,7 @@ function groupUsageRow(g, total, color, idx) {
   const num = el("div", "num");
   const hitRate = cacheHitOf(g);
   const hit = g.cache_read && hitRate !== null ? " · " + t("hit rate {p}", { p: hitPct(hitRate) }) : "";
-  num.append(Object.assign(el("b", "", fmtN(usageTokens(g))), { title: ledNum(usageTokens(g)) }), Object.assign(el("small", "", t("{a} in · {b} out", { a: fmtN(g.input), b: fmtN(g.output) }) + (g.cache_read ? " · " + t("{n} cached", { n: fmtN(g.cache_read) }) : "") + hit), { title: hit && cacheHitTip(g) }));
+  num.append(Object.assign(el("b", "", fmtN(grpTokens(g))), { title: ledNum(grpTokens(g)) }), Object.assign(el("small", "", t("{a} in · {b} out", { a: fmtN(g.input), b: fmtN(g.output) }) + (g.cache_read ? " · " + t("{n} cached", { n: fmtN(g.cache_read) }) : "") + hit), { title: hit && cacheHitTip(g) }));
   r.append(num);
   r.append(el("div", "cost", fmtCost(g, g.provider) || ""));
   return r;
@@ -1633,8 +1672,8 @@ function drawGroupStats(totals, groups, total) {
     } else if (sub) t.append(el("small", "", sub));
     stats.append(t);
   };
-  const top = [...groups].sort((a, b) => usageTokens(b) - usageTokens(a))[0];
-  const share = top ? Math.round(100 * usageTokens(top) / total) : 0;
+  const top = [...groups].sort((a, b) => grpTokens(b) - grpTokens(a))[0];
+  const share = top ? Math.round(100 * grpTokens(top) / total) : 0;
   tile(fmtN(usageTokens(totals)), usageTokensPick(), [t("{a} in · {b} out", { a: fmtN(totals.input), b: fmtN(totals.output) })], ledNum(usageTokens(totals)));
   tile(ledNum(totals.calls), t(totals.calls === 1 ? "call" : "calls"), t(groups.length === 1 ? "{n} routing group" : "{n} routing groups", { n: groups.length }));
   tile(fmtCost(totals) || "—", t("cost"), totals.unpriced ? unpricedCalls(totals.unpriced) : "");
@@ -1648,7 +1687,7 @@ function drawGroupMix(groups, total) {
   const box = $("#usageGroupMix");
   if (!box) return;
   box.replaceChildren();
-  const ranked = groups.filter((g) => usageTokens(g) > 0).sort((a, b) => usageTokens(b) - usageTokens(a));
+  const ranked = groups.filter((g) => grpTokens(g) > 0).sort((a, b) => grpTokens(b) - grpTokens(a));
   box.hidden = ranked.length < 2;
   if (box.hidden) return;
   const head = el("div", "grp-mix-head");
@@ -1677,9 +1716,9 @@ function drawGroupMix(groups, total) {
     legend.append(item);
     said.push(name + " " + fmtN(n));
   };
-  ranked.slice(0, 6).forEach((g, i) => part(g.name || g.id, usageTokens(g), "var(--c" + (i + 1) + ")", i));
+  ranked.slice(0, 6).forEach((g, i) => part(g.name || g.id, grpTokens(g), "var(--c" + (i + 1) + ")", i));
   const rest = ranked.slice(6);
-  if (rest.length) part(t("Other ({n} groups)", { n: rest.length }), rest.reduce((n, g) => n + usageTokens(g), 0), "var(--c7)", Math.min(ranked.length, 6));
+  if (rest.length) part(t("Other ({n} groups)", { n: rest.length }), rest.reduce((n, g) => n + grpTokens(g), 0), "var(--c7)", Math.min(ranked.length, 6));
   bar.setAttribute("aria-label", said.join(", "));
 
   const body = el("div", "grp-mix-body");
@@ -1732,12 +1771,24 @@ function renderGroupUsage() {
   const sort = $("#usageGroupsSort");
   if (sort) sort.replaceChildren(usageSortPick("groups", () => renderGroupUsage()));
   const groups = usageSorted(u.routingGroups || [], "groups");
+  groupNamesCache(u.routingGroups || []);
   const totals = { input: 0, output: 0, cache_read: 0, cache_write: 0, calls: 0, cost: 0, unpriced: 0 };
+  const direct = { input: 0, output: 0, cache_read: 0, cache_write: 0, calls: 0, cost: 0, unpriced: 0 };
+  const hasDirect = groups.some((g) => g.direct);
   for (const group of groups) {
-    for (const field of Object.keys(totals)) totals[field] += group[field] || 0;
+    for (const field of Object.keys(totals)) {
+      totals[field] += group[field] || 0;
+      // the chain's end carries what the group served itself: a group
+      // in a group would otherwise count its calls twice over, once
+      // for it and once for the group in it that answered them.
+      if (hasDirect) direct[field] += group.direct?.[field] || 0;
+    }
   }
-  const total = Math.max(1, usageTokens(totals));
-  drawGroupStats(totals, groups, total);
+  // old reads and fixtures have no direct shares: their groups were
+  // flat, so the through counts are the own counts too.
+  const shown = hasDirect ? direct : totals;
+  const total = Math.max(1, usageTokens(shown));
+  drawGroupStats(shown, groups, total);
   drawGroupMix(groups, total);
   const box = $("#usageGroupList");
   if (!box) return;

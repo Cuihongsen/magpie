@@ -1134,6 +1134,13 @@ type Group struct {
 	// (#1839). Filled for models, keys and accounts; a value, so a
 	// summary's copies share nothing.
 	Own OwnShare `json:"own,omitzero"`
+	// Direct is a routing group's share of the calls whose group chain it
+	// ended on: the group that actually served them, not one the request
+	// merely passed through on its way in (a group's counts carry the
+	// calls of every group in it — a nested chain counts in each of its
+	// groups — so Direct says what the group itself answered). Groups
+	// only, filled the same way Own is.
+	Direct Totals `json:"direct,omitzero"`
 }
 
 // OwnShare is what magpie's own calls of a group came to.

@@ -306,6 +306,7 @@ func (c *summaryCounts) add(u *summaryRun, k *summaryKeying, r Record) {
 		groups = []string{strings.TrimPrefix(r.Requested, "group/")}
 	}
 	seenGroups := map[string]bool{}
+	var leaf *Group // the chain's last group: the one that actually served
 	for _, id := range groups {
 		if id == "" || seenGroups[id] {
 			continue
@@ -314,6 +315,14 @@ func (c *summaryCounts) add(u *summaryRun, k *summaryKeying, r Record) {
 		g := c.routingGroups.at(id, func() Group { return Group{ID: id} })
 		g.add(r, pr)
 		g.addOwn(r, pr)
+		leaf = g
+	}
+	// a group's counts carry the calls of every group in it: a nested
+	// chain counts in each of its groups. Direct keeps what the chain
+	// itself answered — the last group on the record's chain — apart, so
+	// the page can tell what a group served from what it passed through.
+	if leaf != nil {
+		leaf.Direct.add(r, pr)
 	}
 	if r.CallerKeyID != "" {
 		g := c.callerKeys.at(r.CallerKeyID, func() Group { return Group{ID: r.CallerKeyID, CallerKeyID: r.CallerKeyID} })
