@@ -1793,9 +1793,24 @@ function drawGroupMix(groups, total) {
 // strip of totals and one bar of every group's share stand over the rows,
 // each row carrying its group's colour from that bar, so where the tokens
 // went is read at a glance; the rows follow the pick in the head.
+let grpEnterTimer = 0;
+// the entrance motion belongs to opening the tab, not to a quiet read:
+// the timer redraws the whole list every few seconds, and replaying the
+// fades, growth and sheen then made the figures jump under the reader.
+function groupsEnter() {
+  const pane = $("#groupsPane");
+  clearTimeout(grpEnterTimer);
+  pane.classList.add("grp-enter");
+  grpEnterTimer = setTimeout(() => pane.classList.remove("grp-enter"), 2400);
+}
 function renderGroupUsage() {
   const u = usage;
   const view = $("#view-usage");
+  const pane = $("#groupsPane");
+  if (!pane.classList.contains("grp-seen")) {
+    pane.classList.add("grp-seen");
+    groupsEnter();
+  }
   view.classList.remove("loading");
   view.removeAttribute("aria-busy");
   renderPeriod();
@@ -5291,6 +5306,7 @@ function renderUsageTab() {
   $("#ctxRange").hidden = usageTab !== "context";
   $("#usagePane").hidden = usageTab !== "usage";
   $("#groupsPane").hidden = usageTab !== "groups";
+  if (usageTab !== "groups") $("#groupsPane").classList.remove("grp-seen");
   $("#ledgerPane").hidden = usageTab !== "requests";
   $("#sessionsPane").hidden = !on;
   ledReqShown();
