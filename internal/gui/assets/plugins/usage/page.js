@@ -1570,6 +1570,13 @@ function grpTokens(g) {
   return g.direct ? directTokens(g) : usageTokens(g);
 }
 
+// childParent is the group the row draws a group under: the first of
+// its parents the read has, the one its indent follows.
+let grpChildParent = new Map();
+function childParent(id) {
+  return grpChildParent.get(id) || "";
+}
+
 // groupNameOf is the name a group id says now (the Usage groups tab's
 // rows and their nesting badges name parents by it): its row's name in
 // this read, else the id itself for a group gone or renamed.
@@ -1595,20 +1602,22 @@ function groupColors(groups) {
 
 // groupUsageRow is a routing group's row: the Overview's row for a group,
 // with the colour it has in the share bar where the icon would be.
-function groupUsageRow(g, total, color, idx) {
+function groupUsageRow(g, total, color, idx, depth) {
   const r = el("div", "row stat grp-row grp-row-in");
   r.dataset.id = g.id || "";
   r.style.setProperty("--i", String(idx || 0));
   r.style.setProperty("--gc", color);
+  r.style.setProperty("--depth", String(depth || 0));
   const dot = el("i", "grp-dot");
   dot.style.background = color;
   r.append(dot);
   const who = el("div", "who");
   const name = el("div", "name" + (g.name ? "" : " faint"), g.name || g.id || t("account not recorded"));
-  // a nested group says so under its name: in <parent>, each parent it
-  // is in now, so the chain the tokens took reads off the list
-  if (g.parents?.length) {
-    name.append(el("span", "grp-nest", t("in {parent}", { parent: g.parents.map((p) => groupNameOf(p)).join(", ") })));
+  // a nested group sits indented under the group it is in; the badge
+  // names any other groups it is in too, so a group in several reads
+  const others = (g.parents || []).filter((p) => p !== childParent(g));
+  if (others.length) {
+    name.append(el("span", "grp-nest", t("in {parent}", { parent: others.map((p) => groupNameOf(p)).join(", ") })));
   }
   who.append(name);
   const sub = [];
@@ -1644,11 +1653,34 @@ function groupUsageRow(g, total, color, idx) {
   return r;
 }
 
-// drawGroupUsageRows draws groups' rows, each with its colour.
+// drawGroupUsageRows draws groups' rows, each with its colour. Groups in
+// groups are drawn under the group they are in, indented one step each
+// nesting level down, so the chain a request took reads off the list; a
+// group in several groups draws once under its first, the badge on its
+// name naming the others.
 function drawGroupUsageRows(box, groups, total) {
   const color = groupColors(groups);
   box.replaceChildren();
-  groups.forEach((g, i) => box.append(groupUsageRow(g, total, color(g), i)));
+  const byId = new Map(groups.map((g) => [g.id, g]));
+  const childOf = new Map();
+  grpChildParent = childOf;
+  for (const g of groups) for (const p of g.parents || []) {
+    if (byId.has(p) && byId.has(g.id) && !childOf.has(g.id)) childOf.set(g.id, p);
+  }
+  const ordered = [];
+  const draw = (list, depth, drawn) => {
+    for (const g of list) {
+      if (drawn.has(g.id)) continue;
+      drawn.add(g.id);
+      ordered.push([g, depth]);
+      draw(groups.filter((x) => childOf.get(x.id) === g.id), depth + 1, drawn);
+    }
+  };
+  draw(groups.filter((g) => !childOf.has(g.id)), 0, new Set());
+  // a group whose parent left the read (gone or renamed) draws at top level
+  for (const g of groups) if (!drawn.has(g.id)) ordered.push([g, 0]);
+  let i = 0;
+  for (const [g, depth] of ordered) box.append(groupUsageRow(g, total, color(g), i++, depth));
 }
 
 // drawGroupStats is the tab's strip of totals: the tokens, calls and cost
