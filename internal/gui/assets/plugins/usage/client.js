@@ -45,6 +45,7 @@ magpie.plugin("usage", (ctx) => {
     <div class="us-hid us-off" id="quotaOff" hidden><button class="text us-hidline" type="button" aria-expanded="false"></button><div class="list" hidden></div></div>
     <p class="usage-note" id="usageScope"></p>
     <section class="stats" id="stats"></section>
+    <section class="official-saving" id="usageOfficial" hidden></section>
     <section class="chart" id="chart"></section>
     <div class="row-head"><button class="fold" type="button" data-fold="agents" aria-expanded="true" aria-controls="usageAgents"><span class="label" data-t>Agents</span></button></div>
     <div class="list" id="usageAgents"></div>
