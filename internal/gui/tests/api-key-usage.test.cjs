@@ -153,6 +153,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(posts.at(-1).body.key, "test-new");
       const backup = () => page.locator(".accts .acc", { hasText: "Backup" });
       await backup().locator(".dot.tick").click();
+      await page.locator(".off-for").getByText(lang === "zh" ? "直到重新启用" : "Until turned on again", { exact: true }).click();
       await page.waitForFunction(() => [...document.querySelectorAll(".accts .acc.off")].some((r) => r.textContent.includes("Backup")));
       assert.equal(posts.at(-1).action, "off");
       await backup().locator(".dot.tick").click();
