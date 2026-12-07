@@ -87,7 +87,6 @@ func sumOfficial(now time.Time, p usage.Period) usageOfficial {
 			byModel[r.Model] = m
 		}
 		if paid == nil || !ok {
-			m.Unpriced++
 			out.Unpriced++
 			return
 		}
