@@ -1615,7 +1615,7 @@ function groupUsageRow(g, total, color, idx, depth) {
   const name = el("div", "name" + (g.name ? "" : " faint"), g.name || g.id || t("account not recorded"));
   // a nested group sits indented under the group it is in; the badge
   // names any other groups it is in too, so a group in several reads
-  const others = (g.parents || []).filter((p) => p !== childParent(g));
+  const others = (g.parents || []).filter((p) => p !== childParent(g.id));
   if (others.length) {
     name.append(el("span", "grp-nest", t("in {parent}", { parent: others.map((p) => groupNameOf(p)).join(", ") })));
   }
@@ -1668,6 +1668,7 @@ function drawGroupUsageRows(box, groups, total) {
     if (byId.has(p) && byId.has(g.id) && !childOf.has(g.id)) childOf.set(g.id, p);
   }
   const ordered = [];
+  const drawn = new Set();
   const draw = (list, depth, drawn) => {
     for (const g of list) {
       if (drawn.has(g.id)) continue;
@@ -1676,7 +1677,7 @@ function drawGroupUsageRows(box, groups, total) {
       draw(groups.filter((x) => childOf.get(x.id) === g.id), depth + 1, drawn);
     }
   };
-  draw(groups.filter((g) => !childOf.has(g.id)), 0, new Set());
+  draw(groups.filter((g) => !childOf.has(g.id)), 0, drawn);
   // a group whose parent left the read (gone or renamed) draws at top level
   for (const g of groups) if (!drawn.has(g.id)) ordered.push([g, 0]);
   let i = 0;
