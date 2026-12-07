@@ -1764,6 +1764,16 @@ body.masked :hover > .acct-eye, body.masked .pq-card:hover .acct-eye, body.maske
 @keyframes grp-grow { from { transform: scaleX(0); opacity: .6; } to { transform: scaleX(1); opacity: 1; } }
 @keyframes grp-sheen { 0% { transform: translateX(-120%); } 55%, 100% { transform: translateX(160%); } }
 @keyframes grp-donut { from { stroke-dasharray: 0 999; opacity: .4; } to { opacity: 1; } }
+/* motion plays once when the tab opens, never on a quiet read: the
+   timer's redraw replaces these nodes each time and replaying every
+   entrance made the figures jump under the reader. */
+#groupsPane:not(.grp-enter) .kpi.grp-kpi-in,
+#groupsPane:not(.grp-enter) .grp-row.row.grp-row-in,
+#groupsPane:not(.grp-enter) .grp-mix-bar i,
+#groupsPane:not(.grp-enter) .grp-mix-bar::after,
+#groupsPane:not(.grp-enter) .grp-row.row.stat .share i,
+#groupsPane:not(.grp-enter) .grp-row.row.stat .share i::after,
+#groupsPane:not(.grp-enter) .grp-mix-donut .grp-seg { animation: none !important; }
 @keyframes grp-dot-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--gc, var(--accent)) 45%, transparent); } 100% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--gc, var(--accent)) 0%, transparent); } }
 @media (prefers-reduced-motion: reduce) {
   #groupsPane .kpi.grp-kpi-in, .grp-row.row.grp-row-in, .grp-mix-bar i, .grp-mix-bar::after, .grp-row.row.stat .share i, .grp-row.row.stat .share i::after, .grp-mix-donut .grp-seg, .grp-row.row:hover .grp-dot { animation: none !important; transition: none !important; transform: none !important; }
