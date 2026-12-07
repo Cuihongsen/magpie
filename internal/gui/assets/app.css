@@ -1725,6 +1725,8 @@ body.masked :hover > .acct-eye, body.masked .pq-card:hover .acct-eye, body.maske
 .grp-row.row.stat .cost { min-width: 0; overflow-wrap: anywhere; }
 .grp-dot { width: 8px; height: 8px; align-self: start; margin-top: 5px; border-radius: 50%; box-shadow: 0 0 0 0 color-mix(in srgb, var(--gc, var(--accent)) 0%, transparent); }
 .grp-row.row:hover .grp-dot { animation: grp-dot-pulse 1.2s ease-out infinite; }
+/* a nested group says which groups it is in, in its row's name */
+.grp-nest { display: inline-block; margin-left: 7px; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--pill) 70%, transparent); color: var(--muted); font-size: 10.5px; font-weight: calc(500 + var(--ui-shift, 0)); letter-spacing: 0; text-transform: none; vertical-align: 1px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grp-mix { padding: 13px 14px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; flex: none; }
 .grp-mix[hidden] { display: none; }
 .grp-mix-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
