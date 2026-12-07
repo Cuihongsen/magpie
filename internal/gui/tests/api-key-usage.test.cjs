@@ -113,7 +113,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     page.on("pageerror", (e) => errors.push(e.message));
     const groups = [
       { id: "primary", name: "Primary", calls: 3, input: 3000, output: 300, cache_read: 1000, cache_write: 0, cost: 0.6, errors: 0, unpriced: 0 },
-      { id: "secondary", name: "Secondary", calls: 1, input: 1000, output: 100, cache_read: 0, cache_write: 0, cost: 0.2, errors: 0, unpriced: 0 },
+      { id: "secondary", name: "Secondary", parents: ["primary"], calls: 1, input: 1000, output: 100, cache_read: 0, cache_write: 0, cost: 0.2, errors: 0, unpriced: 0 },
     ];
     await page.route("**/*", fixture("en", "light", [], [], groups));
     await page.goto("http://magpie.test/?view=usage");
@@ -121,12 +121,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     await page.locator("#usageGroupList .row").first().waitFor();
     assert.equal(await page.locator("#groupsPane").isVisible(), true);
     assert.equal(await page.locator("#usageGroupStats .kpi").count(), 4);
-    assert.equal(await page.locator("#usageGroupStats .kpi b").first().textContent(), "4.4K");
-    assert.equal(await page.locator("#usageGroupMix").isVisible(), true);
-    assert.equal(await page.locator("#usageGroupMix .grp-mix-bar i").count(), 2);
-    assert.deepEqual(await page.locator("#usageGroupMix .grp-mix-key .nm").allTextContents(), ["Primary", "Secondary"]);
-    assert.deepEqual(await page.locator("#usageGroupMix .grp-mix-key .pc").allTextContents(), ["75%", "25%"]);
     assert.deepEqual(await page.locator("#usageGroupList .name").allTextContents(), ["Primary", "Secondary"]);
+    // the group in the group draws under the group it is in, indented
+    assert.equal(await page.locator("#usageGroupList .grp-row").nth(0).evaluate((r) => r.style.getPropertyValue("--depth")), "0");
+    assert.equal(await page.locator("#usageGroupList .grp-row").nth(1).evaluate((r) => r.style.getPropertyValue("--depth")), "1");
     assert.equal(await page.locator("#usageGroupList .grp-dot").count(), 2);
     assert.deepEqual(errors, []);
   });

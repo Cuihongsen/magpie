@@ -1720,6 +1720,9 @@ body.masked :hover > .acct-eye, body.masked .pq-card:hover .acct-eye, body.maske
 .grp-row.row { display: grid; grid-template-columns: auto minmax(0, 1.2fr) minmax(24px, .55fr) minmax(0, 1fr) minmax(48px, .35fr); gap: 12px; padding: 11px 14px; transition: background .18s ease, box-shadow .18s ease; }
 .grp-row.row:hover { background: color-mix(in srgb, var(--gc, var(--accent)) 4%, var(--card)); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--gc, var(--accent)) 55%, transparent); }
 .grp-row.row.grp-row-in { animation: grp-fade .42s cubic-bezier(.22,1,.36,1) both; animation-delay: calc(.05s + var(--i, 0) * 45ms); }
+/* a group in a group draws under the group it is in, a step of indent
+   each level down, so the chain a request took reads off the list */
+.grp-row.row { padding-left: calc(14px + var(--depth, 0) * 26px); }
 .grp-row.row.stat .num { min-width: 0; text-align: right; }
 .grp-row.row.stat .num small { white-space: normal; overflow-wrap: anywhere; }
 .grp-row.row.stat .cost { min-width: 0; overflow-wrap: anywhere; }
