@@ -76,7 +76,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.ok(said.includes("$0.220"), "what was spent: " + said);
           assert.ok(said.includes("$0.290"), "what was saved: " + said);
           assert.ok(said.includes("57%"), "how much less: " + said);
-          assert.equal(await box.locator("table").count(), 0, "the models are folded away until asked");
+          assert.equal(await box.locator("table").isVisible(), false, "the models are folded away until asked");
           await box.locator("summary").click();
           const row = box.locator("table tr", { hasText: "deepseek-v4-flash" });
           assert.equal(await row.count(), 1);
