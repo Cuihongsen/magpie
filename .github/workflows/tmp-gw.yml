@@ -1,0 +1,38 @@
+name: tmp-gw
+
+# Temporary probe: do these two gateway tests fail on this branch only, or on
+# upstream v0.1.5961 too? Deleted once answered.
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner label
+        default: macos-26
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: This branch
+        continue-on-error: true
+        run: |
+          go test -tags nogui -count=1 ./internal/gateway             -run '^(TestImageRefusalMovesOnOnlyForAnImage|TestOrderedGroupGivesTheConversationBackToItsFirstMember)$'             -v 2>&1 | tail -40
+      - name: Upstream v0.1.5961
+        continue-on-error: true
+        run: |
+          git worktree add ../upstream v0.1.5961
+          cd ../upstream
+          go test -tags nogui -count=1 ./internal/gateway             -run '^(TestImageRefusalMovesOnOnlyForAnImage|TestOrderedGroupGivesTheConversationBackToItsFirstMember)$'             -v 2>&1 | tail -40
