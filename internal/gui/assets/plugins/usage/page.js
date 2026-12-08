@@ -650,6 +650,7 @@ function renderUsageLoading() {
   view.setAttribute("aria-busy", "true");
   renderPeriod(true);
   $("#usageCost").replaceChildren(el("span", "skeleton sk-cost"));
+  $("#usageOfficial").hidden = true;
   // cards drawn already stay as they are: the read of the allowances that
   // goes with every load (loadQuotas) draws them again once it answers.
   // Drawn here as well, every card and curve was built twice, the first
@@ -708,6 +709,67 @@ function costHead(c, note, title, models) {
 const probeWhy = () => t("magpie sent this itself to test the provider (Test, Detect APIs or a model list), not for an agent. It is not counted in any total.");
 const unpricedCalls = (n) => t(n === 1 ? "{n} call unpriced" : "{n} calls unpriced", { n: ledNum(n) });
 const unpricedCallsWhy = (n) => n ? t(n === 1 ? "{n} call had no known price and is not counted" : "{n} calls had no known price and are not counted", { n }) : t("Estimated at effective model prices. A model's price at one provider is set in that provider's Model settings and counts over its list price");
+// ---------- official list prices ----------
+// What the period's calls would have cost at each model maker's own list
+// price, beside what they cost at the prices in effect (/api/usage/official):
+// what the cheaper providers, plans and free models saved, said under the
+// Overview's figures with each model's part of it.
+let official = null, officialFor = "";
+function loadOfficial() {
+  const box = $("#usageOfficial");
+  if (!box) return;
+  const want = period + usageZoneQ();
+  if (official && officialFor === want) return drawOfficial();
+  official = null;
+  officialFor = want;
+  box.hidden = true;
+  box.replaceChildren();
+  api("usage/official?period=" + encodeURIComponent(period) + usageZoneQ())
+    .then((d) => {
+      if (officialFor !== want || usageTab !== "usage") return;
+      official = d;
+      drawOfficial();
+    }, () => {});
+}
+function drawOfficial() {
+  const box = $("#usageOfficial");
+  if (!box || !official) return;
+  const d = official, money = (v) => fmtCost({ cost: v }) || "$0.000";
+  const saved = (d.official || 0) - (d.actual || 0);
+  const pct = d.official > 0 ? Math.round(100 * saved / d.official) : 0;
+  box.replaceChildren();
+  box.hidden = false;
+  const head = el("div", "offi-head");
+  head.append(el("b", "", t("At official list prices ≈ {cost}", { cost: money(d.official) })));
+  head.append(el("span", "", t("we spent {cost}", { cost: money(d.actual) })));
+  if (saved >= 0.005 && d.official > 0) head.append(el("span", "offi-saved", t("saved {cost} ({pct}%)", { cost: money(saved), pct: String(pct) })));
+  box.append(head);
+  box.append(el("small", "offi-why", t("Official list prices are each model maker's own API price for the same tokens, peak hours included. Saved is that less what the calls cost at the prices in effect.")));
+  if (d.unpriced) box.append(el("small", "offi-why", t(d.unpriced === 1 ? "{n} call had no known official price and is not counted" : "{n} calls had no known official price and are not counted", { n: fmtN(d.unpriced) })));
+  if (!d.models?.length) {
+    box.append(el("small", "offi-why", t("No call with a known official price in this period")));
+    return;
+  }
+  const more = el("details", "offi-more");
+  more.append(el("summary", "", t("Show each model")));
+  const table = el("table", "offi-table");
+  const hdr = el("tr");
+  for (const h of [t("Model"), t("Calls"), t("Official price"), t("Actually paid"), t("Saved money")]) hdr.append(el("th", "", h));
+  table.append(hdr);
+  for (const m of d.models) {
+    const row = el("tr");
+    row.append(el("td", "", m.model || "—"));
+    row.append(el("td", "num", String(m.calls)));
+    row.append(el("td", "num", money(m.official)));
+    row.append(el("td", "num", money(m.actual)));
+    const sv = m.official - m.actual;
+    row.append(el("td", "num" + (sv > 0 ? " offi-saved" : ""), (sv < 0 ? "-" : "") + money(Math.abs(sv))));
+    table.append(row);
+  }
+  more.append(table);
+  box.append(more);
+}
+
 // renderCosts redraws whatever on the Usage page shows a cost, once the
 // currency changes — the numbers alone, not the page around them, so a
 // click on the setting never moves anything it isn't showing (#212)
@@ -1282,6 +1344,7 @@ function renderUsage() {
   view.removeAttribute("aria-busy");
   renderPeriod();
   costHead(fmtCost(u), u.unpriced ? unpricedCalls(u.unpriced) : "", unpricedCallsWhy(u.unpriced), (u.models || []).filter((g) => g.unpriced && (g.asked || g.model)).map((g) => ({ model: g.asked || g.model, n: usageTokens(g) })));
+  loadOfficial();
 
   const stats = $("#stats");
   stats.replaceChildren();
@@ -1298,6 +1361,7 @@ function renderUsage() {
   // each subscription account's share, by the account that answered (#557)
   $("#usageAccountsHead").hidden = $("#usageAccounts").hidden = empty || !u.accounts?.length;
   if (empty) {
+    $("#usageOfficial").hidden = true;
     stats.classList.add("empty");
     const none = noCallsIn(period);
     stats.append(el("div", "none", t(none, { n: periodHours(period) }) + " " + t("Calls through magpie are counted here. Agents' own calls are under Requests › not through magpie.")));

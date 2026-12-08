@@ -610,6 +610,7 @@ var notYet = map[string]string{
 	"GET /api/usage/groups":                      U,  // group_tokens.go: each routing group's tokens a day over two weeks, the chart on its Routing card
 	"GET /api/usage/heatmap":                     U,  // usage.go
 	"GET /api/usage/mcp":                         U,  // usage.go: the Library MCP page's calls by server
+	"GET /api/usage/official":                    U,  // usage_official.go: what the period's calls would have cost at each model maker's own list price, beside what they cost at the prices in effect
 	"GET /api/usage/quotas/history/holds":        U,  // usage.go
 	"GET /api/usage/requests":                    U,  // usage.go
 	"GET /api/usage/requests/content":            U,  // usage.go

@@ -166,6 +166,9 @@ func usageRoutes(mux *http.ServeMux, w Windows) {
 		// the days and hours of the reader's zone, which the page names
 		writeJSON(rw, usageState(periodOf(r.URL.Query().Get("period")), usageapi.ZoneOf(r)))
 	}))
+	// what the period's calls would have cost at each model maker's own list
+	// price, beside what they cost at the prices in effect (usage_official.go)
+	usageOfficialRoutes(mux)
 	// the providers a deleted one's calls can be merged into: those there
 	// are now and shown, by name
 	mux.HandleFunc("GET /api/usage/deleted/into", func(rw http.ResponseWriter, r *http.Request) {

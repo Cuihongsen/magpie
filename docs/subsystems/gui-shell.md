@@ -885,6 +885,34 @@ whole the cost its calls would have had on its group's priciest member
 group, not priced whole, or that saved nothing has no coin. See
 `TestRouteAloneOnItsGroupsPriciest` and `routing-saved-coin.test.cjs`.
 
+### What the Usage page would have cost at official prices
+
+Under Usage › Overview's figures, a box says what the period's calls would
+have cost at each model maker's own list price, beside what they cost at
+the prices in effect, and what that saved ("At official list prices ≈
+$553 · we spent $414 · saved $139 (25%)"), with a disclosure of each
+model's calls, official price, actual cost and saving.
+`GET /api/usage/official?period=` (`usageOfficialSavings` in
+[`usage_official.go`](../../internal/gui/usage_official.go)) answers it,
+kept a minute a period:
+
+- each call of the period (`usage.Visit`) is priced twice: at the price in
+  effect (`usage.Pricer`, as the page counts it) and at
+  `provider.MakerPrice` for the model that ran — the one asked for, else
+  the one the reply said answered — with the maker's peak hours marked
+  (`provider.MakerPeak`: DeepSeek's doubled at 01:00–04:00 and
+  06:00–10:00 UTC on weekdays, its holidays excepted);
+- a try handed on, a rejected or never-sent call and one of no tokens are
+  no calls; a call whose price is unknown on either side, or whose maker
+  lists no price, is counted apart and in neither sum;
+- the calls are summed by the model asked for, the most saved first; the
+  box is drawn by `loadOfficial`/`drawOfficial` in
+  `plugins/usage/page.js`, in Settings' currency as every cost there is.
+
+A period that saved nothing still says its sum, unlike the routing
+groups' card: it is the page's answer to what the same tokens would have
+cost at official prices, and 0% is that answer. See `TestUsageOfficial`.
+
 ### How long a group's classifier keeps turns waiting
 
 Under the saving, a group with a classifier says what routing costs in

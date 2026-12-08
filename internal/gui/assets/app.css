@@ -1594,6 +1594,21 @@ body.masked :hover > .acct-eye, body.masked .pq-card:hover .acct-eye, body.maske
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; flex: none; }
 .stats.empty { display: block; background: var(--card); }
 .stats .none { padding: 18px 16px; color: var(--muted); text-align: center; line-height: 1.5; }
+.official-saving { display: flex; flex-direction: column; gap: 3px; padding: 10px 14px 11px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); flex: none; }
+.official-saving[hidden] { display: none; }
+.offi-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 14px; }
+.offi-head b { font-size: 14px; font-weight: calc(600 + var(--ui-shift, 0)); font-variant-numeric: tabular-nums; }
+.offi-head span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.offi-head .offi-saved { color: var(--green); font-weight: calc(600 + var(--ui-shift, 0)); }
+.offi-why { color: var(--muted); font-size: 11px; line-height: 1.45; }
+.offi-more { font-size: 12px; overflow-x: auto; }
+.offi-more summary { cursor: pointer; color: var(--muted); margin-top: 2px; }
+.offi-table { border-collapse: collapse; margin-top: 5px; width: 100%; }
+.offi-table th, .offi-table td { padding: 3px 12px 3px 0; text-align: left; border-bottom: 1px solid var(--line); }
+.offi-table th { color: var(--muted); font-weight: calc(600 + var(--ui-shift, 0)); font-size: 11px; }
+.offi-table tr:last-child td { border-bottom: none; }
+.offi-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.offi-table .offi-saved { color: var(--green); }
 .kpi { background: var(--card); padding: 12px 14px 11px; display: flex; flex-direction: column; min-width: 0; }
 .kpi b { font-size: 20px; font-weight: calc(600 + var(--ui-shift, 0)); letter-spacing: -.01em; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kpi b .u { font-style: normal; font-size: 13px; font-weight: calc(500 + var(--ui-shift, 0)); letter-spacing: 0; color: var(--muted); margin: 0 3px 0 2px; }
