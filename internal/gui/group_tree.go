@@ -15,30 +15,21 @@ import (
 // official prices are (savingsKept).
 const groupTreeKept = time.Minute
 
-// groupTreeNode is one routing group where the requests put it: Totals is
-// every call whose path starts here, so a group nested inside another is
-// counted in both, as the call passed through both, and Own is the calls
-// that ended here, answered by this group's own members rather than handed
-// to a group inside it. Children are the groups the calls here went on to,
-// in the order they are drawn.
+// groupTreeNode is one routing group where the requests put it, named as the
+// page says it: Totals is every call whose path starts here, Own the calls
+// that ended here, Inside the groups set up to hand into it, and Children
+// the groups it handed them to.
 type groupTreeNode struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
 	usage.Totals
-	// Own is the calls of Totals that stopped at this group: Totals.Calls
-	// is Own plus every child's Calls.
-	Own int `json:"own"`
-	// Inside names the groups set up to hand into this one (the groups
-	// whose members include it), whoever the calls came in through: a
-	// group that is also entered directly says it is nested.
+	Own      int              `json:"own"`
 	Inside   []string         `json:"inside,omitempty"`
 	Children []*groupTreeNode `json:"children,omitempty"`
 }
 
-// groupTree is the period's routing groups as the paths requests took: a
-// root for each group a request named, and under it the groups that
-// request was handed into, however deep. Totals holds every call once, so
-// the roots add up to it as the flat list of groups does not.
+// groupTree is the period's routing groups as the paths requests took, its
+// Totals counted once a request (usage.PathTree).
 type groupTree struct {
 	Period string           `json:"period"`
 	Totals usage.Totals     `json:"totals"`
@@ -67,78 +58,27 @@ func groupTreeUse(now time.Time, p usage.Period) groupTree {
 	return out
 }
 
-// sumGroupTree walks the period's ledger once, a request's RoutingGroups
-// (the groups it passed through, outermost first) saying where it stands:
-// it counts in every group of its path, and ends in the last. A record of
-// before the gateway kept the path (or one that named a group) counts under
-// the group it named, as the summary counts it.
+// sumGroupTree is usage.GroupPaths with each group's own name, the groups
+// set up to hand into it, and the branches ordered as they are drawn.
 func sumGroupTree(now time.Time, p usage.Period) groupTree {
-	out := groupTree{Period: string(p)}
-	priceOf := usage.Pricer()
-	nodes := map[string]*groupTreeNode{}
-	roots := map[string]*groupTreeNode{}
-	usage.Visit(p.Since(now), func(r usage.Record) {
-		if r.IsRejected() {
-			return
-		}
-		chain := routeChain(r)
-		if len(chain) == 0 {
-			return
-		}
-		pr := priceOf(r)
-		out.Totals.add(r, pr)
-		parent, prefix := (*groupTreeNode)(nil), ""
-		for i, id := range chain {
-			key := prefix + "\x1f" + id
-			n := nodes[key]
-			if n == nil {
-				n = &groupTreeNode{ID: id}
-				nodes[key] = n
-				if parent == nil {
-					roots[id] = n
-				} else {
-					parent.Children = append(parent.Children, n)
-				}
-			}
-			n.Totals.add(r, pr)
-			if i == len(chain)-1 && !r.HandedOn {
-				n.Own++
-			}
-			parent, prefix = n, key
-		}
-	})
+	tree := usage.GroupPaths(p, now)
+	out := groupTree{Period: string(p), Totals: tree.Totals}
 	names, inside := groupNames()
-	for _, n := range nodes {
-		n.Name = names[n.ID]
-		n.Inside = inside[n.ID]
+	var shape func([]*usage.PathNode) []*groupTreeNode
+	shape = func(ns []*usage.PathNode) []*groupTreeNode {
+		if len(ns) == 0 {
+			return nil
+		}
+		rows := make([]*groupTreeNode, 0, len(ns))
+		for _, n := range ns {
+			g := &groupTreeNode{ID: n.ID, Name: names[n.ID], Totals: n.Totals, Own: n.Own, Inside: inside[n.ID]}
+			g.Children = shape(n.Children)
+			rows = append(rows, g)
+		}
+		return rows
 	}
-	out.Roots = make([]*groupTreeNode, 0, len(roots))
-	for _, n := range roots {
-		out.Roots = append(out.Roots, n)
-	}
+	out.Roots = shape(tree.Roots)
 	sortTreeNodes(out.Roots)
-	return out
-}
-
-// routeChain is the routing groups r passed through, outermost first, the
-// same ones the summary counts it in: a repeat is kept once.
-func routeChain(r usage.Record) []string {
-	ids := r.RoutingGroups
-	if len(ids) == 0 {
-		if id, ok := savingGroupOf(r.Requested); ok {
-			return []string{id}
-		}
-		return nil
-	}
-	out := make([]string, 0, len(ids))
-	seen := map[string]bool{}
-	for _, id := range ids {
-		if id == "" || seen[id] {
-			continue
-		}
-		seen[id] = true
-		out = append(out, id)
-	}
 	return out
 }
 
