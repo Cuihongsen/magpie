@@ -1668,6 +1668,12 @@ reads each from that transcript. They are read only and offer no resume,
 since plain `agy --conversation` would open agy's own account rather than
 the isolated one Cindy selected. A sibling Cindy plugin's agy-shaped folder
 is not read.
+agy's calls and discovery also include the default ACP server's
+`~/.gemini/antigravity-acp` folder, beside the CLI's folder
+(`agyCallOnlyDirs`, [`calls_agy.go`](../../internal/sessions/calls_agy.go);
+#8355, `TestAgyCallsInDefaultFolders`, using agy 1.5.10's ACP output).
+This folder is a call source alone: resuming with `agy --conversation`
+would look in the CLI's folder.
 agy's calls are also read from the profile T3 Code gives each of its
 Antigravity instances (`t3AgyDirs`): T3 Code runs `agy acp --gemini-dir
 <profile> --app-data-dir antigravity-acp` on the instance's own Google
@@ -1719,9 +1725,13 @@ the vendor's response id its step names (`antigravityCallID`), in
 whichever conversation's database it is: a subagent's call is written in
 its database and its parent's, and was counted once for each
 (Taytay_19891213 on X). A step with no response id counts by its
-conversation and step. Only Usage's call reads are deduplicated this way;
-the Sessions page's per-conversation totals still hold the shared call in
-both. Insiders session ids
+conversation and step. The Sessions page, its stats and one session's
+read count the shared call in the same conversation as Usage does, the
+earliest database by modification time, then path: each parse keeps its
+response ids and their usage (`StateMore.AntigravityCalls`), and
+`antigravityUsage` gives a later database's listing a copy with the
+shared calls taken out, leaving the cached parse whole (#7980).
+Insiders session ids
 have an `insiders-` prefix in magpie, leaving stable ids unchanged and
 keeping equal UUIDs in the two stores from sharing a session or call id.
 The files themselves are not renamed. Sessions stay read-only with no
@@ -1739,7 +1749,9 @@ Verification: `TestAntigravityInsidersSessions` covers Insiders alone,
 both stores with the same UUID, per-model tokens, call ids, summary refresh
 and turning the existing reading choice off, using #2190's real step bytes.
 `TestAntigravityAppSubagentCallOnce` puts one of those steps in a second
-conversation's database beside a call alike in all but its response id.
+conversation's database beside a call alike in all but its response id,
+and checks that Sessions, its daily usage, `List` and `Get` hold the same
+tokens per conversation as `Calls`.
 `TestAntigravityAppTranscript` reads a conversation the app's 2.30 language
 server had with a read_file call (testdata/antigravity-2.30-tools) from
 stable, Insiders and a WSL distro's store; `TestAntigravityAppNoTranscript`.

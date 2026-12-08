@@ -617,7 +617,7 @@ type Call struct {
 	// it was streamed (#196)
 	TTFT      int64 `json:"ttft,omitempty"`
 	FirstText int64 `json:"firstText,omitempty"`
-	// FirstReasoning: ms to the reply's first sign of reasoning, streamed or sealed (a reasoning delta, a reasoning item's or thinking block's start), or to its request going out when the stream didn't show the reasoning being written (firstToken.reasonedFrom); 0 for none.
+	// FirstReasoning: ms to the reply's first sign of reasoning, streamed or sealed (a reasoning delta, a reasoning item's or thinking block's start, or a sealed one's start once its reasoning streamed), or to its request going out when the stream didn't show the reasoning being written (firstToken.reasonedFrom); 0 for none.
 	FirstReasoning  int64 `json:"firstReasoning,omitempty"`
 	ReasoningHidden bool  `json:"reasoningHidden,omitempty"`
 	// Flow: the ms its content took to come, from where its speed is
@@ -5891,7 +5891,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				}
 			}
 			if ask != nil {
-				redo, why, err := s.review(r.Context(), ask, reviewer)
+				redo, why, err := s.review(r, ask, reviewer)
 				switch {
 				case err != nil:
 					// not counted: a later reply of the turn is read
@@ -6878,9 +6878,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			s.trace.update(tr, func(t *Route) { t.Tries[len(t.Tries)-1] = try })
 			break
 		}
-		if !last && hw.failed() && codexReset(hw.code(), hw.errBody()) {
+		if !last && hw.failed() && (codexReset(hw.code(), hw.errBody()) || bodyArrivalTimeout(hw.code(), hw.errBody())) {
 			// ChatGPT closed the connection before answering a large
-			// request (#1628): it may on any account, it often passes, and
+			// request (#1628), or Command Code didn't receive its body in
+			// time (#8848): it may on any account, it often passes, and
 			// no account is at fault for it, so the next is asked and this
 			// one doesn't rest (ylorn on Discord: acct-1 had rested for it).
 			// The last one left is asked again after a moment, as for any
@@ -9220,6 +9221,11 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	if s.foldsRoots(p, model, proto) {
 		body, _ = objectRootsBody(proto, body)
 	}
+	// a tool schema whose required is left null, to an upstream that
+	// turned one away before (required_null.go)
+	if s.fillsRequired(p, proto) {
+		body = toolsRequiredFilled(body)
+	}
 	// a tool's strict, to an upstream that turned it away before
 	// (strict_refused.go, #1980)
 	if !s.fits(p.ID, toolStrictRefused, proto) {
@@ -9516,6 +9522,18 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			// (#1271): asked once more with them folded to an object
 			if nb, changed := objectRootsBody(proto, body); changed {
 				refused = append(refused, rootUnionRefused(model))
+				body = nb
+				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
+					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+				}
+				continue
+			}
+		}
+		if len(fs) == 0 && len(ms) == 0 && requiredNullRefusal.Match(b) {
+			// a tool's schema refused for a required that is null
+			// (required_null.go): asked once more with them filled
+			if nb := toolsRequiredFilled(body); !bytes.Equal(nb, body) {
+				refused = append(refused, requiredNullRefused)
 				body = nb
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
 					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
@@ -10779,6 +10797,10 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		if to != provider.Anthropic && s.foldsRoots(p, model, to) {
 			req, _ = objectRootsReq(req)
 		}
+		// a tool schema whose required is left null (required_null.go)
+		if s.fillsRequired(p, to) {
+			req, _ = requiredFilledReq(req)
+		}
 		// only a provider that searches by itself is asked to
 		if want := web && searchesFor(p, to, model, req); want != req.WebSearch {
 			r := *req
@@ -11241,6 +11263,15 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 				// (#1271): asked again with them folded to an object, and
 				// so from then on
 				s.markUnfit(p.ID, rootUnionRefused(model), to)
+				continue
+			}
+		}
+		if badRequest(res.StatusCode) && requiredNullRefusal.Match(b) && s.fits(p.ID, requiredNullRefused, to) {
+			if _, changed := requiredFilledReq(req); changed {
+				// a tool's schema refused for a required that is null
+				// (required_null.go): asked again with them filled, and so
+				// from then on
+				s.markUnfit(p.ID, requiredNullRefused, to)
 				continue
 			}
 		}

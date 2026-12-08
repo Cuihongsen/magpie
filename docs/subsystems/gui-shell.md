@@ -52,6 +52,13 @@ The page only offers commands to copy into a terminal.
 See `internal/agent/install.go`, `loadInstalls` and `installNoteFor` in
 `internal/gui/assets/app.js`, and `TestInstallPackageManagerSelection`.
 
+For a reverse proxy serving `magpie web` under a path such as `/magpie/`,
+set `MAGPIE_WEB_URL=https://example.com/magpie` and strip `/magpie` when
+forwarding to magpie. `PageAt` also accepts `MAGPIE_PUBLIC_URL` when it names
+the page's proxy. The page loads its API relative to the mount, and sign-in
+and Artifact redirects restore the public prefix. Serve the page on an
+origin where you trust all other pages, since paths share a browser origin.
+
 ## Runtime path
 
 1. `magpie` with no arguments, `magpie app` or `magpie tray` calls `runGUI`, which starts the app's log (`startLog`, above) and calls `gui.Run`. A `nogui` build runs the TUI instead. A second launch hands over to the instance already running. On Windows, before any window is made, `webView2Check` asks Wails whether the WebView2 runtime is there (`Env.Info().PlatformInfo["WebView2"]`, "" when its lookup fails; a key Wails doesn't set counts as there). Without it Wails would exit on the first window with nothing on screen, so magpie logs it, shows a Windows message box in the reader's language naming the runtime, Microsoft's download page (`webView2Page`) and `magpie web` / `magpie tui`, opens the page on Yes, and `Run` ends (#1806, `webview2.go`, `TestWebView2MissingFromWails` on Windows). The box can't come from `ErrorHandler`, which runs on the thread Wails makes its windows on.
@@ -83,6 +90,12 @@ A click on a menu-bar usage total opens the panel's Usage tab at that
 period. `panelUseFocus` marks a changed period stale, and `panelUseShown`
 refreshes it when the tab opens. One read is enough to load the selected
 period. `tray-totals.test.cjs` covers this path.
+### Appearance reads
+
+`lookPaint` in [`appearance.js`](../../internal/gui/assets/appearance.js)
+versions its stylesheet reads. Only the latest call may replace `lookCSS`,
+update the app's marks or tint the panel; an older response arriving later
+is discarded (#8673, `appearance-look.test.cjs`).
 
 ### Download source field keeps its row in place
 
@@ -278,12 +291,15 @@ them, reasoning and tool-call arguments included (Archivemylife on X), from
 its first output of any kind to its end: the earlier of its first content
 (`TTFT`) and its first sign of reasoning (`FirstReasoning`). That sign is
 `firstToken.reasoningMs` in [`ttft.go`](../../internal/gateway/ttft.go), in
-every protocol: a Responses reasoning item's start, an Anthropic thinking
-or redacted-thinking block's start, sealed thinking, or reasoning deltas
-spread over 100 ms or more (deltas that came at once are a buffered burst
-and tell none). A summary is no sign (`summaryPart`: a Responses reasoning
-summary's words, a Gemini thought, or one translated from another protocol,
-`summarized`), as it is written after some of the reasoning it sums up
+every protocol: a Responses reasoning item's start, whose `encrypted_content`
+seals it only when nothing of its reasoning follows the start (`started`; a
+translated reply trusts none of it, as below); an
+Anthropic thinking or redacted-thinking block's start; sealed thinking that
+came whole; or reasoning deltas spread over 100 ms or more (deltas that came
+at once are a buffered burst and tell none). A summary is no sign
+(`summaryPart`: a Responses reasoning summary's words, a Gemini thought, or
+one translated from another protocol, `summarized`), as it is written after
+some of the reasoning it sums up
 (#1463). When the stream didn't show the reasoning being written, the
 gateway records `FirstReasoning` as the time the request went to the
 vendor (netTrace's last write, `firstToken.reasonedFrom`), the earliest the
@@ -292,7 +308,8 @@ reasoning could have begun, so all its output counts over the whole wait
 model read many times its pace, and its replies with no sign and no text,
 over half of them, told none). That is `unseenReasoning`: reasoning the
 vendor counted with no sign of when (none streamed, a summary, deltas that
-came at once), sealed thinking that came first, or deltas with no thinking
+came at once), sealed thinking that came whole (or an item's start that then
+showed nothing of its reasoning), or deltas with no thinking
 block or reasoning item begun before them that showed under one byte per
 counted reasoning token (a summary passed on as plain reasoning, as the
 agy-cli plugin's Gemini thoughts are; raw reasoning is about 3). In a
@@ -483,6 +500,13 @@ at wide and narrow widths, beside the stage/fold checks in
 `routing-key-provider.test.cjs`.
 
 ### Routing key and account folds
+
+When concurrent requests occupy different accounts in the same plan, each
+row's progress and quiet state belong to the request occupying that seat,
+not the request whose weight order built the row. Only the account serving
+the selected request shows its bytes and token estimate; another occupied
+account says it is answering another request (#8670,
+`routing-active-seat.test.cjs`).
 
 Three or more API keys, or three or more accounts, of one provider standing
 next to each other for one model (same fixed effort, fallback and

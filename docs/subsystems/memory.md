@@ -103,9 +103,13 @@ still judges by `fromBrowser`.
   (Niapyaya on X: an agent on a remote machine adding memories). As
   `Admin`, only a key the user made can have it (`memoryOf`): never the
   sharing key, a read-only or Browser key, nor an issued or expiring one
-  (`TestMemoryKey`). Read-only takes it away; the management API can't set
-  it. From elsewhere it answers only while magpie is shared
-  (`sharedWith`), and never to a page by `hubFromPage` (an Origin,
+  (`TestMemoryKey`). The GUI still shows Magpie Memory under the sharing
+  key's, an issued or an expiring key's Advanced, turned off with why
+  (`gatewayMemoryWhyNot`). Read-only takes it away; the management API
+  can't set it. A key let use it is given the Library's skills through
+  the router too, whatever models, accounts or budget it is held to
+  (`remoteSkillsFor`, mcp-router.md). From elsewhere it answers only
+  while magpie is shared (`sharedWith`), and never to a page by `hubFromPage` (an Origin,
   `Sec-Fetch-Site`, a `Mozilla/` agent), not `fromBrowser`, as Node's
   fetch, the MCP SDK's transport, sends `Sec-Fetch-Mode`
   (`TestMemoryMCPToAKeyGivenIt`, `TestHubGivesMemoryToAKeyLetUseIt`). Such
@@ -207,6 +211,17 @@ one's instructions grow on upgrade (`TestDigestFitsTheWholeBudget`).
   room; every other agent gets `digest`. `digestOf` still holds a digest
   published before the upgrade to 8000 part by part, so no one's
   instructions grow on upgrade before the next publish.
+- `digestOf` includes a project's published part on this computer when
+  any recorded root is a directory here. It omits the part only when all
+  roots are known to be missing or not directories. Missing project
+  metadata, no recorded roots, or a stat error other than not-exist mean
+  unknown and keep the part (`TestDigestProjectsHere`). This check also
+  applies to previously published digests on each read, so a directory
+  appearing or disappearing needs no republish. Publishing still fits
+  every scope against the full budget. Filtering keeps the stored digest
+  intact and all memories and project roots available to sync
+  (`TestDigestStoredProjectsHere`,
+  `TestPublishKeepsRemoteProjectBudget`).
 - Reinforcement ([reinforce.go](../../internal/memory/reinforce.go), after
   claude-mem's reinforcement dates): a search returning a memory
   (`touch`), the same text saved again, a second conversation confirming
@@ -347,7 +362,11 @@ further (`State.Since`), unless a range is picked.
   conversation older than 30 days was read again every hour
   (`TestOldConversationReadOnce`). It is written through temp-and-rename
   under a file lock; an unreadable file runs nothing
-  (`TestUnreadableStateRunsNothing`).
+  (`TestUnreadableStateRunsNothing`). A model's listed id changed through
+  `provider.SetModelID` also updates this exact model pick through
+  `provider.OnModelID` (`TestModelIDMovesMemoryReader`, #9005), preserving
+  its `magpie/` prefix and leaving another model or an unreadable state
+  alone.
 - `Keep` runs 5 minutes after a backend starts, then hourly
   (`keepDistilling`, started by `keepMemory` in
   `internal/gui/memory_distill.go`). Every backend starts it: the app's,
