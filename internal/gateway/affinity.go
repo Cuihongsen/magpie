@@ -263,7 +263,11 @@ func noteSticks() {
 
 // flushSticks writes what noteSticks has waiting: the gateway calls it as
 // it ends, so the magpie it hands over to, or the next start, reads it.
-func flushSticks() { flushSticksAt(sticksPath()) }
+// What a group's rules kept of each conversation goes with it.
+func flushSticks() {
+	flushSticksAt(sticksPath())
+	flushRulesAt(rulesPath())
+}
 
 // FlushSticks is flushSticks, for magpie ending on a signal before the
 // gateway's own end.
@@ -901,6 +905,7 @@ func affine(scope, mode string, rotate, spread, inOrder, hoursOver bool, in http
 	switch a.Why {
 	case "session", "turn", "cache":
 		a.Kept = true
+		speedKept(cs)
 		if at > 0 {
 			weightedKept(cs[0], cs[at])
 			cs = append(append([]candidate{cs[at]}, cs[:at]...), cs[at+1:]...)
@@ -912,6 +917,7 @@ func affine(scope, mode string, rotate, spread, inOrder, hoursOver bool, in http
 		}
 	case "strict":
 		a.Kept = true
+		speedKept(cs)
 		if at > 0 {
 			weightedKept(cs[0], cs[at])
 		}
@@ -1135,7 +1141,7 @@ func spendsOn(c candidate) string {
 	if c.p.Account == nil {
 		return ""
 	}
-	return allowances(c.p.Account.UsageAgent())[c.p.Account.User].PoolOf(c.model)
+	return allowances(c.p.Account.UsageAgent())[c.p.Account.User].PoolOf(c.windowsModel())
 }
 
 // readyForNew says whether order[i], behind order[0], is one routing would
@@ -1963,6 +1969,13 @@ func keptAgain(aff *Affinity, c candidate, hw *holdWriter, asked bool) (time.Dur
 		return 0, false
 	}
 	return passing(hw.code(), hw.header, hw.errBody(), 0)
+}
+
+// staysWithin keeps a tool-result request on the account holding its turn
+// while its lane is full (#9058). QueueWait still bounds that wait; a new
+// turn or a candidate reached after a failure gives way as before.
+func staysWithin(aff *Affinity, c candidate) bool {
+	return aff != nil && aff.Kept && aff.Within && c.rest == aff.Last
 }
 
 // cacheHolds says whether what the conversation has cached would keep it

@@ -295,10 +295,9 @@ func TestAccountsAreProviders(t *testing.T) {
 // InUseLogin left its Allowances read past firstWait (#3174).
 func endReadsOut(t testing.TB, when string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	if !WaitForBackgroundReadsForTest(ctx) {
-		t.Errorf("allowance or usage reads still ran a minute %s", when)
+	// a read gives up after 30s
+	if n := ReadsOutEnded(time.Minute); n > 0 {
+		t.Errorf("%d allowance or usage reads still ran a minute %s", n, when)
 	}
 }
 
