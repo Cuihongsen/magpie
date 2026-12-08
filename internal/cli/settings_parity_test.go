@@ -617,6 +617,7 @@ var notYet = map[string]string{
 	"POST /api/uninstall/finish":                 A,  // uninstall.go
 	"GET /api/usage/checkins/off":                U,  // usage.go: the Usage page's switched-off check-ins; `magpie accounts checkin` does every account
 	"GET /api/usage/deleted/into":                U,  // usage.go
+	"GET /api/usage/group-tree":                  U,  // group_tree.go: the period's calls as the routing paths they took, a nested group under the group that handed into it, on the Routing group usage tab
 	"GET /api/usage/groups":                      U,  // group_tokens.go: each routing group's tokens a day over two weeks, the chart on its Routing card
 	"GET /api/usage/heatmap":                     U,  // usage.go
 	"GET /api/usage/mcp":                         U,  // usage.go: the Library MCP page's calls by server

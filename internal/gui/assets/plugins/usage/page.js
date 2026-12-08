@@ -1682,44 +1682,58 @@ function groupColors(groups) {
   return (g) => at.get(g.id || g.name) || "var(--c7)";
 }
 
-// groupUsageRow is a routing group's row: the Overview's row for a group,
-// with the colour it has in the share bar where the icon would be.
-function groupUsageRow(g, total, color, idx, depth) {
-  const r = el("div", "row stat grp-row grp-row-in");
-  r.dataset.id = g.id || "";
-  r.style.setProperty("--i", String(idx || 0));
+// groupNodeRow is a routing group's row in the tree: the calls that stand
+// where the requests put it, indented under the group that handed into it,
+// with the chevron that folds the groups inside it. Every figure is the
+// whole branch — the calls that stopped here and those it handed deeper —
+// so a parent reads as its children included, and "answered here" is what
+// stopped at this layer.
+function groupNodeRow(n, depth, total, color, idx) {
+  const r = el("div", "row stat grp-row grp-node grp-row-in");
+  r.dataset.id = n.id || "";
+  r.dataset.depth = String(depth);
+  r.style.setProperty("--i", String(Math.min(idx || 0, 12)));
   r.style.setProperty("--gc", color);
-  r.style.setProperty("--depth", String(depth || 0));
+  r.style.setProperty("--depth", String(depth));
+  const kids = n.children || [];
+  const lead = el("div", "grp-lead");
+  if (kids.length) {
+    const b = el("button", "grp-fold");
+    b.type = "button";
+    b.setAttribute("aria-expanded", "true");
+    b.setAttribute("aria-label", t("Collapse"));
+    b.title = t("Collapse");
+    b.append(svg(CHEV, 11, 1.7));
+    b.onclick = (e) => { e.stopPropagation(); foldGroupNode(r); };
+    lead.append(b);
+  } else {
+    lead.append(el("span", "grp-fold-none"));
+  }
   const dot = el("i", "grp-dot");
   dot.style.background = color;
-  r.append(dot);
+  lead.append(dot);
+  r.append(lead);
   const who = el("div", "who");
-  const name = el("div", "name" + (g.name ? "" : " faint"), g.name || g.id || t("account not recorded"));
-  // a nested group sits indented under the group it is in; the badge
-  // names any other groups it is in too, so a group in several reads
-  const others = (g.parents || []).filter((p) => p !== childParent(g.id));
-  if (others.length) {
-    name.append(el("span", "grp-nest", t("in {parent}", { parent: others.map((p) => groupNameOf(p)).join(", ") })));
-  }
+  const name = el("div", "name" + (n.name ? "" : " faint"), n.name || n.id || t("account not recorded"));
   who.append(name);
   const sub = [];
-  sub.push(t(g.calls === 1 ? "{n} call" : "{n} calls", { n: g.calls }));
-  if (g.credited) sub.push(ledCredits(g).textContent);
-  if (g.errors) sub.push(t("{n} failed", { n: g.errors }));
-  if (g.loops) sub.push(t("{n} looped", { n: g.loops }));
-  if (g.retried) sub.push(t("{n} answered on a retry", { n: g.retried }));
-  const gs = ledGroupSpeed(g);
-  if (gs) sub.push(gs.text);
-  // a nested group's own share: what its chain ended on here, the rest
-  // having passed through on the way to a group in it
-  if (g.direct && g.members?.length && directTokens(g) !== usageTokens(g)) {
-    sub.push(t("{n} direct", { n: fmtN(directTokens(g)) }));
+  sub.push(t(n.calls === 1 ? "{n} call" : "{n} calls", { n: n.calls }));
+  if (kids.length) {
+    sub.push(t("{n} answered here", { n: n.own || 0 }));
+    sub.push(t(kids.length === 1 ? "{n} nested group" : "{n} nested groups", { n: kids.length }));
+    if (depth === 0 && n.inside?.length) sub.push(t("inside {names}", { names: n.inside.join(", ") }));
   }
+  if (n.credited) sub.push(ledCredits(n).textContent);
+  if (n.errors) sub.push(t("{n} failed", { n: n.errors }));
+  if (n.loops) sub.push(t("{n} looped", { n: n.loops }));
+  if (n.retried) sub.push(t("{n} answered on a retry", { n: n.retried }));
+  const gs = ledGroupSpeed(n);
+  if (gs) sub.push(gs.text);
   who.append(el("div", "sub", sub.join(" · ")));
   r.append(who);
   const share = el("div", "share");
   const fill = el("i");
-  const pct = 100 * grpTokens(g) / total;
+  const pct = 100 * usageTokens(n) / total;
   fill.style.width = pct.toFixed(1) + "%";
   fill.style.background = color;
   fill.style.setProperty("--w", pct.toFixed(1) + "%");
@@ -1727,48 +1741,96 @@ function groupUsageRow(g, total, color, idx, depth) {
   share.title = t("{n}% of tokens", { n: Math.round(pct) });
   r.append(share);
   const num = el("div", "num");
-  const hitRate = cacheHitOf(g);
-  const hit = g.cache_read && hitRate !== null ? " · " + t("hit rate {p}", { p: hitPct(hitRate) }) : "";
-  num.append(Object.assign(el("b", "", fmtN(grpTokens(g))), { title: ledNum(grpTokens(g)) }), Object.assign(el("small", "", t("{a} in · {b} out", { a: fmtN(g.input), b: fmtN(g.output) }) + (g.cache_read ? " · " + t("{n} cached", { n: fmtN(g.cache_read) }) : "") + hit), { title: hit && cacheHitTip(g) }));
+  const hitRate = cacheHitOf(n);
+  const hit = n.cache_read && hitRate !== null ? " · " + t("hit rate {p}", { p: hitPct(hitRate) }) : "";
+  num.append(Object.assign(el("b", "", fmtN(usageTokens(n))), { title: ledNum(usageTokens(n)) }), Object.assign(el("small", "", t("{a} in · {b} out", { a: fmtN(n.input), b: fmtN(n.output) }) + (n.cache_read ? " · " + t("{n} cached", { n: fmtN(n.cache_read) }) : "") + hit), { title: hit && cacheHitTip(n) }));
   r.append(num);
-  r.append(el("div", "cost", fmtCost(g, g.provider) || ""));
+  r.append(el("div", "cost", fmtCost(n, n.provider) || ""));
   return r;
 }
 
-// drawGroupUsageRows draws groups' rows, each with its colour. Groups in
-// groups are drawn under the group they are in, indented one step each
-// nesting level down, so the chain a request took reads off the list; a
-// group in several groups draws once under its first, the badge on its
-// name naming the others.
-function drawGroupUsageRows(box, groups, total) {
-  const color = groupColors(groups);
-  box.replaceChildren();
-  const byId = new Map(groups.map((g) => [g.id, g]));
-  const childOf = new Map();
-  grpChildParent = childOf;
-  for (const g of groups) for (const p of g.parents || []) {
-    if (byId.has(p) && byId.has(g.id) && !childOf.has(g.id)) childOf.set(g.id, p);
+// foldGroupNode folds or unfolds a row's branch: every row below it while
+// it is deeper belongs to it, and a branch the reader folded inside stays
+// folded. The fold is kept for the session (groupFolded), so a redraw of
+// the tab does not open it again.
+function foldGroupNode(row) {
+  const open = row.classList.toggle("grp-folded") === false;
+  const b = row.querySelector(".grp-fold");
+  if (b) {
+    b.setAttribute("aria-expanded", String(open));
+    b.setAttribute("aria-label", t(open ? "Collapse" : "Expand"));
+    b.title = t(open ? "Collapse" : "Expand");
   }
-  const ordered = [];
-  const drawn = new Set();
-  const draw = (list, depth, drawn) => {
-    for (const g of list) {
-      if (drawn.has(g.id)) continue;
-      drawn.add(g.id);
-      ordered.push([g, depth]);
-      draw(groups.filter((x) => childOf.get(x.id) === g.id), depth + 1, drawn);
+  if (row._key) {
+    if (open) groupFolded.delete(row._key);
+    else groupFolded.add(row._key);
+  }
+  const rows = row._rows || [row];
+  const show = (x) => {
+    for (let p = x._parentRow; p; p = p._parentRow) if (p.classList.contains("grp-folded")) return false;
+    return true;
+  };
+  for (const x of rows) x.hidden = !show(x);
+}
+
+// drawGroupTree draws the roots and, under each, the groups it handed
+// into, each row indented one step further and wearing its root's colour,
+// so where the tokens went through the nesting is read at a glance.
+function drawGroupTree(box, roots, total) {
+  const color = groupColors(roots);
+  const rows = [];
+  const walk = (n, depth, gc, parentRow, parentKey) => {
+    const row = groupNodeRow(n, depth, total, gc, rows.length);
+    const key = parentKey + "/" + (n.id || "");
+    row._key = key;
+    row._parentRow = parentRow || null;
+    row._rows = rows;
+    rows.push(row);
+    box.append(row);
+    if ((n.children || []).length && groupFolded.has(key)) {
+      row.classList.add("grp-folded");
+      const b = row.querySelector(".grp-fold");
+      if (b) {
+        b.setAttribute("aria-expanded", "false");
+        b.setAttribute("aria-label", t("Expand"));
+        b.title = t("Expand");
+      }
+    }
+    for (const c of n.children || []) walk(c, depth + 1, gc, row, key);
+  };
+  for (const n of roots) walk(n, 0, color(n), null, "");
+  const show = (x) => {
+    for (let p = x._parentRow; p; p = p._parentRow) if (p.classList.contains("grp-folded")) return false;
+    return true;
+  };
+  for (const x of rows) x.hidden = !show(x);
+}
+
+// sortGroupTree orders every branch the way the head's pick asks: the
+// roots and each branch's children alike.
+function sortGroupTree(nodes) {
+  const out = usageSorted(nodes, "groups");
+  for (const n of out) if (n.children?.length) n.children = sortGroupTree(n.children);
+  return out;
+}
+
+// countGroups is how many distinct routing groups the tree names: a group
+// nested under two parents is one group.
+function countGroups(nodes) {
+  const ids = new Set();
+  const walk = (ns) => {
+    for (const n of ns) {
+      ids.add(n.id);
+      walk(n.children || []);
     }
   };
-  draw(groups.filter((g) => !childOf.has(g.id)), 0, drawn);
-  // a group whose parent left the read (gone or renamed) draws at top level
-  for (const g of groups) if (!drawn.has(g.id)) ordered.push([g, 0]);
-  let i = 0;
-  for (const [g, depth] of ordered) box.append(groupUsageRow(g, total, color(g), i++, depth));
+  walk(nodes);
+  return ids.size;
 }
 
 // drawGroupStats is the tab's strip of totals: the tokens, calls and cost
 // of every group, and the one that took the most tokens.
-function drawGroupStats(totals, groups, total) {
+function drawGroupStats(totals, groups, total, count) {
   const stats = $("#usageGroupStats");
   if (!stats) return;
   stats.replaceChildren();
@@ -1787,10 +1849,10 @@ function drawGroupStats(totals, groups, total) {
     } else if (sub) t.append(el("small", "", sub));
     stats.append(t);
   };
-  const top = [...groups].sort((a, b) => grpTokens(b) - grpTokens(a))[0];
-  const share = top ? Math.round(100 * grpTokens(top) / total) : 0;
+  const top = [...groups].sort((a, b) => usageTokens(b) - usageTokens(a))[0];
+  const share = top ? Math.round(100 * usageTokens(top) / total) : 0;
   tile(fmtN(usageTokens(totals)), usageTokensPick(), [t("{a} in · {b} out", { a: fmtN(totals.input), b: fmtN(totals.output) })], ledNum(usageTokens(totals)));
-  tile(ledNum(totals.calls), t(totals.calls === 1 ? "call" : "calls"), t(groups.length === 1 ? "{n} routing group" : "{n} routing groups", { n: groups.length }));
+  tile(ledNum(totals.calls), t(totals.calls === 1 ? "call" : "calls"), t(count === 1 ? "{n} routing group" : "{n} routing groups", { n: count ?? groups.length }));
   tile(fmtCost(totals) || "—", t("cost"), totals.unpriced ? unpricedCalls(totals.unpriced) : "");
   tile(top ? (top.name || top.id) : "—", t("Most tokens"), top ? t("{n}% of tokens", { n: share }) : "", top ? fmtN(usageTokens(top)) + " · " + t("{n}% of tokens", { n: share }) : "");
 }
@@ -1802,7 +1864,7 @@ function drawGroupMix(groups, total) {
   const box = $("#usageGroupMix");
   if (!box) return;
   box.replaceChildren();
-  const ranked = groups.filter((g) => grpTokens(g) > 0).sort((a, b) => grpTokens(b) - grpTokens(a));
+  const ranked = groups.filter((g) => usageTokens(g) > 0).sort((a, b) => usageTokens(b) - usageTokens(a));
   box.hidden = ranked.length < 2;
   if (box.hidden) return;
   const head = el("div", "grp-mix-head");
@@ -1831,9 +1893,9 @@ function drawGroupMix(groups, total) {
     legend.append(item);
     said.push(name + " " + fmtN(n));
   };
-  ranked.slice(0, 6).forEach((g, i) => part(g.name || g.id, grpTokens(g), "var(--c" + (i + 1) + ")", i));
+  ranked.slice(0, 6).forEach((g, i) => part(g.name || g.id, usageTokens(g), "var(--c" + (i + 1) + ")", i));
   const rest = ranked.slice(6);
-  if (rest.length) part(t("Other ({n} groups)", { n: rest.length }), rest.reduce((n, g) => n + grpTokens(g), 0), "var(--c7)", Math.min(ranked.length, 6));
+  if (rest.length) part(t("Other ({n} groups)", { n: rest.length }), rest.reduce((n, g) => n + usageTokens(g), 0), "var(--c7)", Math.min(ranked.length, 6));
   bar.setAttribute("aria-label", said.join(", "));
 
   const body = el("div", "grp-mix-body");
@@ -1871,63 +1933,65 @@ function drawGroupMix(groups, total) {
   box.append(head, body);
 }
 
-// renderGroupUsage is the Routing group usage tab: the same usage read as
-// the Overview's, but only its routing groups' tokens, calls and cost. A
-// strip of totals and one bar of every group's share stand over the rows,
-// each row carrying its group's colour from that bar, so where the tokens
-// went is read at a glance; the rows follow the pick in the head.
-let grpEnterTimer = 0;
-// the entrance motion belongs to opening the tab, not to a quiet read:
-// the timer redraws the whole list every few seconds, and replaying the
-// fades, growth and sheen then made the figures jump under the reader.
-function groupsEnter() {
-  const pane = $("#groupsPane");
-  clearTimeout(grpEnterTimer);
-  pane.classList.add("grp-enter");
-  grpEnterTimer = setTimeout(() => pane.classList.remove("grp-enter"), 2400);
+// renderGroupUsage is the Routing group usage tab: the period's calls as
+// the routing paths they took, a group nested inside another one step in
+// under the group that handed into it, with the figures of the whole
+// branch. The strip of totals and the share bar count the roots alone, so
+// a request through nested groups is counted once, however deep it went;
+// a parent's row says how much stopped there and how many groups it holds.
+let groupTree = null, groupTreeFor = "", groupTreeAsk = 0;
+const groupFolded = new Set();
+
+function loadGroupTree() {
+  const want = period + usageZoneQ();
+  if (groupTree && groupTreeFor === want) return;
+  if (groupTreeFor === want) return;
+  groupTree = null;
+  groupTreeFor = want;
+  const ask = ++groupTreeAsk;
+  api("usage/group-tree?period=" + encodeURIComponent(period) + usageZoneQ())
+    .then((d) => {
+      if (ask !== groupTreeAsk) return;
+      groupTree = d;
+      if (usageTab === "groups") renderGroupUsage();
+    }, () => { if (ask === groupTreeAsk) groupTreeFor = ""; });
 }
+
 function renderGroupUsage() {
-  const u = usage;
   const view = $("#view-usage");
-  const pane = $("#groupsPane");
-  if (!pane.classList.contains("grp-seen")) {
-    pane.classList.add("grp-seen");
-    groupsEnter();
-  }
   view.classList.remove("loading");
   view.removeAttribute("aria-busy");
   renderPeriod();
   costHead("");
   const sort = $("#usageGroupsSort");
   if (sort) sort.replaceChildren(usageSortPick("groups", () => renderGroupUsage()));
-  const groups = usageSorted(u.routingGroups || [], "groups");
-  groupNamesCache(u.routingGroups || []);
-  const totals = { input: 0, output: 0, cache_read: 0, cache_write: 0, calls: 0, cost: 0, unpriced: 0 };
-  const direct = { input: 0, output: 0, cache_read: 0, cache_write: 0, calls: 0, cost: 0, unpriced: 0 };
-  const hasDirect = groups.some((g) => g.direct);
-  for (const group of groups) {
-    for (const field of Object.keys(totals)) {
-      totals[field] += group[field] || 0;
-      // the chain's end carries what the group served itself: a group
-      // in a group would otherwise count its calls twice over, once
-      // for it and once for the group in it that answered them.
-      if (hasDirect) direct[field] += group.direct?.[field] || 0;
-    }
-  }
-  // old reads and fixtures have no direct shares: their groups were
-  // flat, so the through counts are the own counts too.
-  const shown = hasDirect ? direct : totals;
-  const total = Math.max(1, usageTokens(shown));
-  drawGroupStats(shown, groups, total);
-  drawGroupMix(groups, total);
+  loadGroupTree();
   const box = $("#usageGroupList");
   if (!box) return;
+  const stats = $("#usageGroupStats"), mix = $("#usageGroupMix"), note = $("#usageGroupNestNote");
+  const tree = groupTree;
+  if (!tree || groupTreeFor !== period + usageZoneQ()) {
+    box.replaceChildren();
+    if (stats) stats.hidden = true;
+    if (mix) mix.hidden = true;
+    if (note) note.hidden = true;
+    return;
+  }
+  const roots = sortGroupTree(tree.roots || []);
+  const totals = tree.totals || {};
+  const total = Math.max(1, usageTokens(totals));
+  drawGroupStats(totals, roots, total, countGroups(roots));
+  drawGroupMix(roots, total);
   box.replaceChildren();
-  if (!groups.length) {
+  if (note) {
+    note.textContent = t("A group's figures include the calls it handed to the groups nested inside it; the totals count each request once.");
+    note.hidden = roots.length === 0;
+  }
+  if (!roots.length) {
     box.append(el("div", "none", t("No routing groups used in this period.")));
     return;
   }
-  drawGroupUsageRows(box, groups, total);
+  drawGroupTree(box, roots, total);
 }
 
 // clearUsage clears the Usage page's figures, after the reader confirms:

@@ -169,6 +169,9 @@ func usageRoutes(mux *http.ServeMux, w Windows) {
 	// what the period's calls would have cost at each model maker's own list
 	// price, beside what they cost at the prices in effect (usage_official.go)
 	usageOfficialRoutes(mux)
+	// the routing groups as the paths the period's requests took, a nested
+	// group under the group that handed into it (group_tree.go)
+	groupTreeRoutes(mux)
 	// the providers a deleted one's calls can be merged into: those there
 	// are now and shown, by name
 	mux.HandleFunc("GET /api/usage/deleted/into", func(rw http.ResponseWriter, r *http.Request) {
