@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   probe:
-    runs-on: ${{ inputs.runner }}
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
