@@ -913,6 +913,42 @@ A period that saved nothing still says its sum, unlike the routing
 groups' card: it is the page's answer to what the same tokens would have
 cost at official prices, and 0% is that answer. See `TestUsageOfficial`.
 
+### The Usage page's routing groups as the paths the calls took
+
+Usage › Routing group usage draws the period's routing groups as a tree,
+not a flat list: a group handed into stands one step in under the group
+that handed into it, indented with its own rail and wearing its root's
+colour, so "deepseek-v4-flash ⊃ deepseek-v41-speed" is read as it is.
+Every figure on a row is the whole branch — the calls that stopped at that
+group and those it handed deeper — and the line under the name says how
+much stopped there ("12,345 answered here") and how many groups it holds
+("3 nested groups"); a group that is also entered directly says it is
+nested in the groups set up to hand into it ("inside A, B").
+`GET /api/usage/group-tree?period=` (`sumGroupTree` in
+[`group_tree.go`](../../internal/gui/group_tree.go)) answers it, kept a
+minute a period:
+
+- a call counts in every group of its path (`Record.RoutingGroups`, the
+  groups it passed through, outermost first) and ends in the last: a
+  node's `calls` is its `own` plus every child's, so the same call is in
+  a parent and in the group inside it, as it went through both;
+- the roots are the groups the calls named first, so `totals` counts each
+  request once — the tab's strip of totals and the share bar use those,
+  not the flat per-group sums, which count a nested call twice;
+- a group nested under two groups stands under each of them, its figures
+  that branch's; the strip's group count counts it once (`countGroups`);
+- a record of before the gateway kept the path, or one that named a group,
+  counts under the group it named (`routeChain`, `savingGroupOf`); a
+  rejected call is in neither, and a try handed on is no call though its
+  tokens are in the sums, as the summary counts them.
+
+A chevron folds a branch, kept for the session in `groupFolded` in
+`plugins/usage/page.js` (a branch folded inside it stays folded), and the
+rows are drawn by `groupNodeRow`/`drawGroupTree`; the head's order sorts
+every branch, the roots too. An older magpie whose ledger keeps no paths
+still shows its groups, all at the root. See `TestGroupTree` and
+`usage-group-tree.test.cjs`.
+
 ### How long a group's classifier keeps turns waiting
 
 Under the saving, a group with a classifier says what routing costs in

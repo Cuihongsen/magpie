@@ -67,6 +67,7 @@ magpie.plugin("usage", (ctx) => {
     <div class="grp-toolbar"><h2 data-t>Routing group usage</h2><span id="usageGroupsSort"></span></div>
     <section class="stats" id="usageGroupStats" hidden></section>
     <section class="grp-mix" id="usageGroupMix" hidden></section>
+    <p class="usage-note" id="usageGroupNestNote" hidden></p>
     <div class="list" id="usageGroupList"></div>
     <p class="usage-note" data-t>Each group counts the requests that passed through it. A request through nested groups counts in each of them.</p>
   </div>

@@ -1770,6 +1770,23 @@ body.masked :hover > .acct-eye, body.masked .pq-card:hover .acct-eye, body.maske
 .grp-row.row.stat .share { position: relative; overflow: hidden; }
 .grp-row.row.stat .share i { position: relative; transform-origin: left center; animation: grp-grow .8s cubic-bezier(.22,1,.36,1) both; animation-delay: calc(.12s + var(--i, 0) * 55ms); }
 .grp-row.row.stat .share i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); transform: translateX(-120%); animation: grp-sheen 2.6s ease-in-out 1s infinite; }
+/* a group nested inside another is drawn one step in, under the group
+   that handed into it: each step its own rail, its root's colour, and a
+   chevron that folds the branch (foldGroupNode in usage/page.js) */
+.grp-row.grp-node { position: relative; padding-left: calc(14px + var(--depth, 0) * 20px); }
+.grp-row.grp-node[hidden] { display: none; }
+.grp-node .grp-lead { position: relative; display: flex; align-items: flex-start; gap: 3px; }
+.grp-node .grp-lead::before { content: ""; position: absolute; top: -11px; bottom: -11px; left: calc(-9px - (var(--depth, 0) - 1) * 20px); width: 1px; background: var(--line); }
+.grp-node[data-depth="0"] .grp-lead::before { content: none; }
+.grp-node .grp-dot { margin-top: 4px; }
+.grp-node:not([data-depth="0"]) .grp-dot { transform: scale(.82); }
+.grp-node[data-depth="0"] .name { font-weight: calc(600 + var(--ui-shift, 0)); }
+.grp-fold { flex: none; width: 15px; height: 15px; margin-top: 1px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; transition: color .15s ease, background .15s ease; }
+.grp-fold:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 7%, transparent); }
+.grp-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.grp-fold svg { transition: transform .18s ease; }
+.grp-node.grp-folded > .grp-lead .grp-fold svg { transform: rotate(-90deg); }
+.grp-fold-none { flex: none; width: 15px; }
 @keyframes grp-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes grp-grow { from { transform: scaleX(0); opacity: .6; } to { transform: scaleX(1); opacity: 1; } }
 @keyframes grp-sheen { 0% { transform: translateX(-120%); } 55%, 100% { transform: translateX(160%); } }
