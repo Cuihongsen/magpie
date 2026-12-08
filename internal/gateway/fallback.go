@@ -4382,7 +4382,12 @@ func (h *holdWriter) failed() bool {
 			strings.Contains(message, "field required"))
 		lengthRefusal := overflowed(h.code(), body) || saysLength(h.code(), raw)
 		claudeTUIRefusal := h.code() == http.StatusBadRequest && bodyHas(body, claudeTUIErrLead)
-		if !requestShape && !lengthRefusal && !claudeTUIRefusal && h.code() != http.StatusNotAcceptable {
+		// a refusal of the image is the image path's to act on, and only
+		// when the try carried one (imageRefused with hasImage in gateway.go):
+		// taken here it moved a group on for a message that merely read as
+		// one, and the next member answered a request about nothing
+		// (TestImageRefusalMovesOnOnlyForAnImage)
+		if !requestShape && !lengthRefusal && !claudeTUIRefusal && !imageRefused(h.code(), raw) && h.code() != http.StatusNotAcceptable {
 			return true
 		}
 	}
