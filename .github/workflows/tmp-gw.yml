@@ -4,6 +4,8 @@ name: tmp-gw
 # upstream v0.1.5961 too? Deleted once answered.
 
 on:
+  push:
+    branches: [codex-merge-v0.1.5945]
   workflow_dispatch:
     inputs:
       runner:
