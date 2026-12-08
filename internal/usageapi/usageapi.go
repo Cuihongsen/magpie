@@ -62,6 +62,15 @@ type Group struct {
 	// (provider.AccountNameOf), not the vendor's: the page shows the
 	// vendor's beside it (quentin_hsu on X).
 	Named bool `json:"named,omitempty"`
+	// Parents are the routing groups the group is a member of now, by id
+	// (each "group/<id>" member naming it), outermost first by the
+	// parents' own order: the Usage page draws a nested group under its
+	// parents with it. Empty for a group in no group.
+	Parents []string `json:"parents,omitempty"`
+	// Members are the routing groups in the group now, by id (its
+	// "group/<id>" members): the page draws the group's nesting from it.
+	// Empty for a group with no group in it.
+	Members []string `json:"members,omitempty"`
 }
 
 type Usage struct {
@@ -153,17 +162,31 @@ func stateOf(s usage.Summary) Usage {
 	}
 	out.RoutingGroups = []Group{}
 	seenGroups := map[string]bool{}
+	// the nesting the groups have now: who is in whom, by id. A group
+	// renamed since keeps its counts under the id its records name; a
+	// group gone has no parents and no members to say.
+	parents := map[string][]string{}
+	members := map[string][]string{}
+	for _, g := range groups {
+		for _, m := range g.Members {
+			if id, ok := strings.CutPrefix(m, "group/"); ok {
+				members[g.ID] = append(members[g.ID], id)
+				parents[id] = append(parents[id], g.ID)
+			}
+		}
+	}
 	for _, g := range s.RoutingGroups {
 		name := groupNames[g.ID]
 		if name == "" {
 			name = g.ID
 		}
 		seenGroups[g.ID] = true
-		out.RoutingGroups = append(out.RoutingGroups, Group{Group: g, Name: name})
+		ug := Group{Group: g, Name: name, Parents: parents[g.ID], Members: members[g.ID]}
+		out.RoutingGroups = append(out.RoutingGroups, ug)
 	}
 	for _, g := range groups {
 		if !seenGroups[g.ID] {
-			out.RoutingGroups = append(out.RoutingGroups, Group{Group: usage.Group{ID: g.ID}, Name: g.Name})
+			out.RoutingGroups = append(out.RoutingGroups, Group{Group: usage.Group{ID: g.ID}, Name: g.Name, Parents: parents[g.ID], Members: members[g.ID]})
 		}
 	}
 	// each subscription account's share, by the account that answered

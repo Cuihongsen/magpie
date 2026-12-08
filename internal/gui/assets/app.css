@@ -1735,11 +1735,16 @@ body.masked :hover > .acct-eye, body.masked .pq-card:hover .acct-eye, body.maske
 .grp-row.row { display: grid; grid-template-columns: auto minmax(0, 1.2fr) minmax(24px, .55fr) minmax(0, 1fr) minmax(48px, .35fr); gap: 12px; padding: 11px 14px; transition: background .18s ease, box-shadow .18s ease; }
 .grp-row.row:hover { background: color-mix(in srgb, var(--gc, var(--accent)) 4%, var(--card)); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--gc, var(--accent)) 55%, transparent); }
 .grp-row.row.grp-row-in { animation: grp-fade .42s cubic-bezier(.22,1,.36,1) both; animation-delay: calc(.05s + var(--i, 0) * 45ms); }
+/* a group in a group draws under the group it is in, a step of indent
+   each level down, so the chain a request took reads off the list */
+.grp-row.row { padding-left: calc(14px + var(--depth, 0) * 26px); }
 .grp-row.row.stat .num { min-width: 0; text-align: right; }
 .grp-row.row.stat .num small { white-space: normal; overflow-wrap: anywhere; }
 .grp-row.row.stat .cost { min-width: 0; overflow-wrap: anywhere; }
 .grp-dot { width: 8px; height: 8px; align-self: start; margin-top: 5px; border-radius: 50%; box-shadow: 0 0 0 0 color-mix(in srgb, var(--gc, var(--accent)) 0%, transparent); }
 .grp-row.row:hover .grp-dot { animation: grp-dot-pulse 1.2s ease-out infinite; }
+/* a nested group says which groups it is in, in its row's name */
+.grp-nest { display: inline-block; margin-left: 7px; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--pill) 70%, transparent); color: var(--muted); font-size: 10.5px; font-weight: calc(500 + var(--ui-shift, 0)); letter-spacing: 0; text-transform: none; vertical-align: 1px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grp-mix { padding: 13px 14px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; flex: none; }
 .grp-mix[hidden] { display: none; }
 .grp-mix-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
@@ -1773,10 +1778,10 @@ body.masked :hover > .acct-eye, body.masked .pq-card:hover .acct-eye, body.maske
 /* a group nested inside another is drawn one step in, under the group
    that handed into it: each step its own rail, its root's colour, and a
    chevron that folds the branch (foldGroupNode in usage/page.js) */
-.grp-row.grp-node { position: relative; padding-left: calc(14px + var(--depth, 0) * 20px); }
+.grp-row.grp-node { position: relative; }
 .grp-row.grp-node[hidden] { display: none; }
 .grp-node .grp-lead { position: relative; display: flex; align-items: flex-start; gap: 3px; }
-.grp-node .grp-lead::before { content: ""; position: absolute; top: -11px; bottom: -11px; left: calc(-9px - (var(--depth, 0) - 1) * 20px); width: 1px; background: var(--line); }
+.grp-node .grp-lead::before { content: ""; position: absolute; top: -11px; bottom: -11px; left: calc(-9px - (var(--depth, 0) - 1) * 26px); width: 1px; background: var(--line); }
 .grp-node[data-depth="0"] .grp-lead::before { content: none; }
 .grp-node .grp-dot { margin-top: 4px; }
 .grp-node:not([data-depth="0"]) .grp-dot { transform: scale(.82); }
@@ -1791,6 +1796,16 @@ body.masked :hover > .acct-eye, body.masked .pq-card:hover .acct-eye, body.maske
 @keyframes grp-grow { from { transform: scaleX(0); opacity: .6; } to { transform: scaleX(1); opacity: 1; } }
 @keyframes grp-sheen { 0% { transform: translateX(-120%); } 55%, 100% { transform: translateX(160%); } }
 @keyframes grp-donut { from { stroke-dasharray: 0 999; opacity: .4; } to { opacity: 1; } }
+/* motion plays once when the tab opens, never on a quiet read: the
+   timer's redraw replaces these nodes each time and replaying every
+   entrance made the figures jump under the reader. */
+#groupsPane:not(.grp-enter) .kpi.grp-kpi-in,
+#groupsPane:not(.grp-enter) .grp-row.row.grp-row-in,
+#groupsPane:not(.grp-enter) .grp-mix-bar i,
+#groupsPane:not(.grp-enter) .grp-mix-bar::after,
+#groupsPane:not(.grp-enter) .grp-row.row.stat .share i,
+#groupsPane:not(.grp-enter) .grp-row.row.stat .share i::after,
+#groupsPane:not(.grp-enter) .grp-mix-donut .grp-seg { animation: none !important; }
 @keyframes grp-dot-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--gc, var(--accent)) 45%, transparent); } 100% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--gc, var(--accent)) 0%, transparent); } }
 @media (prefers-reduced-motion: reduce) {
   #groupsPane .kpi.grp-kpi-in, .grp-row.row.grp-row-in, .grp-mix-bar i, .grp-mix-bar::after, .grp-row.row.stat .share i, .grp-row.row.stat .share i::after, .grp-mix-donut .grp-seg, .grp-row.row:hover .grp-dot { animation: none !important; transition: none !important; transform: none !important; }

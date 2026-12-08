@@ -1618,12 +1618,47 @@ function renderUsage() {
   if (quotas && (u.accounts?.some((g) => g.own?.calls) || $("#subscriptionUsage .quota-own"))) renderQuotas();
 }
 
+// directTokens is a group's Direct totals in tokens (what its chain
+// ended on here), 0 when the read says none: a group with no group in it
+// answers everything itself.
+function directTokens(g) {
+  const d = g.direct || {};
+  return (d.input || 0) + (d.output || 0) + (d.cache_read || 0) + (d.cache_write || 0);
+}
+
+// grpTokens is the count a group's row and the share chart use: the
+// calls its own chain ended on when the read says them (so a group in
+// a group doesn't count the calls of the group in it as its own), the
+// through count when it doesn't (older reads, flat groups).
+function grpTokens(g) {
+  return g.direct ? directTokens(g) : usageTokens(g);
+}
+
+// childParent is the group the row draws a group under: the first of
+// its parents the read has, the one its indent follows.
+let grpChildParent = new Map();
+function childParent(id) {
+  return grpChildParent.get(id) || "";
+}
+
+// groupNameOf is the name a group id says now (the Usage groups tab's
+// rows and their nesting badges name parents by it): its row's name in
+// this read, else the id itself for a group gone or renamed.
+function groupNameOf(id) {
+  const n = grpNames.get(id);
+  return n || id;
+}
+let grpNames = new Map();
+function groupNamesCache(gs) {
+  grpNames = new Map(gs.map((g) => [g.id, g.name || g.id]));
+}
+
 // a routing group's colour, in the share bar and beside its row: the six
 // groups that took the most tokens take the chart's colours, and the rest
 // one grey, so a bar with many groups stays readable. By tokens, whatever
 // order the list is read in.
 function groupColors(groups) {
-  const ranked = [...groups].sort((a, b) => usageTokens(b) - usageTokens(a));
+  const ranked = [...groups].sort((a, b) => grpTokens(b) - grpTokens(a));
   const at = new Map();
   ranked.forEach((g, i) => at.set(g.id || g.name, i < 6 ? "var(--c" + (i + 1) + ")" : "var(--c7)"));
   return (g) => at.get(g.id || g.name) || "var(--c7)";
@@ -5400,6 +5435,7 @@ function renderUsageTab() {
   $("#ctxRange").hidden = usageTab !== "context";
   $("#usagePane").hidden = usageTab !== "usage";
   $("#groupsPane").hidden = usageTab !== "groups";
+  if (usageTab !== "groups") $("#groupsPane").classList.remove("grp-seen");
   $("#ledgerPane").hidden = usageTab !== "requests";
   $("#sessionsPane").hidden = !on;
   ledReqShown();

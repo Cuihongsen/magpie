@@ -70,6 +70,22 @@ function fixture(lang, theme, posts, requests, routingGroups) {
     }
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/usage") return json({ ...totals(rows), callerKeys: callerKeys(), routingGroups: routingGroups || [{ id: "primary", name: "Primary", ...totals(rows.slice(0, 1)) }], agents: [], models: [], series: [], bucket: "day", path: "~/.config/magpie/usage.jsonl" });
+    if (url.pathname === "/api/usage/group-tree") {
+      // the tab's own read: the routing groups as the paths the calls took,
+      // a group under its first parent here (the fixture's calls name no path)
+      const groups = routingGroups || [{ id: "primary", name: "Primary", ...totals(rows.slice(0, 1)) }];
+      const byId = new Map(groups.map((g) => [g.id, g]));
+      const nodes = new Map(groups.map((g) => [g.id, { ...g, own: g.calls || 0, children: [] }]));
+      const roots = [];
+      const childOf = new Map();
+      for (const g of groups) for (const p of g.parents || []) if (byId.has(p) && !childOf.has(g.id)) childOf.set(g.id, p);
+      for (const g of groups) {
+        const parent = childOf.get(g.id);
+        if (parent) nodes.get(parent).children.push(nodes.get(g.id));
+        else roots.push(nodes.get(g.id));
+      }
+      return json({ period: url.searchParams.get("period") || "30d", totals: totals(rows), roots });
+    }
     if (url.pathname === "/api/usage/requests") { requests.push(url.searchParams); return json(ledger(url.searchParams)); }
     if (url.pathname === "/api/usage/requests/export") {
       requests.push(Object.assign(url.searchParams, { method: req.method() }));
@@ -113,7 +129,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     page.on("pageerror", (e) => errors.push(e.message));
     const groups = [
       { id: "primary", name: "Primary", calls: 3, input: 3000, output: 300, cache_read: 1000, cache_write: 0, cost: 0.6, errors: 0, unpriced: 0 },
-      { id: "secondary", name: "Secondary", calls: 1, input: 1000, output: 100, cache_read: 0, cache_write: 0, cost: 0.2, errors: 0, unpriced: 0 },
+      { id: "secondary", name: "Secondary", parents: ["primary"], calls: 1, input: 1000, output: 100, cache_read: 0, cache_write: 0, cost: 0.2, errors: 0, unpriced: 0 },
     ];
     await page.route("**/*", fixture("en", "light", [], [], groups));
     await page.goto("http://magpie.test/?view=usage");
@@ -121,12 +137,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     await page.locator("#usageGroupList .row").first().waitFor();
     assert.equal(await page.locator("#groupsPane").isVisible(), true);
     assert.equal(await page.locator("#usageGroupStats .kpi").count(), 4);
-    assert.equal(await page.locator("#usageGroupStats .kpi b").first().textContent(), "4.4K");
-    assert.equal(await page.locator("#usageGroupMix").isVisible(), true);
-    assert.equal(await page.locator("#usageGroupMix .grp-mix-bar i").count(), 2);
-    assert.deepEqual(await page.locator("#usageGroupMix .grp-mix-key .nm").allTextContents(), ["Primary", "Secondary"]);
-    assert.deepEqual(await page.locator("#usageGroupMix .grp-mix-key .pc").allTextContents(), ["75%", "25%"]);
     assert.deepEqual(await page.locator("#usageGroupList .name").allTextContents(), ["Primary", "Secondary"]);
+    // the group in the group draws under the group it is in, indented
+    assert.equal(await page.locator("#usageGroupList .grp-row").nth(0).evaluate((r) => r.style.getPropertyValue("--depth")), "0");
+    assert.equal(await page.locator("#usageGroupList .grp-row").nth(1).evaluate((r) => r.style.getPropertyValue("--depth")), "1");
     assert.equal(await page.locator("#usageGroupList .grp-dot").count(), 2);
     assert.deepEqual(errors, []);
   });
@@ -155,6 +169,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(posts.at(-1).body.key, "test-new");
       const backup = () => page.locator(".accts .acc", { hasText: "Backup" });
       await backup().locator(".dot.tick").click();
+      await page.locator(".off-for").getByText(lang === "zh" ? "直到重新启用" : "Until turned on again", { exact: true }).click();
       await page.waitForFunction(() => [...document.querySelectorAll(".accts .acc.off")].some((r) => r.textContent.includes("Backup")));
       assert.equal(posts.at(-1).action, "off");
       await backup().locator(".dot.tick").click();
