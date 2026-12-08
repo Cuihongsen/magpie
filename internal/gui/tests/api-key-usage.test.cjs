@@ -70,6 +70,22 @@ function fixture(lang, theme, posts, requests, routingGroups) {
     }
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/usage") return json({ ...totals(rows), callerKeys: callerKeys(), routingGroups: routingGroups || [{ id: "primary", name: "Primary", ...totals(rows.slice(0, 1)) }], agents: [], models: [], series: [], bucket: "day", path: "~/.config/magpie/usage.jsonl" });
+    if (url.pathname === "/api/usage/group-tree") {
+      // the tab's own read: the routing groups as the paths the calls took,
+      // a group under its first parent here (the fixture's calls name no path)
+      const groups = routingGroups || [{ id: "primary", name: "Primary", ...totals(rows.slice(0, 1)) }];
+      const byId = new Map(groups.map((g) => [g.id, g]));
+      const nodes = new Map(groups.map((g) => [g.id, { ...g, own: g.calls || 0, children: [] }]));
+      const roots = [];
+      const childOf = new Map();
+      for (const g of groups) for (const p of g.parents || []) if (byId.has(p) && !childOf.has(g.id)) childOf.set(g.id, p);
+      for (const g of groups) {
+        const parent = childOf.get(g.id);
+        if (parent) nodes.get(parent).children.push(nodes.get(g.id));
+        else roots.push(nodes.get(g.id));
+      }
+      return json({ period: url.searchParams.get("period") || "30d", totals: totals(rows), roots });
+    }
     if (url.pathname === "/api/usage/requests") { requests.push(url.searchParams); return json(ledger(url.searchParams)); }
     if (url.pathname === "/api/usage/requests/export") {
       requests.push(Object.assign(url.searchParams, { method: req.method() }));

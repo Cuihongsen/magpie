@@ -3,7 +3,6 @@ package gui
 import (
 	"net/http"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -364,14 +363,7 @@ func routeAlone(model string, recs []usage.Record, unpriced int) float64 {
 // (group/<id>, a found group's auto/<model>), with the reasoning level an
 // agent put after it (":high") and Claude Code's [1m] taken off.
 func savingGroupOf(req string) (string, bool) {
-	id, ok := provider.GroupIDOf(req)
-	if !ok {
-		return "", false
-	}
-	if i := strings.LastIndexByte(id, ':'); i > 0 {
-		id = id[:i]
-	}
-	return id, id != ""
+	return usage.GroupOfRequest(req)
 }
 
 func groupSavingsRoutes(mux *http.ServeMux) {
