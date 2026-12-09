@@ -427,8 +427,9 @@ func gatewayMatches(recs []Record, logs []sessions.Call) map[int]bool {
 
 func gatewayMatchesDetails(recs []Record, logs []sessions.Call) (map[int]bool, map[int]int, map[int]string, map[int]*bool) {
 	gateway, local := &rowChunk{}, &rowChunk{}
+	reported := make(agentMemo, 8)
 	for i, r := range recs {
-		r.Agent = ReportedAs(r.Agent)
+		r.Agent = reported.of(r.Agent)
 		gateway.add(Row{Record: r}, "", int64(i), false)
 	}
 	for i, c := range logs {
@@ -482,8 +483,9 @@ func ledgerMatched(since, until time.Time, f Filter, recs []Record, logs []sessi
 	rows = make([]Row, 0, len(recs)+len(logs))
 	agents, providers = []string{}, []string{}
 	identities := newSessionResolver(logs)
+	reported := make(agentMemo, 8)
 	add := func(r Record, pr *catalog.Price, source, actor string) {
-		if a := ReportedAs(r.Agent); !slices.Contains(agents, a) {
+		if a := reported.of(r.Agent); !slices.Contains(agents, a) {
 			agents = append(agents, a)
 		}
 		if r.Provider != "" && !slices.Contains(providers, r.Provider) {

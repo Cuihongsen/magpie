@@ -8,8 +8,10 @@ import "testing"
 // start reads every call shard again: on a long history ~14 s of CPU and
 // ~2.6 GB of allocations. e8e3a3eb2 (11-27), a610e77382 (12-06) and
 // 570cf7fa7c (12-08) each did it for a small saving, and none of their
-// bodies said so.
-const rowSourceKey = "source 3765e77f9048ab90932c6517f170cd03dea0ac80f86dfed313b6ed416bb5254c"
+// bodies said so. 12-09 did it for the agents' index (usage.go and the
+// passes that count rows), and its body says so: the index saves more than
+// the one re-read costs.
+const rowSourceKey = "source 80ec15bf747e2b5537597a3874d232aeba797e5c15d96e7e3b010b2e2f739d91"
 
 // When this is red, the change touched a file in rowSource's go:embed.
 // Move the change out of it if it can live elsewhere (log_index.go and

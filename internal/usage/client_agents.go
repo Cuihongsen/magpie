@@ -58,6 +58,23 @@ func ReportingAs() func(ua string) string {
 	return ReportedAs
 }
 
+// agentMemo is ReportedAs for one pass over the log: the rows of a pass name
+// a few agents between them — codex, claude, magpie's own — so each is
+// resolved once rather than once a row (a page's fold reads some 750k rows).
+// A pass makes its own and lets it go: a plugin's agents, and the user's
+// counting of clients, can change between passes.
+type agentMemo map[string]string
+
+// of is ReportedAs(name), read once for the pass.
+func (m agentMemo) of(name string) string {
+	if a, ok := m[name]; ok {
+		return a
+	}
+	a := ReportedAs(name)
+	m[name] = a
+	return a
+}
+
 // reportedAs is ReportedAs, and the client's own name when the user's
 // counting changed it ("" when it didn't).
 func reportedAs(ua string) (agent, client string) {

@@ -517,11 +517,13 @@ func sortGatewaySessions(out []GatewaySession) {
 // not nil.
 func countGateway(blocks []*rowChunk, since time.Time, nativeKeys map[string]bool, alias func(string) string, priceOf func(Record) *catalog.Price, base map[gatewayKey]GatewaySession, own map[gatewayKey]*gatewayAcc, daily map[gatewayDayKey]*GatewayDayUsage, keep keptStrings) {
 	loc := sessions.Local()
+	// the pass's rows name a few agents between them: each is resolved once
+	reported := make(agentMemo, 8)
 	visitBlocks(blocks, since, func(r Record) {
 		if r.IsRejected() || r.IsReported() || r.Session == "" || r.TriedOnly() {
 			return
 		}
-		a := keep.of(ReportedAs(r.Agent))
+		a := keep.of(reported.of(r.Agent))
 		r.Session, r.Model = keep.of(r.Session), keep.of(r.Model)
 		k := gatewayKey{a, r.Session}
 		if nativeKeys != nil && nativeKeys[a+"|"+r.Session] {

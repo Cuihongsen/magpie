@@ -466,16 +466,111 @@ var Agents func() []Known
 // plugins do; package agent sets it.
 var PluginAgents func() []Known
 
-var builtinAgents = sync.OnceValue(func() []Known {
+// agentsIndex is magpie's own agents with what a request is recognized by
+// worked out once: their names and aliases, the User-Agents they begin, and
+// their ids. knownAgents built the agents' whole list — a copy of every
+// Known, some 20 KB — for every call of AgentOf, and AgentOf is called for
+// every request and every row of a page's fold: 53% of all a magpie at rest
+// allocated over ten minutes (~22 GB of 41 GB), and the garbage collection
+// that followed took a third of its CPU. A plugin's agents are not in it:
+// they come and go with plugins, so they are asked each time, after
+// magpie's own, as knownAgents lists them.
+type agentsIndex struct {
+	known []Known
+	// byName is each Known's Names, as written, to its id: a request's
+	// product name is looked up in it lower-cased, as the names are written
+	byName map[string]string
+	byID   map[string]Known
+	// ua is every User-Agent prefix with its id, in Agents' order, and
+	// byFirst the same prefixes that aren't empty, by the name's first
+	// byte: a prefix can match a name only if their first bytes agree, so
+	// the few in a name's bucket are tried rather than all of them
+	ua      []uaPrefix
+	byFirst map[byte][]uaPrefix
+	// uaAny is set when a prefix is empty, which matches every name: the
+	// list's order is then the only order that answers, and it is tried
+	// whole
+	uaAny bool
+}
+
+// uaPrefix is what an agent's requests' User-Agent begins with, and its id.
+type uaPrefix struct {
+	prefix, id string
+}
+
+// indexAgents works out list's names, ids and User-Agent prefixes.
+func indexAgents(list []Known) *agentsIndex {
+	x := &agentsIndex{known: list, byName: make(map[string]string, 2*len(list)), byID: make(map[string]Known, len(list)), byFirst: make(map[byte][]uaPrefix, len(list))}
+	for _, k := range list {
+		// the first agent to name an id or a name keeps it, as the list's
+		// order decides which one a name answers with
+		if _, ok := x.byID[k.ID]; !ok {
+			x.byID[k.ID] = k
+		}
+		for _, n := range k.Names {
+			if _, ok := x.byName[n]; !ok {
+				x.byName[n] = k.ID
+			}
+		}
+		for _, p := range k.UA {
+			x.ua = append(x.ua, uaPrefix{prefix: p, id: k.ID})
+			if p == "" {
+				x.uaAny = true
+				continue
+			}
+			x.byFirst[p[0]] = append(x.byFirst[p[0]], uaPrefix{prefix: p, id: k.ID})
+		}
+	}
+	return x
+}
+
+// nameOf is the id l names, l a request's lower-cased product name.
+func (x *agentsIndex) nameOf(l string) (string, bool) {
+	id, ok := x.byName[l]
+	return id, ok
+}
+
+// uaOf is the id whose User-Agent prefix l begins, the first in Agents'
+// order.
+func (x *agentsIndex) uaOf(l string) (string, bool) {
+	if x.uaAny {
+		for _, u := range x.ua {
+			if strings.HasPrefix(l, u.prefix) {
+				return u.id, true
+			}
+		}
+		return "", false
+	}
+	if l == "" {
+		return "", false
+	}
+	for _, u := range x.byFirst[l[0]] {
+		if strings.HasPrefix(l, u.prefix) {
+			return u.id, true
+		}
+	}
+	return "", false
+}
+
+var builtinAgents = sync.OnceValue(func() *agentsIndex {
 	if Agents == nil {
+		return &agentsIndex{}
+	}
+	return indexAgents(Agents())
+})
+
+// pluginAgents are the agents plugins add, as PluginAgents lists them now:
+// they come and go, so they are read rather than kept.
+func pluginAgents() []Known {
+	if PluginAgents == nil {
 		return nil
 	}
-	return Agents()
-})
+	return PluginAgents()
+}
 
 // knownAgents are magpie's own agents, then those plugins add.
 func knownAgents() []Known {
-	own := builtinAgents()
+	own := builtinAgents().known
 	if PluginAgents == nil {
 		return own
 	}
@@ -489,14 +584,24 @@ func knownAgents() []Known {
 // IsAgent says whether id is an agent magpie knows, its own or a plugin's,
 // rather than the product name of some other client (Python-urllib).
 func IsAgent(id string) bool {
-	return slices.ContainsFunc(knownAgents(), func(k Known) bool { return k.ID == id || slices.Contains(k.Names, id) })
+	own := builtinAgents()
+	if _, ok := own.byID[id]; ok {
+		return true
+	}
+	if _, ok := own.byName[id]; ok {
+		return true
+	}
+	return slices.ContainsFunc(pluginAgents(), func(k Known) bool { return k.ID == id || slices.Contains(k.Names, id) })
 }
 
 // AgentName is the name people know the agent id by (Claude Code for
 // claude), its own plugin's for an agent a plugin adds; the id itself for
 // one magpie doesn't know, or knows by no other name.
 func AgentName(id string) string {
-	for _, k := range knownAgents() {
+	if k, ok := builtinAgents().byID[id]; ok && k.Name != "" {
+		return k.Name
+	}
+	for _, k := range pluginAgents() {
 		if k.ID == id && k.Name != "" {
 			return k.Name
 		}
@@ -534,19 +639,36 @@ func IsLibrary(id string) bool { return libraries[strings.ToLower(strings.TrimSp
 
 // AgentOf names the agent behind a client User-Agent. Known agents map to
 // their magpie id; anything else keeps its product name.
-func AgentOf(ua string) string {
+func AgentOf(ua string) string { return agentOf(builtinAgents(), PluginAgents, ua) }
+
+// agentOf is AgentOf among magpie's own agents, own, and the plugin
+// agents, more — asked only by a name magpie's own don't answer, so the
+// usual request asks them nothing. The tests pass their own lists, where
+// AgentOf reads the two vars.
+func agentOf(own *agentsIndex, more func() []Known, ua string) string {
 	ua = strings.TrimSpace(ua)
 	name, _, _ := strings.Cut(ua, "/")
 	name, _, _ = strings.Cut(name, " ")
 	l := strings.ToLower(name)
 	// a name first: cursor-local is its own, though Cursor's UA (cursor)
-	// begins it
-	for _, k := range knownAgents() {
+	// begins it. magpie's own are looked up in the index built once, a
+	// plugin's in the list asked here, as they come and go
+	if id, ok := own.nameOf(l); ok {
+		return id
+	}
+	var plugins []Known
+	if more != nil {
+		plugins = more()
+	}
+	for _, k := range plugins {
 		if slices.Contains(k.Names, l) {
 			return k.ID
 		}
 	}
-	for _, k := range knownAgents() {
+	if id, ok := own.uaOf(l); ok {
+		return id
+	}
+	for _, k := range plugins {
 		if slices.ContainsFunc(k.UA, func(p string) bool { return strings.HasPrefix(l, p) }) {
 			return k.ID
 		}
