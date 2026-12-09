@@ -1273,6 +1273,25 @@ promised for after the push is not a run.**
   release". v0.1.5973's notes carry no run, and its own CI run was
   cancelled by the next push; it was first run whole by 5c0eff209d's
   CI, green by luck. Run it before the push, or write "not run".
+- Two hours after this lesson was written, ba0ab5f203 and 930558481f
+  added TestChatPromptSizesCopyNoTexts and
+  TestResponsesPromptSizesCopyNoTexts, TotalAlloc budgets of 3/4 the
+  body, with no pool in the path. Under -race the window took 2.2 to
+  2.9 MB against 0.4 and 0.9 (5 of 5 red alone on WSL), and the race
+  job was red at 930558481f until d7db4d6c9d. Neither body ran -race.
+  The cause is not only a pool: -race allocates for itself, so every
+  byte or allocation count needs its one -race run.
+- The same day, a third time: 948db44e76 read request bodies into pooled
+  chunks and added TestRequestBodyChunksCopiedOnce, a budget that needs
+  the pool warm, with no -race run; it was red in the race job. Its
+  body also said "the existing readSized tests pass unchanged" from a
+  `-run` subset on WSL. On CI the pool was empty after a shard's
+  earlier GCs, and TestRequestBodyNotCopiedForItsLastBytes went red on
+  all three gateway jobs (8.59 MB against 8.52). Every push for ~50
+  minutes went out on that red until 1c61ae20fa.
+- A budget whose number depends on a pool or cache holds with it empty,
+  or warms it inside the test. Check it with the pool empty, not only
+  in the order one `-run` happens to give.
 - Seen 1× (2026-12-09).
 
 **A deferred write keeps the destination it was armed for.**
