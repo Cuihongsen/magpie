@@ -230,6 +230,15 @@ type Settings struct {
 	// default. A new install, with no file, is settled from the start.
 	// Every save writes it.
 	DockSettled bool `json:"dockSettled,omitempty"`
+	// OpenInTray is Settings › General › Advanced › Show window when
+	// magpie opens, Off: a plain open of magpie (the Finder, the Dock, the
+	// Start menu, a desktop entry, another app's updater relaunching it)
+	// shows the tray or menu bar icon alone, as a start at login does
+	// (Alex on Discord, a third-party updater's relaunch). Opening magpie
+	// again while it runs, or its icon, still shows the window. Off by
+	// default, so the window comes up as it always has. Set by
+	// /api/settings/open-window only; this computer's own (KeepOwn).
+	OpenInTray bool `json:"openInTray,omitempty"`
 	// Proxy for magpie's own requests to vendors: "" follows the
 	// environment and then the system, "direct" uses none, anything else
 	// is the proxy (http://, https:// or socks5://; host:port means http).
@@ -1041,6 +1050,13 @@ type Settings struct {
 	// This computer's own (KeepOwn): magpie at login comes up before the
 	// proxy app, and its reads went out direct.
 	QuotaReads string `json:"quotaReads,omitempty"`
+	// QuotaEvery is how often, in minutes, magpie reads the allowances in
+	// the background (Axel Burks on Discord), one of QuotaEveries; 0 is
+	// off. The menu bar's number and the alerts share its reading: a read
+	// any of them made recently enough serves the others. The tray panel
+	// then draws that reading when its Allowances open, and reads again
+	// only on Refresh. This computer's own (KeepOwn), as QuotaReads is.
+	QuotaEvery int `json:"quotaEvery,omitempty"`
 	// UsageAlert is how much of a subscription's or plan's window, in
 	// percent, is used when magpie says so with a notification (#368):
 	// once for each time the window runs, for every window routing counts
@@ -2083,6 +2099,8 @@ var (
 	Warmups = []string{"", "week", "all"}
 	// TrayEvery are TrayUsageEvery's values, in minutes.
 	TrayEvery = []int{1, 3, 5, 10, 30}
+	// QuotaEveries are QuotaEvery's values, in minutes; 0 is off.
+	QuotaEveries = []int{0, 5, 10, 15, 20, 30}
 	// UpdateChannels are UpdateChannel's values: every version, Daily,
 	// Stable.
 	UpdateChannels = []string{"", UpdateDaily, UpdateStable}
@@ -2332,7 +2350,7 @@ func (s Settings) Compact() int {
 // is shared on the local network and the addresses let in to it, whether
 // the pages are drawn on the GPU (GPURendering), the
 // address Claude Desktop is pointed at (DesktopGateway), what
-// its MCP router says of itself, what this magpie is called (Name), the Dock, gateway mode, whether WSL is
+// its MCP router says of itself, what this magpie is called (Name), the Dock, whether a plain open shows the window (OpenInTray), gateway mode, whether WSL is
 // looked in, whether agents' sign-ins are read, when allowances are read, the terminal app a session resumes
 // in, the quick panel's shortcut, whether the local masking model is on
 // (it is downloaded on this computer alone), how many Claude Code processes may run (its memory),
@@ -2347,7 +2365,7 @@ func (s *Settings) KeepOwn(cur Settings) {
 	s.UIFont, s.CodeFont, s.FallbackFont = cur.UIFont, cur.CodeFont, cur.FallbackFont
 	s.Window, s.Proxy, s.Port, s.Dock, s.DockWindow, s.Lightweight = cur.Window, cur.Proxy, cur.Port, cur.Dock, cur.DockWindow, cur.Lightweight
 	s.GPURendering = cur.GPURendering
-	s.DockNever, s.DockSettled = cur.DockNever, cur.DockSettled
+	s.DockNever, s.DockSettled, s.OpenInTray = cur.DockNever, cur.DockSettled, cur.OpenInTray
 	s.ProxyCustom, s.Proxies, s.ProxyNames = cur.ProxyCustom, cur.Proxies, cur.ProxyNames
 	s.PluginProxy, s.PluginProxyCustom = cur.PluginProxy, cur.PluginProxyCustom
 	s.UpdateProxy, s.UpdateProxyCustom = cur.UpdateProxy, cur.UpdateProxyCustom
@@ -2359,7 +2377,7 @@ func (s *Settings) KeepOwn(cur Settings) {
 	s.TrayWindows, s.TrayNoNumber, s.TrayCurrency, s.TrayAnthropicMark = cur.TrayWindows, cur.TrayNoNumber, cur.TrayCurrency, cur.TrayAnthropicMark
 	s.GatewayMode = cur.GatewayMode
 	s.NoWSLAgents = cur.NoWSLAgents
-	s.QuotaReads = cur.QuotaReads
+	s.QuotaReads, s.QuotaEvery = cur.QuotaReads, cur.QuotaEvery
 	s.NoAccountDiscovery = cur.NoAccountDiscovery
 	s.LAN, s.AllowIPs, s.MTLS, s.HTTPS = cur.LAN, cur.AllowIPs, cur.MTLS, cur.HTTPS
 	s.DesktopGateway = cur.DesktopGateway // an address of this computer
@@ -3405,6 +3423,9 @@ func saveOwn(s Settings, recording, reads bool) error {
 	}
 	if s.ReplyModel != "" && !slices.Contains(ReplyModels, s.ReplyModel) {
 		return fmt.Errorf("a reply's model names %q (the model asked for), %q or %q, not %q", ReplyAsked, ReplyMember, ReplyVendor, s.ReplyModel)
+	}
+	if !slices.Contains(QuotaEveries, s.QuotaEvery) {
+		return fmt.Errorf("allowances are read in the background every %v minutes (0 for off), not %d", QuotaEveries, s.QuotaEvery)
 	}
 	if s.QuotaReads != "" && s.QuotaReads != "asked" {
 		return fmt.Errorf(`allowances are read "" (whenever magpie needs them) or "asked" (only when asked), not %q`, s.QuotaReads)

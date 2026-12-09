@@ -5046,6 +5046,7 @@ func (r *subscriptionRun) readOutput(rd io.Reader) {
 	}
 	// begin starts a message: the reply's first, or one it goes on in,
 	// after Claude Code's own call or an attempt cut short
+	ownSearches := 0
 	begin := func(id, model string, u cliUsage) {
 		own, theirs, stopped, shown = map[int]bool{}, false, false, false
 		if inside || cut {
@@ -5066,6 +5067,7 @@ func (r *subscriptionRun) readOutput(rd io.Reader) {
 		}
 		replyModel = model
 		begun = true
+		ownSearches = 0
 		before, this = lateUsage.gateway(), Usage{}
 		lateUsage = cliUsage{}
 		calls, retold = textCalls{}, false
@@ -5549,15 +5551,21 @@ func (r *subscriptionRun) readOutput(rd io.Reader) {
 		}
 		if envelope.Type == "user" && json.Unmarshal(envelope.ToolUseResult, &searched) == nil && searched.Query != "" && searched.Results != nil {
 			var hits []Hit
+			ran := 0
 			for _, raw := range searched.Results {
 				var found struct {
 					Content []Hit `json:"content"`
 				}
-				if json.Unmarshal(raw, &found) == nil {
+				if json.Unmarshal(raw, &found) == nil && found.Content != nil {
+					ran++
 					hits = append(hits, found.Content...)
 				}
 			}
 			r.emit(Event{Kind: KSearch, Text: searched.Query, Hits: hits})
+			if ran > 0 {
+				ownSearches += ran
+				r.emit(Event{Kind: KUsage, Usage: Usage{searches: ownSearches}})
+			}
 			return
 		}
 		if envelope.Type != "stream_event" {
@@ -5706,6 +5714,7 @@ type cliUsage struct {
 	OutputDetails struct {
 		Thinking int `json:"thinking_tokens"`
 	} `json:"output_tokens_details"`
+	ServerToolUse *aServerToolUse `json:"server_tool_use"`
 }
 
 // claudeLimits are the allowance windows a rate_limit_event's info tells:
@@ -5797,13 +5806,14 @@ func (u Usage) carryUpdate(this, before Usage) Usage {
 // the message after Claude Code's own tool call, a search round. What
 // they wrote out was streamed to the client as it came, so their output
 // and reasoning are added to this one's. Their prompt (input, cache
-// reads and writes) is billed as the reply's Deferred and never told as
-// its own: a client reads the last reply's prompt back as how full its
-// conversation is, and each later request re-sent what the earlier one
-// had, so a reply told the sum read twice its size and Claude Code
-// compacted early (sleepy_shibe on Discord; WorkBuddy, #5115). update
-// is whether u only updates what the client was told (a message_delta),
-// so only the counts it has are added to.
+// reads and writes) is billed as the reply's Deferred and told apart in
+// usage.magpie_deferred (billable, never context, #9584), never folded
+// into its own prompt: a client reads the last reply's prompt back as
+// how full its conversation is, and each later request re-sent what the
+// earlier one had, so a reply told the sum read twice its size and
+// Claude Code compacted early (sleepy_shibe on Discord; WorkBuddy,
+// #5115). update is whether u only updates what the client was told (a
+// message_delta), so only the counts it has are added to.
 func (u Usage) after(before Usage, update bool) Usage {
 	b := before.billed()
 	u = u.plus(Usage{Output: b.Output, Reasoning: b.Reasoning}, update)
@@ -5854,6 +5864,9 @@ func (u cliUsage) gateway() Usage {
 		out.cacheCreationHasCounts = c.Ephemeral5m+c.Ephemeral1h > 0
 		out.CacheWrite = max(out.CacheWrite, c.Ephemeral5m+c.Ephemeral1h)
 		out.CacheWrite1h = c.Ephemeral1h
+	}
+	if u.ServerToolUse != nil && u.ServerToolUse.WebSearchRequests > 0 {
+		out.searches = u.ServerToolUse.WebSearchRequests
 	}
 	return out
 }
@@ -9073,7 +9086,11 @@ func relayFailing(w http.ResponseWriter, r *http.Request, from provider.Protocol
 		// answer yet, queued or thinking (KAlive): the client is then
 		// sent the reply's start and kept alive while it waits, as a
 		// translated stream's is, or Codex hangs up at its idle timeout
-		// with only comments heard (#2316)
+		// with only comments heard (#2316). A card the client's protocol
+		// has no place for (a web_fetch's to a Chat or Responses client,
+		// a search's to a Chat one) is none of the answer either: it went
+		// as a 200 its client was shown nothing of, and a 429 after it
+		// as an error inside that stream (#9586, ManTouMT)
 		var head []Event
 		alive := false
 		for ev := range events {
@@ -9082,7 +9099,7 @@ func relayFailing(w http.ResponseWriter, r *http.Request, from provider.Protocol
 				break
 			}
 			head = append(head, ev)
-			if ev.Kind != KStart && ev.Kind != KUsage {
+			if ev.Kind != KStart && ev.Kind != KUsage && shownTo(from, ev) {
 				break
 			}
 		}
