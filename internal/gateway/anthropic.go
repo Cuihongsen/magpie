@@ -375,8 +375,12 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 	if facts && len(a.Messages) > 0 {
 		partArena = make([]Part, 0, len(a.Messages))
 	}
+	// the cards magpie showed, sent back as the client's own calls
+	// (ownCardCall): nothing, as the cards are, with their results
+	var cardsGone map[string]bool
 	for mi, m := range a.Messages {
 		msg := Message{Role: m.Role}
+		cards := 0 // the blocks of such cards in this message
 		if facts && m.Role == "assistant" {
 			r.Messages = append(r.Messages, msg)
 			continue
@@ -394,7 +398,7 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 				continue
 			}
 		}
-		if facts && !clientMarks && !advised && len(trimmed) > 0 && trimmed[0] == '[' {
+		if facts && !clientMarks && !advised && len(trimmed) > 0 && trimmed[0] == '[' && !bodyHas(trimmed, srvtoolPrefix) {
 			start := len(partArena)
 			if next, ok := anthropicFactBlocksInto(partArena, trimmed); ok {
 				partArena = next
@@ -449,8 +453,22 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 						msg.Parts = append(msg.Parts, Part{Kind: File, MediaType: b.Source.MediaType, URL: b.Source.URL, block: true})
 					}
 				case "tool_use":
+					if ownCardCall(b.Name, b.ID) {
+						if cardsGone == nil {
+							cardsGone = map[string]bool{}
+						}
+						cardsGone[b.ID] = true
+						cards++
+						break
+					}
 					msg.Parts = append(msg.Parts, Part{Kind: ToolCall, ID: anthropicInID(b.ID), Name: b.Name, Args: b.Input, block: true})
 				case "tool_result":
+					// facts never read the assistant's calls: an id of
+					// magpie's is enough there
+					if cardsGone[b.ToolUseID] || facts && ownCardID(b.ToolUseID) {
+						cards++
+						break
+					}
 					if facts {
 						msg.Parts = append(msg.Parts, Part{Kind: ToolResult, CallID: anthropicInID(b.ToolUseID)})
 						break
@@ -490,6 +508,11 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 					}
 				}
 			}
+		}
+		if cards > 0 && len(msg.Parts) == 0 {
+			// a message of the cards alone, as Kelivo puts their
+			// results, is no message at all
+			continue
 		}
 		if advised && msg.Role == "assistant" {
 			r.Messages = append(r.Messages, adviceApart(msg)...)
@@ -2338,10 +2361,9 @@ func (e *anthropicEncoder) event(ev Event) {
 		// then the page read (search_fetch_card.go)
 		e.close()
 		id := fetchCardID()
-		in, _ := json.Marshal(map[string]string{"url": ev.Text})
 		e.w.event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index,
 			"content_block": fetchCallBlock(id, ev.Text, false)})
-		e.delta(map[string]any{"type": "input_json_delta", "partial_json": string(in)})
+		e.delta(map[string]any{"type": "input_json_delta", "partial_json": ev.Text})
 		e.w.event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
 		e.index++
 		e.w.event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index,

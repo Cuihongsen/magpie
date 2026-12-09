@@ -2787,7 +2787,7 @@ func (s *Server) countTokens(w http.ResponseWriter, r *http.Request) {
 	// counted as it will be sent: its tool exchange mended where it
 	// doesn't pair (tool_blocks_paired.go), without a call naming no
 	// function (nameless_calls.go)
-	body = toolBlocksPaired(namelessBlocksOut(ownFetchCardsOut(body)))
+	body = toolBlocksPaired(namelessBlocksOut(ownCardsOut(body)))
 	named := unprefixed(model)
 	stood := false // put on another model, as serve says it moved it
 	if m := s.t3ThreadTo(r, model); m != "" {
@@ -3948,8 +3948,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	// whatever its list or models.dev says, with a model to describe the
 	// image: the model picked is given the description, not left to fail
 	// over to the same model at another provider that sees (xyenon)
+	//
+	// The image is looked for first: most requests have none, and a look
+	// for one is a scan of the body, while blindTo's look at the model
+	// built its provider's whole exposed list (~28 KB on every request to
+	// a provider of 20 picks it doesn't list).
 	unknownSight := false
-	if !isGroup && (imageInput == nil || *imageInput) && s.blindTo(p.ID, model, imageInput) && hasImage(from, body) {
+	if !isGroup && (imageInput == nil || *imageInput) && hasImage(from, body) && s.blindTo(p.ID, model, imageInput) {
 		if _, ok := seeing(); ok {
 			no := false
 			imageInput, unknownSight = &no, imageInput == nil && !s.sightRefused(p.ID, model)
@@ -9114,9 +9119,10 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		// one of the conversation with it (tool_blocks_paired.go); a
 		// call naming no function, and its answer, first
 		// (nameless_calls.go, #7565)
-		// the web_fetch cards magpie showed the client, of fetches no
-		// upstream ran or was offered (search_fetch_card.go), first
-		body = toolBlocksPaired(namelessBlocksOut(ownFetchCardsOut(body)))
+		// the cards magpie showed the client, of searches and fetches no
+		// upstream ran or was offered, and those cards sent back as the
+		// client's own calls (search_fetch_card.go), first
+		body = toolBlocksPaired(namelessBlocksOut(ownCardsOut(body)))
 		// Claude Code's advisor, named by magpie's id (advisor.go); its
 		// calls' usage rows go by that id (advisorRows)
 		advisor = advisorKeyModel(advisorNamed(r, advisorAsked(provider.Anthropic, body)))

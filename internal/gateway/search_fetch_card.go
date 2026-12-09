@@ -26,7 +26,7 @@ import (
 // Claude subscription and every translated upstream never see them. A
 // Messages upstream given the client's body as it came (an Anthropic API
 // key, a relay) never offered web_fetch and never ran this call, so both
-// blocks are taken out of it first (ownFetchCardsOut). Their ids carry
+// blocks are taken out of it first (ownCardsOut). Their ids carry
 // fetchCardMark, which none of Anthropic's own srvtoolu_ ids do, so a
 // real web_fetch of Anthropic's in the same history goes on as it came.
 
@@ -40,16 +40,30 @@ const fetchCardChars = 500
 // fetchCardID is a new web_fetch card's id.
 func fetchCardID() string { return fetchCardMark + newID() }
 
-// fetchCardEvent is the card of a web_fetch of the URL asked, which
-// answered got or failed with err.
-func fetchCardEvent(asked string, got string, err error) Event {
-	ev := Event{Kind: KFetch, Text: asked}
+// fetchCardEvent is the card of the web_fetch a asked, which answered got
+// or failed with err.
+func fetchCardEvent(a fetchArgs, got string, err error) Event {
+	ev := Event{Kind: KFetch, Text: fetchCardInput(a)}
 	if err != nil {
-		ev.Code = fetchErrorCode(asked, err)
+		ev.Code = fetchErrorCode(a.URL, err)
 		return ev
 	}
-	ev.Hits = []Hit{fetchCardHit(asked, got)}
+	ev.Hits = []Hit{fetchCardHit(a.URL, got)}
 	return ev
+}
+
+// fetchCardInput is the input a web_fetch card shows, as JSON: the URL,
+// and the offset and max_chars that picked the piece read when the model
+// gave them, so the cards of a long page read in pieces are told apart
+// (ab18x on Discord), not one fetch shown again and again.
+func fetchCardInput(a fetchArgs) string {
+	in := struct {
+		URL      string `json:"url"`
+		Offset   int    `json:"offset,omitempty"`
+		MaxChars int    `json:"max_chars,omitempty"`
+	}{a.URL, a.Offset, a.MaxChars}
+	b, _ := json.Marshal(in)
+	return string(b)
 }
 
 // fetchErrorCode is the error_code of Anthropic's web_fetch nearest to a
@@ -92,11 +106,13 @@ func fetchCardHit(asked, got string) Hit {
 	return h
 }
 
-// fetchCallBlock is the server_tool_use block of a web_fetch card.
-func fetchCallBlock(id, asked string, input bool) map[string]any {
-	in := map[string]any{}
-	if input {
-		in["url"] = asked
+// fetchCallBlock is the server_tool_use block of a web_fetch card: with
+// its input (fetchCardInput's JSON) when full, or {} for a stream, which
+// tells the input in an input_json_delta after it.
+func fetchCallBlock(id, input string, full bool) map[string]any {
+	var in any = map[string]any{}
+	if full && json.Valid([]byte(input)) {
+		in = json.RawMessage(input)
 	}
 	return map[string]any{"type": "server_tool_use", "id": id, "name": fetchMCPTool, "input": in}
 }
@@ -119,29 +135,85 @@ func fetchResultBlock(id string, hits []Hit, code string) map[string]any {
 			"retrieved_at": time.Now().UTC().Format(time.RFC3339)}}
 }
 
-// ownFetchCardsOut is a Messages request, relayed as the client wrote it,
-// without the web_fetch cards magpie gave it: a server_tool_use or
-// web_fetch_tool_result block whose id carries fetchCardMark. A body with
-// none comes back byte for byte, and a message with none as it came.
-func ownFetchCardsOut(body []byte) []byte {
-	if !bodyHas(body, fetchCardMark) {
+// srvtoolPrefix begins the id of every server tool call, Anthropic's and
+// the cards magpie shows.
+const srvtoolPrefix = "srvtoolu_"
+
+// ownCardID says id is one magpie minted for a card it showed an
+// Anthropic client: a web_fetch card's (fetchCardMark), or a web_search
+// card's, srvtoolu_ and newID's 24 lowercase hex digits (anthropic.go's
+// KSearch). Anthropic's own srvtoolu_ ids are base62 ("srvtoolu_01…"),
+// so a real web_search or web_fetch of Anthropic's goes on as it came.
+func ownCardID(id string) bool {
+	if strings.HasPrefix(id, fetchCardMark) {
+		return true
+	}
+	hex, ok := strings.CutPrefix(id, srvtoolPrefix)
+	if !ok || len(hex) != 24 {
+		return false
+	}
+	for _, c := range []byte(hex) {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// A client that replays server tool blocks only to Anthropic's own host
+// (Kelivo 1.3.9's claude_history.dart, through a relay such as new-api)
+// sends a card back as a call of its own: a tool_use with the card's id
+// and name, then a user tool_result with the card's content cut to 4000
+// characters (ab18x on Discord). Read as the client's own call, it was a
+// history no run of the Claude subscription had had, so a new Claude Code
+// started from the transcript with only the cut cards, and every
+// translated upstream was told a call of a tool it was never offered.
+// The pair is nothing, as the card it was is (ownCardCall, readAdvised,
+// ownCardsOut). The advisor's call is never one: its ids are srvtoolu_
+// too (advisor_serve.go), and it is magpie's tool the model calls.
+
+// ownCardCall says a client tool_use named name with id is a card magpie
+// showed, sent back as the client's own call.
+func ownCardCall(name, id string) bool {
+	return name != advisorTool && ownCardID(id)
+}
+
+// ownCardsOut is a Messages request, relayed as the client wrote it,
+// without the cards magpie gave it, which no upstream ran or was offered:
+// a server_tool_use (never the advisor's), web_search_tool_result or
+// web_fetch_tool_result block of an ownCardID id, and a card sent back as
+// a client call (ownCardCall) with the tool_result answering it. A body
+// with none comes back byte for byte, and a message with none as it came;
+// a message left with nothing goes.
+func ownCardsOut(body []byte) []byte {
+	if !bodyHas(body, srvtoolPrefix) {
 		return body
 	}
 	type block struct {
 		Type      string `json:"type"`
 		ID        string `json:"id"`
+		Name      string `json:"name"`
 		ToolUseID string `json:"tool_use_id"`
 	}
+	gone := map[string]bool{} // the cards sent back as calls
 	ours := func(b json.RawMessage) bool {
 		var bl block
 		if decodeJSONView(b, &bl) != nil {
 			return false
 		}
 		switch bl.Type {
-		case "server_tool_use":
-			return strings.HasPrefix(bl.ID, fetchCardMark)
-		case "web_fetch_tool_result":
-			return strings.HasPrefix(bl.ToolUseID, fetchCardMark)
+		case "server_tool_use", "tool_use":
+			if !ownCardCall(bl.Name, bl.ID) {
+				return false
+			}
+			if bl.Type == "tool_use" {
+				gone[bl.ID] = true
+			}
+			return true
+		case "web_search_tool_result", "web_fetch_tool_result":
+			return ownCardID(bl.ToolUseID)
+		case "tool_result":
+			return gone[bl.ToolUseID]
 		}
 		return false
 	}
@@ -157,7 +229,7 @@ func ownFetchCardsOut(body []byte) []byte {
 			Content json.RawMessage `json:"content"`
 		}
 		var content []json.RawMessage
-		if !bodyHas(m, fetchCardMark) || decodeJSONView(m, &msg) != nil || decodeJSONView(msg.Content, &content) != nil {
+		if !bodyHas(m, srvtoolPrefix) || decodeJSONView(m, &msg) != nil || decodeJSONView(msg.Content, &content) != nil {
 			out = append(out, m)
 			continue
 		}
