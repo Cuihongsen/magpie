@@ -87,7 +87,10 @@ jobs:
           IDENTITY=""
           if [ -n "$SIGN_P12" ]; then
             KEYCHAIN="$RUNNER_TEMP/magpie-sign.keychain-db"
-            printf '%s' "$SIGN_P12" | openssl base64 -d -A -out "$RUNNER_TEMP/sign.p12"
+            # base64 through python3: the runner's /usr/bin/openssl is
+            # LibreSSL, which has no -A, and a heredoc's body would keep the
+            # block's indentation into the Python source
+            python3 -c 'import base64,os,sys; open(sys.argv[1],"wb").write(base64.b64decode(os.environ["SIGN_P12"]))' "$RUNNER_TEMP/sign.p12"
             security create-keychain -p actions "$KEYCHAIN"
             security set-keychain-settings -lut 21600 "$KEYCHAIN"
             security unlock-keychain -p actions "$KEYCHAIN"
