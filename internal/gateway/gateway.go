@@ -2787,7 +2787,7 @@ func (s *Server) countTokens(w http.ResponseWriter, r *http.Request) {
 	// counted as it will be sent: its tool exchange mended where it
 	// doesn't pair (tool_blocks_paired.go), without a call naming no
 	// function (nameless_calls.go)
-	body = toolBlocksPaired(namelessBlocksOut(body))
+	body = toolBlocksPaired(namelessBlocksOut(ownFetchCardsOut(body)))
 	named := unprefixed(model)
 	stood := false // put on another model, as serve says it moved it
 	if m := s.t3ThreadTo(r, model); m != "" {
@@ -3367,7 +3367,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	// the log has the body as it went: masked, or as written where it
 	// went so
 	logBody := func(b []byte) {
-		call.RequestBody, call.RequestTruncated = captureRequestBody(b)
+		call.RequestBody, call.RequestTruncated = keptRequestBody(b)
 		if wholeBodies {
 			call.wholeIn = b
 		}
@@ -9114,7 +9114,9 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		// one of the conversation with it (tool_blocks_paired.go); a
 		// call naming no function, and its answer, first
 		// (nameless_calls.go, #7565)
-		body = toolBlocksPaired(namelessBlocksOut(body))
+		// the web_fetch cards magpie showed the client, of fetches no
+		// upstream ran or was offered (search_fetch_card.go), first
+		body = toolBlocksPaired(namelessBlocksOut(ownFetchCardsOut(body)))
 		// Claude Code's advisor, named by magpie's id (advisor.go); its
 		// calls' usage rows go by that id (advisorRows)
 		advisor = advisorKeyModel(advisorNamed(r, advisorAsked(provider.Anthropic, body)))
@@ -10034,7 +10036,9 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		}
 		return b
 	}
-	buf := make([]byte, 32<<10)
+	bufp := passBufs.Get().(*[]byte)
+	defer putPassBuf(bufp)
+	buf := *bufp
 	var rerr error
 	// atLine says whether what the client has ends a line, so what is
 	// appended below begins one of its own: appended after a line still
@@ -12548,7 +12552,7 @@ func saysSomething(ev Event) bool {
 	switch ev.Kind {
 	case KText:
 		return ev.Text != ""
-	case KToolStart, KSearch, KImage, KAdvice:
+	case KToolStart, KSearch, KImage, KAdvice, KFetch:
 		return true
 	}
 	return false
@@ -13082,7 +13086,11 @@ func rewriteModelHeld(body []byte, model string) ([]byte, func()) {
 // rewriteModelAndThinkingOffHeld applies rewriteModel and thinkingOffUnlessAsked
 // in a single allocation when body is a held long JSON object that needs both.
 func rewriteModelAndThinkingOffHeld(body []byte, model string) ([]byte, func()) {
-	if len(body) >= validMemoMin {
+	if len(body) < validMemoMin {
+		if out, ok := rewriteModelAndThinkingOffShort(body, model); ok {
+			return out, nil
+		}
+	} else {
 		valid, members := longBody(body)
 		if valid && members != nil {
 			lead := skipJSONSpace(body, 0)
@@ -13135,6 +13143,36 @@ func rewriteModelAndThinkingOffHeld(body []byte, model string) ([]byte, func()) 
 		}
 	}
 	return rewriteModelHeld(body, model)
+}
+
+// rewriteModelAndThinkingOffShort is the same for a body short of
+// validMemoMin, most requests: the two rewrites in turn each copied the
+// whole body, this copies it once. ok is false when it can't tell the
+// result would be byte for byte theirs; the caller then does them in
+// turn. Neither holds a short body, so there is nothing to release.
+func rewriteModelAndThinkingOffShort(body []byte, model string) ([]byte, bool) {
+	// as rewriteModelWithLong reads a short body
+	v := topGet(body, "model")
+	if v.Type != gjson.String || v.Index <= 0 || v.Str == model || !jsonValid(body) {
+		return nil, false
+	}
+	// as thinkingOffWithLong does
+	if _, found, ok := topMember(body, "thinking"); !ok || found {
+		return nil, false
+	}
+	b := bytes.TrimRight(body, " \t\r\n")
+	end := v.Index + len(v.Raw)
+	if len(b) < 2 || b[len(b)-1] != '}' || end > len(b)-1 {
+		return nil, false
+	}
+	name, _ := json.Marshal(model)
+	// the model's member is there, so the object is never empty: a comma
+	out := make([]byte, 0, len(b)-len(v.Raw)+len(name)+len(thinkingOffSuffix))
+	out = append(out, b[:v.Index]...)
+	out = append(out, name...)
+	out = append(out, b[end:len(b)-1]...)
+	out = append(out, ',')
+	return append(out, thinkingOffSuffix...), true
 }
 
 func rewriteModelWithLong(body []byte, model string, keepLong bool) ([]byte, *heldLong) {
