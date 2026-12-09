@@ -862,7 +862,18 @@ left, used, and their trend at a glance):
 
 - what the group's plans hold and have left, added up (`planTokens`):
   for each account the group can send through, a provider once as the
-  plan bars count them, its windows in tokens (`windowTokens`), and of
+  plan bars count them, over the members the gateway sends to
+  (`routedMembers`, as `provider.Group.routes`): a manual group's pick
+  alone, else every member the group hasn't switched off (`off`), with
+  no fallback to all of them when every one is, and none whose provider
+  is off. `/api/usage/groups` prices the same set (`groupModels` walks
+  `FindGroup`'s members). A member switched off is in no count; the
+  tooltip names them apart. Before, a group of the user's counted them
+  (`shownMembers`, which only drops a found group's providers that are
+  off, is the card's list, not this): chen on Discord, v0.1.5987, was
+  told 4/14 accounts where 6 were the group's own, and ≈4.0M / 17M left
+  for a group none of whose own 9 accounts could be reckoned. Each
+  account's its windows in tokens (`windowTokens`), and of
   those a day or longer (`binds`, as `budgetSpan`) the one with the
   fewest tokens left, a tie to its bar (`tokenWindows`), since routing
   stops an account when any of its windows runs out
@@ -952,8 +963,9 @@ left, used, and their trend at a glance):
   An account that can't be told (unread, no share, not read since its
   window started again, or any `holdsWhy`: under 5% used, no clock, a
   clock but no length,
-  before magpie's log, nothing routed, maybe paid from credits, maybe
-  paid from a balance of its own; for a
+  before magpie's log, nothing routed, maybe paid from credits, a
+  balance beside its plan, said as which of the two paid magpie's calls
+  not being known; for a
   share-used plan its `spendWhy`: a short window, too few readings, too
   little moved, too much outside magpie, a loose fit, a call with no
   price; else what the page sees itself: another magpie's account, a
@@ -962,7 +974,10 @@ left, used, and their trend at a glance):
   beside another of its provider) is left
   out of the sum, never silently: the row says `n/N accounts` when one
   is left out, and the tooltip names each with its reason
-  (`notCounted`). "not reckoned yet" is only for a card magpie hasn't
+  (`notCounted`). A row
+  with plan accounts none of which can be told says "total unknown"
+  and `0/N accounts`, with an empty bar, and its tooltip says the total
+  isn't known, which is not none left. "not reckoned yet" is only for a card magpie hasn't
   reckoned at all. A card's balance (`balance`) keeps its windows from
   being reckoned only when it is a purse of its own beside them
   (`paidApart` in `internal/usage/window_holds.go`: Codex's credits, a
@@ -977,7 +992,8 @@ left, used, and their trend at a glance):
   added up: the sum is what each has left now, before it starts again,
   and the tooltip says so. Each provider's line names its windows and
   their soonest reset. When another group sends through the same
-  accounts, the tooltip says that what is left is shared with it.
+  accounts (by its own `routedMembers`), the tooltip says that what is
+  left is shared with it.
 - the group's own tokens (input and output, cache aside) over the last
   7 days, up or down on the 7 before, and the 14 days as small bars,
   from `GET /api/usage/groups` (`groupTokenUse` in
@@ -1031,6 +1047,21 @@ The page asks for it as it asks for the savings (`askTokens`), with the
 same rule for drawing again. A group with neither line has none; Hide
 plans folds it with the bars. See `group_tokens_test.go` and
 `routing-group-tokens.test.cjs`.
+
+The rows also go on their own, the bars and the saving lines kept (chen
+on Discord, 12-09), as the saving lines do: a right-click on a Tokens
+row opens the app's menu (`openRowMenu`, `tokenLineMenu`) with Hide
+this line alone, which hides every group's row, saves `noGroupTokens`
+through `POST /api/settings/group-tokens` `{"on":false}`, puts
+`data-group-tokens` on the root (from boot.js too, so a reload never
+draws them) and says, for at least 5 seconds, that Settings › General
+› Advanced brings them back. That fold has its row, Tokens on group
+cards, Off while they are away (the fold opening by itself then), and
+On sends `{"on":true}`. Only that route sets it: a save of the
+Settings page keeps it (`settingsapi.Merge`), and Routing savings On
+leaves it. The row is still drawn and only hidden (routing.css), so
+`askTokens` asks as before. See `routing-group-tokens-hide.test.cjs`
+and `TestSettingsNoGroupTokens`.
 
 The same sum over every group is said in large type where magpie opens
 (`plugins/routing/saved.js`): a card at the top of the window sidebar's
@@ -1233,10 +1264,18 @@ for an agent, has no line. See `routing-corrections.test.cjs`.
 A Usage card of several accounts (not a card of keys, which has its sum)
 has "All N accounts" under its head, and the tray panel's group of
 several the same strip above its cards (`quotaAll`, CryptoSarom on
-X). A routing group's row has a line for each provider among its
-members: what is left of that provider's accounts together
-(`groupQuota` in `plugins/routing/client.js`, drawn again when
-`quotas` is new). The line is the provider's name, a bar and its
+X). A routing group's row has a line for each provider among the
+members the Tokens row counts: what is left of that provider's
+accounts together (`groupQuota` in `plugins/routing/client.js`, drawn
+again when `quotas` is new). Those members are `barMember`'s: one the
+group sends to (`routedMembers`: a manual group's pick, else every
+member not switched off), whose provider is known and on. A member
+switched off in the group has no bar and is on the members line beside
+them, said "(off)" (`planRest`). Before, the bars were over
+`shownMembers`, so chen's group (Discord, v0.1.6001) had bars for four
+providers switched off in it, whose hover said what the group can use,
+over a Tokens row of 0/9 (`routing-group-bars-routed.test.cjs`, with
+chen's data in `fixtures/chen-group-bars.json`). The line is the provider's name, a bar and its
 words (`planFigure`). The bar is the plan's window, as on the Routing
 page (its credits, else its longest window, or its shortest as Expand's
 "Bars show the shortest window" says; of two alike, the fuller),

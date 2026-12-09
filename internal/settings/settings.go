@@ -112,6 +112,12 @@ type Settings struct {
 	// on its own; Routing savings Off hides the line too, and On clears
 	// it with the others: On shows everything Off hid (OnurBennm on X).
 	NoGroupSavings bool `json:"noGroupSavings,omitempty"`
+	// NoGroupTokens keeps the Tokens row of every routing group's card
+	// away, the plan bars kept: the row's right-click Hide this line, or
+	// Settings › General › Advanced (chen on Discord, 12-09). Set by
+	// /api/settings/group-tokens only; a save of the Settings page never
+	// changes it. Off means shown, as magpie opens.
+	NoGroupTokens bool `json:"noGroupTokens,omitempty"`
 	// Contrast is Increase contrast, as the system's: darker text, edges
 	// that read at 3:1 and plainer selection, for low vision
 	// (usrname1833 on Discord). "" follows the system's
@@ -915,6 +921,12 @@ type Settings struct {
 	// as for a model that can't, and the provider is sent no search tool.
 	// Only while magpie can search for it (gateway.magpieSearches).
 	SearchAll bool `json:"searchAll,omitempty"`
+	// SearchFetch gives magpie's guarded web_fetch tool to a search turn
+	// whose model has no fetch tool of its own (Claude subscriptions for
+	// now, #9030) and whose client offered none, reading pages with
+	// PageReader (else magpie's own fetch). Off by default: a fetched
+	// page's text can steer the model into fetching other URLs.
+	SearchFetch bool `json:"searchFetch,omitempty"`
 	// SearchCount is how many pages a client's search is answered with
 	// when it names no count, as Claude Code's WebSearch and Codex's
 	// web_search never do (#5545, mdwsk88): from 1 to SearchCountMost, 0
