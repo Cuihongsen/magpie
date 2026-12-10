@@ -16,6 +16,7 @@ const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
 const { formRows } = require("./form-align.cjs");
+const { recordNavigationErrors } = require("./reader.cjs");
 const { fixture } = require("./fixtures/caller-keys.cjs");
 const { recordNavigationErrors } = require("./reader.cjs");
 
@@ -73,7 +74,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const page = await ctx.newPage();
         page.setDefaultTimeout(6000);
         page.setDefaultNavigationTimeout(60000);
-        recordNavigationErrors(page, engine, errors);
+        recordNavigationErrors(page, engine, errors, (e) => errors.push(`${at}: ${e.message}`));
         await page.route("**/*", serve(lang, web));
         const wide = width >= 900;
 
@@ -113,7 +114,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         cpage.setDefaultTimeout(6000);
         cpage.setDefaultNavigationTimeout(60000);
         await cpage.addInitScript(() => { try { localStorage.setItem("magpie.gwConnectFolded", "0"); } catch {} });
-        cpage.on("pageerror", (e) => errors.push(`${at} connect: ${e.message}`));
+        recordNavigationErrors(cpage, engine, errors, (e) => errors.push(`${at} connect: ${e.message}`));
         await cpage.route("**/*", fixture(lang, "light", [], { lan: true }));
         await cpage.goto("http://magpie.test/?view=gateway");
         await cpage.locator("#connect .snip").waitFor();

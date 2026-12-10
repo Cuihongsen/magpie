@@ -55,9 +55,8 @@ async function reach(page, locator) {
       return getComputedStyle(n).position === "sticky" && r.top <= v.top + 1 && r.bottom > v.top;
     });
     const top = Math.max(v.top, ...sticky.map((n) => n.getBoundingClientRect().bottom));
-    const left = Math.max(0, b.left, v.left), right = Math.min(innerWidth, b.right, v.right);
-    const x = (left + right) / 2, y = b.top + b.height / 2;
-    const inside = left < right && b.top >= top && b.bottom <= v.bottom, hit = document.elementFromPoint(x, y);
+    const x = b.left + b.width / 2, y = b.top + b.height / 2;
+    const inside = b.top >= top && b.bottom <= v.bottom, hit = document.elementFromPoint(x, y);
     return { clear: inside && !!hit && (e === hit || e.contains(hit)), down: y > v.top + v.height / 2 };
   });
   // 20px a wheel: 120 of them reached only 2,400px down, and once Settings'
@@ -104,8 +103,8 @@ async function viewOf(page, locator) {
 // scrolls under it: one under the pointer takes the wheel first, as
 // Routing's steps did once they scrolled in 200px (ca9b5048e), and the
 // view never moved.
-function viewWheelPoint(view) {
-  return view.evaluate((v) => {
+async function wheeled(page, id, dy) {
+  const { was, x, y } = await page.locator("#" + id).evaluate((v) => {
     const r = v.getBoundingClientRect();
     const scrolls = (e) => e.scrollHeight > e.clientHeight && /auto|scroll/.test(getComputedStyle(e).overflowY);
     for (let fy = 0.5; fy < 1; fy += 0.1) for (const fx of [0.5, 0.15, 0.85, 0.02]) for (const s of [1, -1]) {
@@ -117,9 +116,6 @@ function viewWheelPoint(view) {
     }
     return { was: v.scrollTop, x: r.left + r.width / 2, y: r.top + r.height / 2 };
   });
-}
-async function wheeled(page, id, dy) {
-  const { was, x, y } = await viewWheelPoint(page.locator("#" + id));
   await page.mouse.move(x, y);
   await page.mouse.wheel(0, dy);
   return page.waitForFunction(([id, was]) => document.getElementById(id).scrollTop !== was, [id, was], { timeout: 1000 }).then(() => true, () => false);
@@ -194,7 +190,7 @@ const settingsDrawn = (page) => page.waitForFunction(() => load.done && __settin
 // and the part is picked there, from the keyboard too.
 async function openPart(page, id) {
   const name = await subName(page, "#setTabs", { id: "setTab-" + id });
-  if (name === null) return page.locator(`:is(#setTab-${id}, .nav-sub:not(.leaving) .nav-s[data-of=setTab-${id}]):visible`).press("Enter");
+  if (name === null) return page.locator(`:is(#setTab-${id}, .nav-s[data-of=setTab-${id}]):visible`).press("Enter");
   await subPick(page, page.locator("#view-settings .sub-menu"), name);
 }
 // openLibTab opens a tab of the Library by its words (its count after
@@ -273,6 +269,21 @@ async function openAgentSettings(page, id = "codex") {
 async function settled(page) {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime)));
+}
+
+// scrollStill waits for a view's scroll to stop: ten frames with no
+// change, or about five seconds. WebKit on Linux works a wheel off over
+// several frames, and wheels sent meanwhile add up, so a box read before
+// then is where the page was on its way, not where it lands (#9272).
+async function scrollStill(view) {
+  await view.evaluate((v) => new Promise((done) => {
+    let last = v.scrollTop, still = 0, n = 0;
+    const look = () => {
+      if (v.scrollTop !== last) { last = v.scrollTop; still = 0; } else still++;
+      if (still >= 10 || ++n > 300) done(); else requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  }));
 }
 
 // pickItem presses an item of an open picker where the reader sees it.
@@ -402,15 +413,25 @@ async function closeRequest(page) {
 // on a phone's tab bar where it is past the fifth, More and then its row in
 // More's menu (phonetabs.js).
 async function openPage(page, view) {
-  const tab = page.locator(`#nav > button[data-view="${view}"]:visible`);
-  const more = page.locator("#nav .nav-more:visible");
-  await tab.or(more).first().waitFor();
-  if (await tab.isVisible()) await tab.press("Enter");
+  const tab = page.locator(`#nav [data-view="${view}"]`);
+  if (await tab.isVisible()) await tab.click();
   else {
-    await more.press("Enter");
-    await page.locator(`.nav-more-menu .pm-item[data-v="${view}"]`).press("Enter");
+    await page.locator("#nav .nav-more").click();
+    const name = (await tab.textContent()).trim();
+    await page.locator(".nav-more-menu .pm-item", { hasText: name }).first().click();
   }
   await page.locator(`#view-${view}`).waitFor();
+}
+
+// WebKit reports a fixture's /api read that a navigation or reload cut off
+// as an access-control page error. Which reads are still out when it does
+// depends on timing (autobackup and datafolder, passkeys, update?lang=…),
+// so any /api read is let off, in WebKit only.
+function recordNavigationErrors(page, engine, errors, onError = (e) => errors.push(e.message)) {
+  page.on("pageerror", (e) => {
+    if (engine === "webkit" && /due to access control checks/.test(`${e.message}\n${e.stack || ""}`)) return;
+    onError(e);
+  });
 }
 
 async function openUsageTab(page, id) {
@@ -459,15 +480,19 @@ async function watchViewScroll(page, viewId, rowId) {
   }, { viewId, rowId });
 }
 
-// WebKit reports a fixture's /api read that a navigation or reload cut off
-// as an access-control page error. Which reads are still out when it does
-// depends on timing (autobackup and datafolder, passkeys, update?lang=…),
-// so any /api read is let off, in WebKit only.
-function recordNavigationErrors(page, engine, errors, onError = (e) => errors.push(e.message)) {
-  page.on("pageerror", (e) => {
-    if (engine === "webkit" && /due to access control checks/.test(`${e.message}\n${e.stack || ""}`)) return;
-    onError(e);
+function viewWheelPoint(view) {
+  return view.evaluate((v) => {
+    const r = v.getBoundingClientRect();
+    const scrolls = (e) => e.scrollHeight > e.clientHeight && /auto|scroll/.test(getComputedStyle(e).overflowY);
+    for (let fy = 0.5; fy < 1; fy += 0.1) for (const fx of [0.5, 0.15, 0.85, 0.02]) for (const s of [1, -1]) {
+      const x = r.left + r.width * fx, y = r.top + r.height * (s > 0 ? fy : 1 - fy);
+      let e = document.elementFromPoint(x, y);
+      if (!e || !v.contains(e)) continue;
+      while (e !== v && !scrolls(e)) e = e.parentElement;
+      if (e === v) return { was: v.scrollTop, x, y };
+    }
+    return { was: v.scrollTop, x: r.left + r.width / 2, y: r.top + r.height / 2 };
   });
 }
 
-module.exports = { openPage, openRequest, closeRequest, provPrefsProviders, openProvPrefs, inEditor, settled, inView, reach, wheelTo, click, openPart, openLibTab, openUsageTab, openFirstRoutingDay, watchSettingsReads, settingsDrawn, agentRow, openAgentSettings, pickItem, recordNavigationErrors, watchViewScroll, viewWheelPoint };
+module.exports = { openPage, openRequest, closeRequest, provPrefsProviders, openProvPrefs, inEditor, settled, scrollStill, inView, reach, wheelTo, click, openPart, openLibTab, watchSettingsReads, settingsDrawn, agentRow, openAgentSettings, pickItem, recordNavigationErrors, openUsageTab, openFirstRoutingDay, watchViewScroll, viewWheelPoint };

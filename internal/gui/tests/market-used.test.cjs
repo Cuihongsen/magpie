@@ -86,9 +86,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         t.after(() => browser.close());
         await page.goto("http://magpie.test/?view=library");
         const box = page.locator('#view-library .mk[data-market="mcp"]');
-        const cards = box.locator(".mk-card[data-id]");
-        await cards.first().waitFor();
-        const ids = () => cards.evaluateAll((cs) => cs.map((c) => c.dataset.id));
+        // the list itself, not the six placeholder cards drawn while it loads
+        await box.locator(".mk-card:not(.mk-skel)").first().waitFor();
+        const ids = () => box.locator(".mk-card").evaluateAll((cs) => cs.map((c) => c.dataset.id));
         const curated = servers.map((x) => x.id);
         if (name === "used") {
           assert.deepEqual(await ids(), ["io.github.o9/m9", "io.github.o5/m5", ...curated.filter((id) => id !== "io.github.o9/m9" && id !== "io.github.o5/m5")]);
