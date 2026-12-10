@@ -12950,6 +12950,10 @@ async function startSignIn(agent, risky, site, o = {}) {
     if (o.user) body.user = o.user;
     if (o.proxy != null) body.proxy = o.proxy;
     if (o.linkOnly) body.linkOnly = true;
+    // a page on another computer than magpie: Claude's code page, which
+    // that computer can show (YaCo on Discord); ChatGPT's is the device
+    // page there already (codexWay), and no other has two links
+    else if (remotePage && agent === "claude") body.away = true;
     signing = { ...(await api("signin", body)), ...keep };
     if (web && signing.url && !signing.linkOnly) signInPage(signing.url);
     renderProviders();
@@ -13364,12 +13368,14 @@ function renderSigning(sub) {
   if (signing.state === "export") return window.accountExportSheet(sub);
   if (signing.state === "import" || signing.state === "importing" || signing.state === "imported") return window.renderLoginImport(sub);
   if (signing.state === "method" || signing.state === "prompt" || signing.state === "key") return renderPluginAsk(sub);
+  // a way to start it again keeps who, the proxy, and another computer
+  const o = { user: signing.forUser, proxy: signing.picked, linkOnly: signing.linkAsked };
   if (signing.state === "failed") {
     box.append(el("span", "mark", "!"));
-    tt.append(el("span", "n", t("Sign-in didn't finish")), el("span", "s", tHint(signing.error || "")));
+    // after the vendor's page was done, whose tab may say "signed in"
+    tt.append(el("span", "n", signing.afterPage ? t("You signed in on {name}'s page, but magpie couldn't get the account", { name: sub.name }) : t("Sign-in didn't finish")), el("span", "s", tHint(signing.error || "")));
     box.append(tt);
     const again = el("button", "text primary", t("Try again"));
-    const o = { user: signing.forUser, proxy: signing.picked, linkOnly: signing.linkAsked };
     again.onclick = () => sub.plugin ? startPluginSignIn(sub, signing.method, signing.inputs || {}, o) : startSignIn(sub.agent, true, signing.site, o);
     const close = el("button", "text", t("Cancel"));
     close.onclick = cancelSignIn;
@@ -13397,11 +13403,13 @@ function renderSigning(sub) {
       : signing.linkOnly && !signing.opened ? t("magpie didn't open the sign-in page, as set in Settings. Copy the link below into the browser you sign in with.")
       : signing.openError === openBlocked ? t("Your browser blocked the sign-in page from opening. Open it with Open again below, or copy the link into a browser.")
       : signing.openError ? t("magpie couldn't open your browser: {error}. Open the sign-in link below in a browser yourself.", { error: signing.openError })
-      : sub.plugin ? (signing.instructions || (signing.pasteCode ? t("magpie opened the sign-in page. Paste the code it shows below.") : t("magpie opened the sign-in page. The account shows up here as soon as you're done.")))
+      : sub.plugin && signing.instructions ? signing.instructions
       : signing.pasteCode ? t("magpie opened the sign-in page. Paste the code it shows below.")
-      : signing.code && sub.agent === "codex" ? t("magpie opened ChatGPT's device page. Enter this code there; the account shows up here as soon as you're done.")
-      : signing.code && sub.agent === "factory" ? t("magpie opened Factory's sign-in page. Check it shows this code and confirm it; the account shows up here as soon as you're done.")
-      : signing.code ? t("magpie opened GitHub's device page. Enter this code there; the account shows up here as soon as you're done.") : t("magpie opened the sign-in page. The account shows up here as soon as you're done.")));
+      // a plugin's device code is in its own instructions
+      : sub.plugin || !signing.code ? t("magpie opened the sign-in page. The account shows up here as soon as you're done.")
+      : sub.agent === "codex" ? t("magpie opened ChatGPT's device page. Enter this code there; the account shows up here as soon as you're done.")
+      : sub.agent === "factory" ? t("magpie opened Factory's sign-in page. Check it shows this code and confirm it; the account shows up here as soon as you're done.")
+      : t("magpie opened GitHub's device page. Enter this code there; the account shows up here as soon as you're done.")));
   // "as set in Settings" leads there: Privacy's Sign-in pages
   if (signing.state !== "starting" && signing.linkOnly && !signing.opened && !signing.linkAsked) {
     const go = el("button", "text", t("Settings") + " ›");
@@ -13446,7 +13454,8 @@ function renderSigning(sub) {
   }
   if (signing.pasteCallback || signing.pasteCode || signing.pasteKey) {
     const flow = signing;
-    const what = flow.pasteCode ? t("Code") : flow.pasteKey ? t("API key") : t("Callback URL");
+    // Claude's and ChatGPT's take the code in it too (claudePaste, pastedBack)
+    const what = flow.pasteCode ? t("Code") : flow.pasteKey ? t("API key") : awayOf(sub) ? t("Callback URL or code") : t("Callback URL");
     if (flow.pasteKey) {
       // Command Code's page posts its key to magpie unseen: a browser that
       // can't reach magpie (Docker) has no address to paste, so a key made
@@ -13474,7 +13483,7 @@ function renderSigning(sub) {
     submit.type = "submit";
     submit.disabled = url.disabled || !url.value.trim();
     const why = el("span", "s why", flow.callbackError || "");
-    url.oninput = () => { flow.callbackURL = url.value; submit.disabled = !!flow.callbackSubmitted || !!flow.callbackSubmitting || !url.value.trim(); };
+    url.oninput = () => { flow.callbackURL = url.value; submit.disabled = url.disabled || !url.value.trim(); };
     const finish = async (e) => {
       e.preventDefault();
       if (flow.callbackSubmitted || flow.callbackSubmitting || signing !== flow) return;
@@ -13485,7 +13494,6 @@ function renderSigning(sub) {
       try {
         await api("signin/" + flow.id + "/callback", { url: url.value });
         flow.callbackSubmitted = true;
-        url.disabled = true;
       } catch (err) {
         if (signing !== flow) return;
         flow.callbackError = why.textContent = err.message;
@@ -13528,7 +13536,7 @@ function renderSigning(sub) {
     acts().append(other);
   }
   if (sub.agent === "codex" && !sub.plugin && signing.state === "waiting")
-    acts().append(codexWay(sub, signing.site === "device", { user: signing.forUser, proxy: signing.picked }));
+    acts().append(codexWay(sub, signing.site === "device", o));
   const away = signing.state === "waiting" && !signing.linkOnly && awayWay(sub);
   if (away) acts().append(away);
   if (sub.importable) {
@@ -14470,7 +14478,7 @@ function addRow(say, go, glyph = PLUS) {
 }
 function accountCapOf(p, user) { return p?.accountCaps?.[String(user).toLowerCase()] || 0; }
 // A window's own cap (provider.AccountWindowCaps, willz on Discord), by
-// capId: 1–99, 100 for none, 0 when it follows the account's.
+// capId: 0.1–99.9, 100 for none, 0 when it follows the account's.
 function windowOwnCapOf(p, user, w) {
   return (w?.capId && p?.accountWindowCaps?.[String(user).toLowerCase()]?.[w.capId]) || 0;
 }
@@ -14487,6 +14495,9 @@ function windowCapOf(p, user, w) {
   if (own) return own >= 100 ? 0 : own;
   return w?.ownCap ? 0 : accountCapOf(p, user);
 }
+// capNum: a cap as shown, its one decimal kept (99.9, dzxx on Discord); one
+// an amount makes (a third of a window) whole, rounded up if up
+const capNum = (v, up) => Math.abs(v * 10 - Math.round(v * 10)) < 1e-9 ? Math.round(v * 10) / 10 : up ? Math.ceil(v) : Math.round(v);
 // capHeldOf: the fullest window at its cap, its cap and renewal, or null
 function capHeldOf(q, capFor) {
   if (!q || q.error || !q.windows?.length) return null;
@@ -14506,7 +14517,7 @@ function capHeldOf(q, capFor) {
     if (!r) h.unknown = true; else h.back = Math.max(h.back, r);
   }
   const h = all.n ? all : some.n ? some : null;
-  return h && { used: h.used, cap: Math.ceil(h.cap), back: h.unknown ? 0 : h.back, all: h === all, some: some.names };
+  return h && { used: h.used, cap: capNum(h.cap, 1), back: h.unknown ? 0 : h.back, all: h === all, some: some.names };
 }
 // directNote: why the cap can't stop an agent signed in itself
 function directNote(agent) {
@@ -14540,17 +14551,18 @@ function capHeldNote(held, cap, several, direct, fallsBack) {
 function capMark(track, w, cap) {
   if (!cap || !w.capped) return;
   const mk = el("span", "aq-cap");
-  mk.style.left = (quotaLeft ? 100 - cap : cap) + "%";
-  mk.title = t("Usage cap {n}%", { n: Math.round(cap) });
+  mk.style.left = (quotaLeft ? capNum(100 - cap) : cap) + "%";
+  mk.title = t("Usage cap {n}%", { n: capNum(cap) });
   track.classList.add("capped");
   track.append(mk);
 }
-// a number typed in a pill: Enter or blur saves, Escape keeps
-const capOf = (v) => { v = parseInt(v.replace("%", ""), 10); return v >= 1 && v <= 99 ? v : null; };
+// a number typed in a pill: Enter or blur saves, Escape keeps. A cap is
+// 0.1–99.9, one decimal place at most, "," taken for "."
+const capOf = (v) => /^(\d+(\.\d)?|\.\d)$/.test(v = v.replace(/[\s%]/g, "").replace(",", ".")) && v >= 0.1 && v <= 99.9 ? +v : null;
 function pillNumber(at, val, ph, cls, label, parse, bad, own, set) {
   const i = input(val, ph, "text");
   i.className = "rename-in " + cls;
-  i.inputMode = "numeric";
+  i.inputMode = "decimal";
   i.setAttribute("aria-label", label);
   let done = false;
   const finish = (save) => {
@@ -14592,7 +14604,7 @@ function windowCapMeter(m, p, user, w) {
     v === 0 && !w.ownCap ? t("{window} of {who} follows the account's cap", { window: name, who: refShown(p, user) })
       : !(v % 100) ? t("{window} of {who} has no cap", { window: name, who: refShown(p, user) })
       : t("{who} stops at {n}% of {window}", { who: refShown(p, user), n: v, window: name }));
-  const other = () => pillNumber(b, own && own < 100 ? String(own) : "", "1–99", "acap-in", t("Cap for {window}, in percent", { window: name }), capOf, t("A cap is a share from 1% to 99%"), own, set);
+  const other = () => pillNumber(b, own && own < 100 ? String(own) : "", "0.1–99.9", "acap-in", t("Cap for {window}, in percent", { window: name }), capOf, t("A cap is a share from 0.1% to 99.9%, one decimal place at most"), own, set);
   const setAmount = (v) => accountAction("provider/windowcap", { id: p.id, account: user, window: w.capId, ...w.tiers && { windows: ids }, amount: v },
     t("{who} stops at {n} of {window}", { who: refShown(p, user), n: amountText(v), window: name }));
   const amountOf = (v) => { v = Number(v.replace(/[\s,]/g, "")); return v > 0 && Number.isFinite(v) ? v : null; };
@@ -14607,7 +14619,7 @@ function windowCapMeter(m, p, user, w) {
       { v: w.ownCap ? 0 : 100, name: "No cap on this window", note: "Use this window to 100%" },
     ];
     for (const n of shares) opts.push({ v: n, name: n + "%", note: "", literalName: true });
-    opts.push({ v: -1, name: "Other…", note: "A share of your own, 1–99%" });
+    opts.push({ v: -1, name: "Other…", note: "A share of your own, 0.1–99.9%" });
     if (unit) opts.push({ v: -2, name: t("Amount…"), note: amount ? amountText(amount) : t("At most this much {unit}", { unit }), literalName: true });
     openProtoMenu(b, opts, amount ? -2 : w.ownCap ? own % 100 : own, (v) => {
       if (v === -1) return other();
@@ -14633,14 +14645,14 @@ function accountCapPill(p, user, cap, direct, forKey, claudeCode) {
   const set = (v) => accountAction("provider/accountcap", { id: p.id, account: user, cap: v },
     v ? t("{who} stops at {n}% of each window", { who: refShown(p, user), n: v }) : t("{who} has no usage cap", { who: refShown(p, user) }));
   // a share of the user's own, typed where the pill was
-  const other = () => pillNumber(pill, cap ? String(cap) : "", "1–99", "acap-in", t("Usage cap, in percent"), capOf, t("A cap is a share from 1% to 99%"), cap, set);
+  const other = () => pillNumber(pill, cap ? String(cap) : "", "0.1–99.9", "acap-in", t("Usage cap, in percent"), capOf, t("A cap is a share from 0.1% to 99.9%, one decimal place at most"), cap, set);
   pill.onclick = (e) => {
     e.stopPropagation();
     if (pill.classList.contains("open")) return closeProtoMenu();
     const shares = CAP_SHARES.includes(cap) || !cap ? CAP_SHARES : [...CAP_SHARES, cap].sort((a, b) => a - b);
     const opts = [{ v: 0, name: "No cap", note: "Use each window to 100%" }];
     for (const n of shares) opts.push({ v: n, name: n + "%", note: "", literalName: true });
-    opts.push({ v: -1, name: "Other…", note: "A share of your own, 1–99%" });
+    opts.push({ v: -1, name: "Other…", note: "A share of your own, 0.1–99.9%" });
     openProtoMenu(pill, opts, cap, (v) => {
       if (v === -1) return other();
       if (v !== cap) set(v);
@@ -19810,17 +19822,6 @@ function applyPrefs(s, rate) {
   return was !== locale;
 }
 
-// Omarchy's bar: magpie's icon there as a widget of its own (Settings → Bar
-// icon), offered only in the app on Omarchy
-let barIcon = null;
-function renderBarIcon() {
-  $("#barIconRow").hidden = !barIcon?.available || gatewayMode; // the desktop's, not a gateway's
-  if ($("#barIconRow").hidden) return;
-  $("#barIconSegs").replaceChildren(segs([["off", t("Off")], ["on", t("On")]], barIcon.on ? "on" : "off", (v) =>
-    api("omarchy/widget", { on: v === "on" }).then((b) => { barIcon = b; renderBarIcon(); })
-      .catch((e) => { statusTErr(e); renderBarIcon(); })));
-}
-
 // setGatewayPaused pauses the gateway or resumes it, from Settings or the
 // Gateway page, and says which agent stood in the way; the pages are read
 // again either way, the agents' rows with them
@@ -19834,7 +19835,6 @@ async function setGatewayPaused(on) {
 async function loadSettings() {
   const since = prefsWrites;
   if (fontList === null && !fontListError) loadFonts();
-  if (window.bootPrefs?.omarchy && !barIcon) api("omarchy/widget").then((b) => { barIcon = b; renderBarIcon(); }).catch(() => {});
   const s = await api("settings");
   if (!prefsSettled(since) && prefs) return; // the save draws the page when it's in
   // the state's copy too, which the other pages draw from (#1433)
@@ -20223,7 +20223,8 @@ function renderSettings() {
   $("#wslAgentsSegs").replaceChildren(segs([["off", t("Off")], ["on", t("On")]], s.noWSLAgents ? "off" : "on",
     (v) => savePrefs({ ...keep, noWSLAgents: v === "off" })));
   renderSessionTerminal(s, keep);
-  renderBarIcon();
+  // Omarchy's Bar icon row, drawn by baricon.js on Omarchy alone
+  if (window.bootPrefs?.omarchy) modDraw("renderBarIcon", () => import("./baricon.js"), () => renderBarIcon());
   // what it does in its tooltip (#2120), and where the Mac lists it
   $("#loginRow .who").title = t(document.body.classList.contains("mac")
     ? "Opens in the menu bar with no window. System Settings › General › Login Items lists it under App Background Activity, not Open at Login"
@@ -20243,11 +20244,14 @@ function renderSettings() {
       s[key] || "off", (v) => savePrefs({ ...keep, [key]: v === "off" ? "" : v })));
     $(`#${id}Sub`).textContent = t(sub) + (warmed ? " · " + t("last started {when}", { when: syncWhen(warmed) }) : "");
   }
-  // and the 5-hour windows started at times of day, so they line up with it
-  renderWarmAt($("#warmAtSegs"), $("#warmAtSub"), warmTimes(s.codexWarmAts, s.codexWarmAt), s.codexWarmup, "",
-    (v) => savePrefs({ ...keep, codexWarmAts: v, codexWarmAt: v[0] || "" }));
-  renderWarmAt($("#claudeWarmAtSegs"), $("#claudeWarmAtSub"), warmTimes(s.claudeWarmAts, s.claudeWarmAt), s.claudeWarmup, t("Sent through Claude Code."),
-    (v) => savePrefs({ ...keep, claudeWarmAts: v, claudeWarmAt: v[0] || "" }));
+  // and the 5-hour windows started at times of day, so they line up with
+  // it, drawn by autoresetown.js
+  modDraw("renderWarmAt", () => import("./autoresetown.js"), () => {
+    renderWarmAt($("#warmAtSegs"), $("#warmAtSub"), warmTimes(s.codexWarmAts, s.codexWarmAt), s.codexWarmup, "",
+      (v) => savePrefs({ ...keep, codexWarmAts: v, codexWarmAt: v[0] || "" }));
+    renderWarmAt($("#claudeWarmAtSegs"), $("#claudeWarmAtSub"), warmTimes(s.claudeWarmAts, s.claudeWarmAt), s.claudeWarmup, t("Sent through Claude Code."),
+      (v) => savePrefs({ ...keep, claudeWarmAts: v, claudeWarmAt: v[0] || "" }));
+  });
   renderAutoResetOwn(s); // and each account's own warm-up time
   // Warm up now, drawn by warmnow.js
   modDraw("renderWarmNow", () => import("./warmnow.js"), () => (renderWarmNow("codex", s.codexUsers, "#warmNowRow"), renderWarmNow("claude", s.claudeUsers, "#claudeWarmNowRow")));
@@ -21079,50 +21083,6 @@ function warmTimes(ats, at) {
   return Array.isArray(ats) ? ats : at ? [at] : [];
 }
 
-// renderWarmAt: Off, or its times of day (#1260), On at 06:00, + a time a
-// window after the last, × one away; save gets the list
-function renderWarmAt(box, sub, ats, onReset, via, save) {
-  // the purpose on the line; the fine print, too long for it, in the
-  // title: what is left be, and how it goes with the warm-up on reset
-  const what = ats.length > 1 ? t("Starts each account's 5-hour window at each of these times every day")
-    : t("Starts each account's 5-hour window at this time every day");
-  sub.textContent = what;
-  sub.title = [what, t("06:00 gives three by 21:00."), via, t("One tiny request, sent only to an account whose 5-hour window isn't running then."),
-    t("A computer asleep then sends it on waking, up to an hour late; later than that, the day is left be."),
-    onReset === "all" ? t("With Weekly and 5-hour on, a window that would still be running then isn't started on its reset: the windows follow one another from this time.") : ""].filter(Boolean).join("\n");
-  box.replaceChildren();
-  box.classList.toggle("times", ats.length > 0);
-  // the times wrap in a group of their own, + and Off/On kept beside its
-  // first line: a time added or taken away never moves the button pressed
-  const list = el("span", "warm-times");
-  ats.forEach((at, n) => {
-    const one = el("span", "warm-time");
-    const i = input(at, "06:00", "time");
-    i.className = "at";
-    i.setAttribute("aria-label", t("Time of day"));
-    blurOnEnter(i);
-    i.onchange = () => { if (i.value && i.value !== at) save(ats.map((a, k) => (k === n ? i.value : a))); };
-    one.append(i);
-    if (ats.length > 1) {
-      const rm = el("button", "text quiet warm-rm", "×");
-      rm.title = t("Remove {at}", { at });
-      rm.setAttribute("aria-label", rm.title);
-      rm.onclick = () => save(ats.filter((_, k) => k !== n));
-      one.append(rm);
-    }
-    list.append(one);
-  });
-  if (ats.length) {
-    const add = el("button", "text warm-add", "+");
-    add.title = t("Add a time");
-    add.setAttribute("aria-label", add.title);
-    // the time it adds is autoresetown.js's (nextWarmTime), out of the core
-    add.onclick = () => import("./autoresetown.js").then(() => save([...ats, nextWarmTime(ats)]), statusErr);
-    box.append(list, add);
-  }
-  box.append(segs([["off", t("Off")], ["on", t("On")]], ats.length ? "on" : "off", (v) => save(v === "on" ? (ats.length ? ats : ["06:00"]) : [])));
-}
-
 // Codex's auto-use rows and each account's own warm-up time, drawn by autoresetown.js
 function renderAutoResetOwn(s) {
   if (window.autoResetOwnPaint) return autoResetOwnPaint(s);
@@ -21255,7 +21215,10 @@ function renderAgentPrefs() {
   // Long conversations (X: Chen; #876)
   const setCompact = (body) => prefWrite(api("settings/full-context", body));
   const at = contextsText({ "*": s.compactAt || 272000 });
-  const compactSegs = segs([["off", t("Compact at {n}", { n: at.toUpperCase() })], ["on", t("Full window")]], s.fullContext ? "on" : "off", (v) => setCompact({ on: v === "on" }));
+  // Default window: each model's listed window, not the most it takes
+  // (settings.DefaultWindow; Mahiro on Discord)
+  const compactSegs = segs([["off", t("Compact at {n}", { n: at.toUpperCase() })], ["default", t("Default window")], ["on", t("Full window")]],
+    s.fullContext ? (s.defaultWindow ? "default" : "on") : "off", (v) => setCompact(v === "default" ? { on: true, default: true } : { on: v === "on" }));
   const compactNum = input(s.compactAt ? at : "", "272k");
   compactNum.className = "words compact-num";
   compactNum.hidden = !!s.fullContext;
@@ -21267,7 +21230,7 @@ function renderAgentPrefs() {
     if (r.error || Object.keys(r.map).some((k) => k !== "*")) return status(t("Compact at: {v} is not a number of tokens like 272k", { v: compactNum.value.trim() }), "err");
     setCompact({ on: false, at: n });
   };
-  const compactRow = el("div", "compact-at");
+  const compactRow = el("div", "compact-at window-at");
   compactRow.append(compactSegs, compactNum);
   const hb = el("div", "", compactRow), cw = s.codexWindow, hd = (n) => hb.appendChild(el("div", "compact-held", n));
   if (s.codexCompactKeys) hd(el("span", "", t("Codex's config.toml sets {keys}, read before Long conversations", { keys: s.codexCompactKeys }))).appendChild(el("button", "text", t("Take it out"))).onclick = () => prefWrite(api("settings/codex-compact-held/drop", {}));
@@ -21276,28 +21239,8 @@ function renderAgentPrefs() {
   // said under it (agentcompact.js: Claude Code kept 272K in Docker)
   if (Object.keys(s.agentCompacts || {}).length) modDraw("compactOwnLines", () => import("./agentcompact.js"), () => compactOwnLines(hb, s));
   $("#fullContextSegs").replaceChildren(hb);
-  // Codex's background compaction (#2490): [features.async_compaction] and
-  // its threshold, written where magpie routes Codex (codex_async.go)
-  const setAsync = (body) => prefWrite(api("settings/codex-async-compact", body));
-  const asyncSegs = segs([["off", t("Off")], ["on", t("On")]], s.codexAsyncCompact ? "on" : "off", (v) => setAsync({ on: v === "on" }));
-  const asyncNum = input(s.codexAsyncCompactPercent ? s.codexAsyncCompactPercent + "%" : "", "65%");
-  asyncNum.className = "words compact-num";
-  asyncNum.hidden = !s.codexAsyncCompact;
-  asyncNum.title = t("Background compaction at");
-  asyncNum.setAttribute("aria-label", t("Background compaction at"));
-  asyncNum.onchange = () => {
-    const v = asyncNum.value.trim().replace(/\s*%$/, "");
-    const n = v === "" ? 0 : Number(v);
-    if (!Number.isInteger(n) || n < 0 || n > 100) return status(t("Background compaction at: {v} is not a percent from 1 to 100", { v: asyncNum.value.trim() }), "err");
-    setAsync({ on: true, percent: n });
-  };
-  const asyncRow = el("div", "compact-at");
-  asyncRow.append(asyncSegs, asyncNum);
-  // a Codex here before 0.163, or of no known version (codexAsyncHeld)
-  const held = s.codexAsyncCompact && s.codexAsyncHeld || [], box = el("div");
-  box.append(asyncRow);
-  if (held.length) box.append(el("div", "hint codex-async-held", codexHeld(held)));
-  $("#codexAsyncSegs").replaceChildren(box);
+  // Codex's background compaction (#2490), drawn by agentcompact.js
+  modDraw("drawCodexAsync", () => import("./agentcompact.js"), () => drawCodexAsync(s));
   renderCodexServiceTier(s);
   renderCodexClient(s);
   renderCodexOpen(s);

@@ -13,7 +13,6 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { openUsageTab } = require("./reader.cjs");
 
 const assets = process.env.MAGPIE_SPEED_ALL_ASSETS || path.resolve(__dirname, "../assets");
 const D = 86400e3, H = 3600e3, now = Date.now();
@@ -76,7 +75,15 @@ function server(lang, answered) {
   };
 }
 
-const PERIOD_NAME = { today: "Today", "7d": "7 days", "30d": "30 days" };
+// a period's segment, by its name: the strip's order changes as periods
+// are added (24 hours went after Today) or pinned
+const PERIOD_NAME = {
+  en: { today: "Today", "7d": "7 days", "30d": "30 days" },
+  zh: { today: "今天", "7d": "7 天", "30d": "30 天" },
+  "zh-TW": { today: "今天", "7d": "7 天", "30d": "30 天" },
+  ja: { today: "今日", "7d": "7 日", "30d": "30 日" },
+  de: { today: "Heute", "7d": "7 Tage", "30d": "30 Tage" },
+};
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   test(engine + ": the speed chart draws every model timed at a point", async (t) => {
@@ -95,7 +102,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await p.route("**/*", server(lang, answered));
         await p.goto("http://magpie.test/");
         await p.locator('[data-view="usage"]').first().click();
-        await openUsageTab(p, "requests");
+        await p.locator(":is(#usageTab .opt, .nav-s):visible").nth(1).click();
         await p.locator("#ledChart .plot svg").waitFor();
         for (const style of ["columns", "lines"]) for (const period of ["today", "7d", "30d"]) {
           const where = `${lang} ${width} ${style} ${period}`;
@@ -104,8 +111,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             await p.locator(style === "lines" ? "#ledChart g.col.ln" : "#ledChart rect.col.mark").first().waitFor({ state: "attached" });
           }
           const asked = answered.length;
-          const label = await p.evaluate((name) => t(name), PERIOD_NAME[period]);
-          await p.locator("#period .opt:enabled", { hasText: label }).evaluate((b) => b.click());
+          await p.locator("#period .opt", { hasText: new RegExp("^" + PERIOD_NAME[lang][period] + "$") }).evaluate((b) => b.click());
           for (let i = 0; i < 100 && !answered.slice(asked).includes(period); i++) await p.waitForTimeout(50);
           assert(answered.includes(period), "asked for " + period + ": " + where);
           await p.waitForTimeout(300);

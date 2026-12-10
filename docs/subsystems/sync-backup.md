@@ -729,7 +729,44 @@ switch that anyone with the file and the passphrase can use those accounts.
   out one an older file carried, so a sync neither sends nor takes one
   and a Restore writes none. Each computer signs in to them itself
   (`TestCollectSignInsLeavesARotatingSignInOut`,
-  `TestKnownRotatingSignInsStayWithNoPluginListed`).
+  `TestKnownRotatingSignInsStayWithNoPluginListed`). The file names them
+  (`SignIns.Stay`, id → the plugin's name), and both ends say so:
+  Export's answer (`signInsStay`) and `magpie backup` list them, and
+  `RestoreSignIns` lists those not signed in here (`SignInsResult.Stay`,
+  a rotating one an older file carried included) for Import, Back up by
+  itself's restore and `magpie restore`. Before, a subscription served by
+  a plugin only showed up again once signed in, so they looked lost
+  (EKvan on Discord: WorkBuddy, Huawei Cloud, MiniMax and Qoder;
+  `TestImportNamesTheSignInsLeftOnTheOtherComputer`,
+  `TestRestoreSignInsNamesARotatingSignInItLeftOut`, `sync-signins.test.cjs`).
+- **Moved, when picked:** Export's Advanced (shown while the sign-ins are
+  ticked, off by default), `moveSignIns` on `/api/backup/export` and
+  `magpie backup --move-sign-ins` move those sign-ins instead: the file
+  takes them and this computer lets them go (EKvan on Discord: dozens of
+  accounts, each signed in with someone else's SMS code).
+  [`provider.MoveSignIns`](../../internal/provider/signins_move.go) puts
+  them in `SignIns.Moved` (not `Stay`), read under each account's renewal
+  lock ([`plugin.StartMove`](../../internal/plugin/move.go), host.js
+  `lockRenew`'s file, held and kept fresh until `Done`), so nothing renews
+  one between the read and the let-go. Only once the file is written does
+  `Done(true)` list the tokens, as hashes, in `plugin-auth.moved.json`
+  (a value another sign-in here shares is left off) and then remove the
+  entries still as read; a seal or write that fails is `Done(false)`, which
+  changes nothing, and a removal that fails deletes the file written. Every
+  host's `fetch` turns away a request carrying a listed token
+  (`movedIn`): a request under way holds its sign-in in the plugin's
+  memory, and a plugin that renews inside it with nothing stored (WorkBuddy
+  under `client.auth.lock`) would spend it
+  (`TestMovedSignInNeverRenewedHere`, `TestMoveWaitsForRenewal`,
+  `TestMoveNotWritten`). The file is envelope version 3, so a magpie before
+  it says to update rather than drop them unread. `RestoreSignIns` puts
+  `Moved` in as any plugin sign-in, one renewed later here kept, and takes
+  their tokens off the moved list, so the file imported on the computer it
+  came from gives them back (`TestMovedSignInsGoWithTheFile`,
+  `TestRestoreMovedKeepsOneRenewedHere`). Exported again, the computer has
+  nothing left to move. Imported on two computers, the two race as a copy
+  would, which the done line warns of. A sync and an automatic backup
+  never move.
 - **Sealed:** a backup or export seals them with the rest of the file. An
   automatic backup, which has no passphrase on a schedule, seals them
   alone (`SealData`) with the passphrase asked for as they are turned on,
