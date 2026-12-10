@@ -906,6 +906,15 @@ holds reads both under the lock that moves them.**
   usage, and is red at once without the lock.
 - When a fix closes a flake, ask what other interleaving reaches the same
   wrong pair before closing the issue.
+- The same day, the other side of it: a reset is a write to what reads
+  see. sessions.Reset cleared most of its caches under their own locks
+  before it took mu. Turning gateway mode off forgets twice, the second
+  time late from ownTurned's goroutine, and that Reset landed inside the
+  next listing and emptied the folders it read. The Sessions page then
+  listed none of this computer's sessions (#7064's line 237, CI run
+  48393898412). Reset now takes storeMu, as Delete and the moves do
+  (5afa59eee0). A reset or forget takes the lock its readers take, not
+  only the one its own fields have.
 - Seen 1× (2026-12-10).
 
 **Randomness added to a timing decision is a variable a test can set, and
@@ -1019,6 +1028,14 @@ Two habits from them:
   timeout panic is not a hang until its stacks show one.
 - Reproduce a timing flake by injecting the delay, not by rerunning until
   it fails (0f8e4ebc, 229ce19a, 9e35eef3).
+- A `-race` run of a package is also shuffled (`-shuffle=on`), and a
+  timer a test arms is stopped by the test, not only forgotten. 12-10:
+  maskrec's checked tests flushed by hand, flushChecked forgot the
+  timer Checked armed without stopping it, and it fired five seconds
+  later in another test's sandbox, or between two in the real config
+  folder. 35ef0196f7 ran `-race -count=3` unshuffled and passed; the
+  shuffled run was red at once (716d9597f6). CI races only gateway
+  and redact, so a race elsewhere shows only when someone looks.
 - Wait for the state, or count what the test is about, never a duration.
   On 10-14 five tests went red on CI for a fixed wait:
   TestClaudeRunEndsAfterStructuredOutput (c4c3cafa2),
