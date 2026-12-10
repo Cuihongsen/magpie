@@ -406,6 +406,13 @@ type Provider struct {
 	// by its file id (gateway's deepseek_files.go, #5407).
 	ImageFilesOff bool `json:"imageFilesOff,omitempty"`
 
+	// NativeFetch, `native-fetch=on`, lets DeepSeek's own Anthropic API
+	// read pages in search turns: client-tool-free thinking turns swap
+	// web_search* for DeepSeek's native web tools, and turns with client
+	// tools or thinking off offer web_fetch backed solely by DeepSeek's
+	// Fetch API. Off by default.
+	NativeFetch bool `json:"nativeFetch,omitempty"`
+
 	// Flex, `flex=on`, asks Volcengine Ark's pay as you go at its Flex
 	// tier (在线推理（低优）, ArkFlexTier): service_tier "flex" goes in
 	// every Chat, Responses and Messages request a key of it sends to
@@ -971,6 +978,11 @@ type file struct {
 	// when asked that magpie had put on the list itself were taken off,
 	// once (dropQuietSearches); one the user adds after stays.
 	QuietSearchesDropped bool `json:"quietSearchesDropped,omitempty"`
+	// NativeFetchCarried: Settings' search fetch (settings.SearchFetch)
+	// was carried onto DeepSeek's NativeFetch, or had nothing to carry
+	// (CarryNativeFetch). Every write sets it, so a NativeFetch the user
+	// sets, or a provider added, after this magpie is never carried over.
+	NativeFetchCarried bool `json:"nativeFetchCarried,omitempty"`
 	// NoAutoGroups: the user turned off the groups magpie finds on its
 	// own (SetAutoGroups); the groups they made or changed stay.
 	NoAutoGroups bool `json:"noAutoGroups,omitempty"`
@@ -1143,6 +1155,8 @@ func store(f file) error {
 		f.Groups[i] = f.Groups[i].stored()
 	}
 	f.SearchesSet = f.SearchesSet || len(f.Searches) > 0
+	// whatever this magpie writes is from after the carry (CarryNativeFetch)
+	f.NativeFetchCarried = true
 	b, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
@@ -2084,6 +2098,7 @@ func AddCopy(p Provider, from string) (string, error) {
 		p.HiddenAPIModels = slices.Clone(src.HiddenAPIModels)
 	}
 	p.Searches = p.Searches || src.Searches
+	p.NativeFetch = p.NativeFetch || src.NativeFetch
 	p.Unredacted = p.Unredacted || src.Unredacted
 	p.NoStandIn = p.NoStandIn || src.NoStandIn
 	p.CountFree = p.CountFree || src.CountFree

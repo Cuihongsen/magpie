@@ -799,6 +799,7 @@ rule. This changes the trace, not the candidates' routing order.
 - NVIDIA NIM's content safety screening answers HTTP 422 with no code, only the words "input rejected by content safety screening" (till on Discord). Those words, as the whole of the error's own message (problem+json or FastAPI `detail`, an error object's `message`, a bare `error` string), are a safety refusal (`nimScreened` in [`fallback.go`](../../internal/gateway/fallback.go)): the group's next member is asked and `restAfter` rests nobody for a 422 refusal, as for a 400 or 403 one. Another 422, or the words echoed elsewhere in a body, is not one. `TestNIMContentSafetyScreeningFailsOver`, `TestNIMContentSafetyScreeningIsAPolicyRefusal`, `TestNIMContentSafetyScreeningRestsNobody`.
 - A fallback happens only while none of the reply has been sent. An agent never gets half a reply from one upstream and the rest from another.
 - A Remote magpie on a network this computer isn't on now is passed over (AlanWang1027713 on X: Wi-Fi A on 192.168.51.x, Wi-Fi B on 192.168.31.x, a magpie on a computer in each, both in one group; on A the group still sent requests to B's, each try waiting out the 5s private-address dial cap and `SeekMoved`'s look, then resting B a minute and more, and back on B the other way round). A Remote magpie at a private or link-local IP or a `.local` name, with no proxy or `Resolve` of its own (`reachAddr` in [`lan_reach.go`](../../internal/gateway/lan_reach.go)), is dialled once per set of networks this computer has addresses on (`netPrint`, read at most once a second), for 1.5s at most (`reachWait`); in the try loop, one that took no connection is skipped, before anything is sent, while a candidate is left after it (`lanUnreachable`), the request log's fallback saying "not reachable from the network this computer is on now". The verdict is checked again behind the requests once it is 30s old (`reachFresh`), at once when the networks change, and set by every real try: one that answered, one whose connection was never made (`noteReach` in `forward`). A connection never made to such a member rests nothing and counts no failure (`lanUnreached`, in the try loop and `restAfterMarked`), so it is asked again the moment it can be reached. The routing's order is kept: nothing is reordered, the last candidate is always asked (so a request that reaches no one gets the real error, and `SeekMoved` still runs), and one passed over at an address on one of this computer's own networks is looked for in the background (`SeekMoved`, once a minute at most), so a moved computer is still found while a sibling answers. A cloud provider, a hand-added OpenAI-compatible LAN server, a public address, a name other than `.local`, Tailscale's 100.64/10, loopback and a Remote magpie with other addresses (its first may take no connection while another does: `Addresses`, see providers and accounts) are never judged (`TestGroupPassesOverRemoteMagpieOnAnotherNetwork`, `TestRemoteMagpieConnectFailureIsNotRested`, `TestReachJudgesRemoteMagpiesOnPrivateNetworksAlone`, `TestRemoteMagpieAskedAtItsOtherAddress`). A Remote magpie reached across networks that do route to each other (one router behind another) takes the connection and is asked as its place says.
+- A connection to a Remote magpie that was never made says what to check on that computer, after Go's own words (EKvan on Discord: `dial tcp 192.168.1.159:3425: i/o timeout` from a mini host, and nothing said what to change where). `forward` (and `forwardAsSent`) wraps such an error with `provider.WithRemoteReachHint` ([`remote_reach.go`](../../internal/provider/remote_reach.go)), on the same line after `; `, so `noReplyErr`, `linkBroke` and `connFailed` read it as before and `errors.Is`/`As` still find what it wraps. `RemoteUnreach` tells the kinds apart by Go's words on every OS: refused (`connection refused`, Windows' `actively refused`: magpie not running there, Share on local network off so it listens on that computer only, or another port), silent (`i/o timeout`, Windows' `did not properly respond`, no route: off or asleep, another address or network, or a firewall that drops the port), and a name that didn't resolve. A connection that broke after it was made, a proxy's failure, and another provider's are not told so. The quota, accounts and key-limit reads of a Remote magpie carry the same hint after `couldn't reach the remote magpie …`, adding one from the CLI or TUI and fetching its models again (the GUI's Fetch models, `magpie provider models`, the TUI's m) say it, and the GUI's Save says it as a warning in the user's language (`providersJSON.Unreached`, `remoteUnreachedMsg` in app.js). `TestRemoteReachHintByKind`, `TestSaveRemoteMagpieUnreachedSaysHow`, `TestTUIAddsARemoteMagpieWithItsAddress`, `TestRemoteReachHintOnlyNeverConnected`, `TestRemoteMagpieUnreachedSaysWhatToCheck`, `TestRemoteReachHintKeepsGoWords`, `remote-unreached-save.test.cjs`.
 - A refusal that comes as an error (#2400, Jichao). An error whose own `message` is, whole, `The request was rejected because it was considered high risk` is a refusal with no code beside it (`highRiskRefusal` in `policyRefusal`): in an HTTP error body or a stream's error event, never in an answer's text, which may quote it. The vendor that sends it isn't known; it says the request was turned away, so it goes to the next candidate under `RefusalRetries` like any refusal and rests nobody. A refusal error event before any content ends the try at once (`eventRefusalError`, `stop` as for any error), so an upstream that keeps the stream open doesn't hold the next candidate back; a refusal's stop or finish marker is still read to the end for the usage and terminator after it. After content, every write is read for a late refusal (`refusalAfter`), so one whose `event: error` name and data come in separate writes is still noted, and nothing is replayed. `TestHighRisk*`, `TestRefusalErrorDoesNotWaitForEOF` in [`refusal_error_test.go`](../../internal/gateway/refusal_error_test.go).
 - Another magpie's refusal (Winnie7572 on X). A provider that is a remote magpie answers a request its member's safety filter refused, and nobody there answered, with a 400 and no code of its own, its message ending in magpie's line `magpie: <model> refused this request (safety filter: <code>) via <provider>` (`refusalTold`). `policyRefusal` reads that line (`magpieRefusedLine`) as the refusal it is, with its code and the member's words before the line, so it goes to the next candidate and rests nobody, as the vendor's own refusal would; before, it was a 400 about the request, the group ended at it and the provider rested. Only an error's message is read, never an answer. `TestAnotherMagpiesRefusalFailsOver` in [`refusal_strict_test.go`](../../internal/gateway/refusal_strict_test.go).
 - An error's own status beats the words (#4855). A provider that already sent its 200 can only say what went wrong in an in-stream error frame — a plugin's runtime watching a clock, aborting at 285s and emitting `{"error":{…,"code":"upstream_timeout","status":504}}` — and the frame is relayed to the client as it came. The status it names on a member of the error object (`namedStatusOf`, a number 400–599, `status` first, Gemini's relays' `code`; a string code is not one) is what the failure fails and rests as, before `streamStatus` guesses one from the message's words, wherever the frame is read: a held stream's error event (`errOf` in `streamEvent`), a whole 200 body that is only an error (`errorReply`), a carried error's words (`carriedStatus`), and a reply already streaming, whose turn rests at the status the sniffer noted on the try (`namedStatusHeader`, kept from the client; `failedNamed`/`restAfterMarked`) — so a terse frame naming 429 rests as a rate limit, not `other` at a word-guessed 502, and the rest says "Gateway Timeout", not "OK". With no such member, a status the words name as one, "(HTTP 503)" or "（HTTP 503）" (`textStatus`, `httpSaid`), counts too, for a 429 or a 5xx only, since a 4xx a message quotes may be someone else's ("the image link answered (HTTP 404)"): wps-lingxi's AuditFailed and AIError frames name theirs that way (mycf_711). A reply already streaming when its frame came is booked at that status as well, in Routing and Usage, though the client's 200 went out. Words magpie wrote itself (`magpieSaid`: the loop guard's `loopGuardSaid`, `emptyReply`, `reloopedError`) and words saying the request is too long name no status, whatever members they carry: a LAN peer's loop guard frame carries 502 in its Gemini shape, and is no failure of the provider, so it neither rests the route nor is booked as one (`lateRests`). An error naming no status, relayed, takes the status its code and words stand for (`eventStatus`, #9464, next item) when that is a 429 or a 5xx, with the same two exceptions. `TestRelayStreamErrorFrameSaysItsStatus`, `TestRelayStreamErrorFrameWithoutStatusAsBefore`, `TestRelayStreamErrorFrameNamesItsStatusInWords`, `TestNamedStatusOf` in [`stream_frame_status_test.go`](../../internal/gateway/stream_frame_status_test.go).
@@ -1274,6 +1275,19 @@ used only on the accounts it names, one it doesn't name on every account.
   `groupMay`, set on a Barred row that passed the hold in `planLevel`;
   #8603, fobenshidao86). A Barred account outside the group isn't named.
   `TestGroupAccountModelListRefusal`, `TestGroupAccountOutsideListNotNamed`.
+- A plain gateway key's 403 names its accounts' lists too
+  (`keyListsError`, which every held 403 of `serve` goes through): an
+  account the key may use that is behind the model but whose own list
+  leaves the model out, the vendor's for its plan (an Unlisted row the
+  hold kept, `pl.unlistedW`) or the user's in magpie (Barred), and the
+  accounts that serve it (the Held rows `allowedCandidates` made). Before,
+  a key held to one of two Copilot accounts, asking a model only the
+  other's plan lists, read "no account or key behind it is one the key may
+  use; it may use copilot/<account>", which named the very account that
+  was behind the model (#9749, moooyo). With no such row the 403 is
+  `keyAccountsError`'s, or `groupBarredError`'s for a group.
+  `TestKeyHeldAwayFromTheModelsAccountNamesItsPlan`,
+  `TestKeyHeldToAnAccountWhoseMagpieListLeavesTheModelOut`.
 - `provider.SaveGroup` resolves each entry (`cleanGroupAccounts`,
   `provider.ResolveAccount`): an account named by the name it is shown by is
   kept as its stable id, duplicates collapse, and a new unknown provider or
@@ -4137,56 +4151,99 @@ page. `TestPageReaderReadsWhenChosen`,
 `TestPageReaderDefaultUnchanged`, `TestSettingsPageReaderSetOnItsOwn` and
 `page-reader.test.cjs`.
 
-Under the same `settings.SearchFetch` switch (`search_deepseek.go`), an
-eligible search turn routed to DeepSeek's own Anthropic API
-(`api.deepseek.com`, neither an account sign-in nor a plugin) for
-`deepseek-flash` or `deepseek-v4.1-flash*` (`deepseekWebToolsModel`;
-`deepseek-v4-pro` refuses DeepSeek's native web tools with 400) swaps its
-`web_search*` tool for both
-`{"type":"deepseek_web_search","name":"deepseek_web_search"}` and
-`{"type":"deepseek_read_url","name":"deepseek_read_url"}` (matching
-DeepSeek's official Messages example, never sent beside
-`web_search_20250305` or another server tool) via `withDeepSeekWebTools`,
-shared by `passthrough` and `forwardTranslated` (`buildAnthropic`). The
-swap runs after magpie's thinking adjustments and only when the request has
-no `allowed_domains`/`blocked_domains` (`Request.WebSearchScoped` on
-translated routes), `tool_choice` is omitted or `auto`, the client offered
-no fetch tool (`isClientFetchToolName`, including deferred `tool_addition`
-definitions promoted by `withoutDeferredTools`), it is not a searcher
-sub-request (`searching(ctx)`), and either thinking is enabled/adaptive or
-there are no client tools (DeepSeek rejects client tools beside
-`deepseek_web_search` when thinking is off). Only the swapped `tools` and
-`output_config` fields are spliced (`withTopValue` / `withoutTopMember`),
-leaving the rest of the body byte-for-byte untouched: when tools are
-swapped, `output_config.effort` is dropped (and `output_config` removed if
-left empty) because explicit `effort` makes DeepSeek's native web tools
-fail intermittently even though DeepSeek documents `high` as the default;
-unswapped turns keep `output_config.effort` unchanged. If DeepSeek rejects
-a swapped request with 400 naming `deepseek_web_search` or
-`deepseek_read_url` (`deepseekWebToolsRefusal`; generic `tools:` errors
-without those names are not matched), both `passthrough` and
-`forwardTranslated` retry once with the unswapped request and remember
-`deepseekWebToolsRefused(model)` in `unfit` when the retry succeeds.
-Independently of `settings.SearchFetch`, `deepseekReplayedCardsOut` drops
-client `tool_use` blocks (excluding `advisorTool`) whose id starts with
-`srvtoolu_`, their paired `tool_result` blocks, and any message left empty
-(sharing `dropSrvBlocks` with `ownCardsOut`) on requests sent to
-DeepSeek's own Anthropic API (`passthrough`, `countOn`, and
-`forwardTranslated`), leaving DeepSeek's native server blocks
-(`server_tool_use`, `web_search_tool_result`, `web_fetch_tool_result`)
-untouched: DeepSeek rejects `srvtoolu_` client ids with 400, and keeping
-renamed Kelivo `search_web`/`web_fetch` replays causes DeepSeek to emit
-calls to those undeclared tools when client tools are present. DeepSeek's
-`deepseek_*` and `web_fetch_tool_result` blocks pass through unchanged to
-Anthropic clients; `anthropicDecoder` decodes `deepseek_web_search` search
-actions (joining `queries[]` with `"; "`) as `KSearch` for translated
-clients. Covered by `TestDeepSeekWebToolsPassthroughSwap`,
+Under the DeepSeek provider's own `NativeFetch` switch ("Web fetch in
+native search", default off, `magpie provider set <id> native-fetch=on`,
+independent of global `settings.SearchFetch`; `search_deepseek.go`),
+eligible search turns routed to DeepSeek's own Anthropic API
+(`api.deepseek.com`, neither an account sign-in nor a plugin;
+`Provider.TakesNativeFetch`) for `deepseek-flash` or
+`deepseek-v4.1-flash*` (`deepseekWebToolsModel`; `deepseek-v4-pro`
+refuses DeepSeek's native web tools with 400) read pages using
+DeepSeek's own capabilities:
+
+- **Client-tool-free turns with thinking enabled/adaptive** swap
+  `web_search*` for both
+  `{"type":"deepseek_web_search","name":"deepseek_web_search"}` and
+  `{"type":"deepseek_read_url","name":"deepseek_read_url"}` (matching
+  DeepSeek's official Messages example, never sent beside
+  `web_search_20250305`, another server tool, or any client tool) via
+  `withDeepSeekWebTools`, shared by `passthrough` and
+  `forwardTranslated` (`buildAnthropic`). Only the top-level `tools`
+  field is spliced (`withTopValue`), leaving `output_config` and the
+  rest of the body byte-for-byte untouched. If DeepSeek rejects a
+  swapped request with 400 naming `deepseek_web_search` or
+  `deepseek_read_url` (`deepseekWebToolsRefusal`; generic `tools:`
+  errors without those names are not matched), both `passthrough` and
+  `forwardTranslated` retry once with the unswapped request and remember
+  `deepseekWebToolsRefused(model)` in `unfit` when the retry succeeds.
+- **Turns with client tools (top-level or deferred `tool_addition`) or
+  with thinking off** keep standard `web_search_20250305` on DeepSeek's
+  side, leave relay (`deepseekFetchRelay` in `tryProvider`,
+  `deepseekFetches` in `translate`) when the client offered no fetch
+  tool (`clientOffersFetch`), no domain filters or non-`auto`
+  `tool_choice` are set, and `!searching(ctx)`, and run in `searchReply`
+  with `bridgeFetchTool` (`web_fetch`) backed solely by DeepSeek's Fetch
+  API (`POST /v1/tools/fetch` with the provider's own Bearer key,
+  `runDeepSeekFetch`). Only `publicPage` URLs are sent to DeepSeek;
+  errors and empty pages are returned directly as tool errors to the
+  model without falling back to magpie's own fetch or
+  `settings.PageReader`. Each Fetch API call writes a `kindWebFetch` row
+  in the request log (`logSearch` + `tapSearch`), Anthropic clients see
+  magpie's `web_fetch` card (`KFetch`, `srvtoolu_magpiefetch_…`), and
+  reply usage does not add `web_fetch_requests`. Raw upstream
+  `server_tool_use`, `web_search_tool_result` (including
+  `encrypted_content`), and `web_fetch_tool_result` (including
+  `signature`) blocks are carried verbatim across translated rounds and
+  DeepSeek Anthropic follow-ups via `ServerBlock` / `KServerBlock`, to
+  DeepSeek's own Anthropic API only: `buildFor` sets
+  `Request.serverBlocks` for it (`isDeepSeekOwnAnthropic`), and
+  `anthropicBody` leaves `ServerBlock` parts out for any other vendor or
+  relay speaking Messages, Anthropic's own API included, whose next round
+  is the request it was before #9689 (`TestServerBlocksGoBackToDeepSeekOnly`).
+  No encoder draws a `KServerBlock` (`shownTo`,
+  `TestShownToIsWhatEncodersDraw`).
+- **Upgrading.** Before the switch, `settings.SearchFetch` was what turned
+  DeepSeek's native web tools on (#9610). `provider.CarryNativeFetch`,
+  run once in the CLI's `startUp`, turns `NativeFetch` on for each
+  provider that takes it when `settings.SearchFetch` is on, on a
+  providers.json no magpie with the switch has written: `store` sets
+  `NativeFetchCarried` on every write, so a switch the user set, or a
+  provider added, after the upgrade is never carried over. It writes only
+  when it turns one on (a sync reads providers.json's time as an edit),
+  and settings that can't be read carry nothing until the next start
+  (`TestCarryNativeFetchOnce`).
+
+Independently of `NativeFetch`, `deepseekReplayedCardsOut` drops client
+`tool_use` blocks (excluding `advisorTool`) whose id starts with
+`srvtoolu_`, their paired `tool_result` blocks, and any message left
+empty (sharing `dropSrvBlocks` with `ownCardsOut`) on requests sent to
+DeepSeek's own Anthropic API (`passthrough`, `countOn`,
+`parseTranslated`, and `forwardTranslated`), leaving DeepSeek's native
+server blocks (`server_tool_use`, `web_search_tool_result`,
+`web_fetch_tool_result`) untouched: DeepSeek rejects `srvtoolu_` client
+ids with 400, and keeping renamed Kelivo `search_web`/`web_fetch`
+replays causes DeepSeek to emit calls to those undeclared tools when
+client tools are present. DeepSeek's `deepseek_*` and
+`web_fetch_tool_result` blocks pass through unchanged to Anthropic
+clients; `anthropicDecoder` decodes `deepseek_web_search` search actions
+(joining `queries[]` with `"; "`) as `KSearch` for translated clients.
+Covered by `TestDeepSeekWebToolsPassthroughSwap`,
 `TestDeepSeekWebToolsPassthroughGuardsByteForByte`,
 `TestDeepSeekWebToolsTranslatedPaths`,
 `TestDeepSeekWebToolsSearchTallyAndDecoder`, `TestDeepSeekWebToolsModel`,
-`TestDeepSeekWebToolsEffortAndSplice`, `TestDeepSeekReplayedCardsOut`,
-`TestDeepSeekWebToolsAnthropicTranslatedDomainScope` and
-`TestDeepSeekWebToolsRefusalFallback`.
+`TestDeepSeekWebToolsSplice`, `TestDeepSeekReplayedCardsOut`,
+`TestDeepSeekWebToolsAnthropicTranslatedDomainScope`,
+`TestDeepSeekWebToolsRefusalFallback`,
+`TestDeepSeekFetchTurnAndServerBlocksPreserved`,
+`TestDeepSeekFetchErrorsNeverFallbackToMagpieOrPageReader`,
+`TestDeepSeekFetchRejectsPrivateURLWithoutCallingDeepSeek`,
+`TestDeepSeekFetchPaginationAndBudget`,
+`TestDeepSeekFetchEligibilityAndSwitchIndependence`,
+`TestDeepSeekFetchClientToolTurnAndContinuation`,
+`TestDeepSeekFetchHistoryWithPriorNativeBlocks`,
+`TestTranslateWebSearchProtocolUnchangedForNonDeepSeek`,
+`TestProviderSaveNativeFetch`, `TestNativeFetchI18nComplete` and
+`TestProviderNativeFetchPair`.
 
 A POST's body is read by `readMCPBody`, up to 1 MiB here and 32 MiB for
 vision and for a signed-in server's `/mcp/{name}`. A longer body is refused
