@@ -40,9 +40,14 @@ const remotePage = web && !/^(localhost|127(\.\d+){3}|\[::1\]|::1)$/i.test(locat
 // layout.js applies the mode and platform before the header can paint.
 // Gateway mode (gatewaymode.go): magpie web serving only other computers'
 // agents leaves out this one's agents' pages (Agents, the Library but MCP)
-// and settings, until Settings › General turns it off.
+// and settings, until Settings › General turns it off. gatewayWhy is why it
+// is on: "no-agents" (none found here) keeps Agents, which says how to
+// install one (WaiooT on X: a cloud server whose agents magpie is to take
+// over had no Agents page to start from).
 let gatewayMode = web && !!window.bootPrefs?.gateway;
+let gatewayWhy = gatewayMode ? window.bootPrefs?.gatewayWhy || "" : "";
 const GATEWAY_HIDES = ["agents"];
+const gatewayHides = (v) => gatewayMode && gatewayWhy !== "no-agents" && GATEWAY_HIDES.includes(v);
 // Plugins › Built-in (builtins.go, Lxxyx): the window's parts switched off,
 // by id. data-feature="<id>" leaves by a style while off; its tab leaves the
 // nav (navHides), a link opens Agents (show), Settings skips its rows.
@@ -1519,6 +1524,17 @@ function connectLine(a, kind) {
     return line;
   }
   line.classList.add("on");
+  // an app that takes magpie's file once it is chosen and approved there, its key typed in (agent.ChosenIn: Infinitary)
+  const c = a.chosenIn;
+  if (c) {
+    say(t("Connected · choose this file in {agent}'s {where} and approve it there", { agent: a.name, where: c.where }), "why");
+    // in the words, so they wrap with them in a narrow window (ag-stale-copy's inline buttons)
+    words.className += " ag-stale-copy";
+    for (const [k, v, w] of [["Copy file path", c.path, "Path"], ["Copy key", c.key, "Key"]]) {
+      words.appendChild(el("button", "ag-quiet", t(k))).onclick = (e) => { e.stopPropagation(); copy(v, t(w)); };
+    }
+    return line;
+  }
   // its ChatGPT account used up: until when, and what is off till then
   if (a.appOut) {
     const o = a.appOut;
@@ -4495,7 +4511,7 @@ async function load(again) {
     load.done = true;
     // gateway mode as this read finds it: an agent installed, or the last
     // one gone, while the page is open
-    if (web && typeof state.gatewayMode === "boolean" && state.gatewayMode !== gatewayMode) setGatewayMode(state.gatewayMode);
+    if (web && typeof state.gatewayMode === "boolean" && (state.gatewayMode !== gatewayMode || state.gatewayMode && (state.gatewayWhy || "") !== gatewayWhy)) setGatewayMode(state.gatewayMode, state.gatewayWhy);
     // the sidebar's gateway follows a port moved outside the page (#8856)
     self.sideGwMoved?.(state.gateway);
     // the library may have drawn itself before the saved language was known
@@ -6970,8 +6986,9 @@ function copyBtn(text, what, message) {
   return b;
 }
 
-// a decision model on the list: one only System One asks, never an agent
-const decideEntry = (m) => !m.group && !!m.provider?.id && decidesModel(m.provider, m.id.slice(m.provider.id.length + 1));
+// a decision model on the list, or a group of them: one only System One
+// asks, never an agent
+const decideEntry = (m) => m.decides === true || !m.group && !!m.provider?.id && decidesModel(m.provider, m.id.slice(m.provider.id.length + 1));
 
 let segsMade = 0;
 const segsOO = (on, fn) => segs([["off", t("Off")], ["on", t("On")]], on ? "on" : "off", (v) => fn(v === "on"));
@@ -7196,7 +7213,7 @@ function modelInfo(m) {
   const lines = [];
   const levels = m.efforts || [];
   // a decision model answers a routing group's questions, it doesn't reason
-  if (decideEntry(m)) lines.push(t("Decision model: routing groups ask it, agents never see it"));
+  if (decideEntry(m)) lines.push(t(m.group ? "Decision group: System One and routing groups ask it, agents never see it" : "Decision model: routing groups ask it, agents never see it"));
   else if (levels.length) {
     box.append(el("span", "badge mi-effort", effortSpan(levels)));
     // a group's levels are not its own: they are the ones every model in it
@@ -15004,6 +15021,8 @@ async function accountAction(path, body, okMsg, confirmed = false, say = (m) => 
     renderProviders();
     state = await api("state");
     renderAgents();
+    // its rows under Resets and Warm up go with it (codexUsers; visamzh on X)
+    if (path === "login/forget" && prefs) loadSettings().catch(() => {});
     // a pick of agy's account that what runs held back (provider.AgyPick),
     // said by switchticks.js, whichever list it was made from
     saidMoved(providers?.agyPick ? await import("./switchticks.js").then(() => agyPickSaid(providers.agyPick)) : okMsg);
@@ -19845,7 +19864,7 @@ async function loadSettings() {
   // rebuilt under whoever is typing in it
   syncView = null;
   // gateway mode turned in another tab, or the agents here come and gone
-  if (web && !!s.gatewayOn !== gatewayMode) setGatewayMode(!!s.gatewayOn);
+  if (web && (!!s.gatewayOn !== gatewayMode || s.gatewayOn && (s.gatewayWhy || "") !== gatewayWhy)) setGatewayMode(!!s.gatewayOn, s.gatewayWhy);
   $("#setUnread")?.remove(); // settingsunread.js's line, once read
   renderSettings();
 }
@@ -22806,7 +22825,7 @@ async function show(v) {
   jumpNext = false;
   // a built-in page a plugin's page replaces (magpie.page.replaces) opens that
   v = magpie.replacing?.(v) || v;
-  if (gatewayMode && GATEWAY_HIDES.includes(v)) v = "providers";
+  if (gatewayHides(v)) v = "providers";
   v = offView(v);
   if (v !== view) {
     if (view === "providers" && (editing !== null || importing || importingApps)) {
@@ -22898,12 +22917,13 @@ if (mode === "window") for (const b of $("#nav").querySelectorAll("button[data-v
   b.onclick = () => { if (window.navFold?.(b.dataset.view)) return b.blur(); show(b.dataset.view).then((went) => { if (!went) navTopGo(navTopOn(), true); }); b.blur(); };
 }
 // gateway mode's pages' tabs; the page open, one of them, gives way to Providers
-function setGatewayMode(on) {
+function setGatewayMode(on, why) {
   gatewayMode = on;
+  gatewayWhy = on ? why || "" : "";
   document.body.classList.toggle("gateway-mode", on);
   if (mode !== "window") return;
   navHides();
-  if (on && GATEWAY_HIDES.includes(view)) show("providers");
+  if (gatewayHides(view)) show("providers");
   else if (!sideNav()) slide($("#nav"), "nav");
   navSubs();
 }
@@ -22922,7 +22942,7 @@ function navHides() {
   if (mode !== "window") return;
   // the reader's own order (navorder.js), imported only once there is one
   window.navArrange ? navArrange() : navList("Order").length && import("./navorder.js").then(navHides, () => {});
-  for (const b of $("#nav").querySelectorAll("button[data-view]")) b.hidden = (gatewayMode && GATEWAY_HIDES.includes(b.dataset.view)) || featureHides(b) || navMine().includes(b.dataset.view);
+  for (const b of $("#nav").querySelectorAll("button[data-view]")) b.hidden = gatewayHides(b.dataset.view) || featureHides(b) || navMine().includes(b.dataset.view);
 }
 function applyFeatures(list) {
   if (!Array.isArray(list)) return;

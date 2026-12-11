@@ -3205,6 +3205,38 @@ subscription account, plan and key that answered a request through the
 gateway in the last 30 days, and `last: true` on the latest. It is kept
 in `served.json` beside `providers.json`, so a restart keeps it.
 
+To show what is left of a model's allowance (#9883), match the model to
+its accounts, then each account to its entry in `/v1/magpie/quotas` by
+`pin`. Every entry that is one account or key of this computer's has
+`pin`, the same `"<provider>/<id>"` as `/v1/magpie/accounts` lists and
+`X-Magpie-Account` takes. For a `/v1/models` row, take the accounts of
+`GET /v1/magpie/accounts?models=1` that are `on`, whose `provider` is the
+row's `owned_by` and whose `models` hold the rest of its `id`:
+
+```
+GET /v1/models               → {"id":"codex/gpt-5.5","owned_by":"codex",…}
+GET /v1/magpie/accounts?models=1
+  → {"provider":"codex","id":"acct-1","pin":"codex/acct-1","kind":"account",
+     "user":"a@example.com","plan":"plus","on":true,"models":["gpt-5.5",…]}
+GET /v1/magpie/quotas?kept=1
+  → {"provider":"codex","kind":"subscription","user":"a@example.com",
+     "pin":"codex/acct-1","windows":[{"name":"5 hours","used":38,"remaining":62,
+     "resetsAt":"2026-12-12T15:00:00Z"},{"name":"Weekly","used":59,…}]}
+```
+
+One such account: its entry's `windows` (`used`, `remaining` in percent,
+`resetsAt`) or `balance` is the model's allowance. Several: routing picks
+among them for each request, so the model has no one allowance; list each
+account's, or send `X-Magpie-Account: <pin>` and show that account's
+alone. The accounts are known before the first request; `lastServedAt`
+only says which answered last. Show none for a routing group's name
+(`group/…`, `auto/…`, the user's groups), a key's alias or a bare id
+(which aren't `<provider>/<model>`), a model no account that is on lists,
+and an account no entry has the `pin` of (a remote magpie's card, a card
+two accounts go by). A key held to accounts is told only those of the
+accounts it may use, and none until its owner lets it see quotas (403
+`gateway_key_held`, `magpie gateway-key quotas <id> on`).
+
 Each subscription window there also has the Usage page's whole-window
 estimate (#2333): `holds` (`tokens`, `cost` at API list prices, `priced`)
 reckoned from magpie's own calls through the account since the window
@@ -3932,6 +3964,21 @@ a newer one out, so a slow network doesn't download again before every
 restart. A newer one is downloaded first when it is marked urgent, or when
 the one downloaded was the newest three days ago or more. Every release is on
 [yetone/magpie-releases](https://github.com/yetone/magpie-releases/releases).
+
+A magpie that uses another magpie (a Remote magpie provider, switched on)
+asks it for the file first, at `GET /v1/magpie/update/<sha256>` with its
+key, and downloads it as usual when that one hasn't it, can't be reached in
+10 seconds, stops sending, or sends other bytes. So on a slow network one
+computer downloads a version and the others take it from there. The other
+magpie only gives bytes: the release, its signed `SHA256SUMS` and the
+attestation are still checked as below, and the bytes are held to the
+signed checksum before anything is done with them. It gives only a file of
+its own with that hash: the update it holds for its next restart (the
+macOS app's zip is kept until then), and on Windows and Linux the program
+it runs. Another computer gets it only while magpie is shared on the local
+network and the request carries a gateway key. A Remote magpie reached
+with a client certificate or through magpie's own HTTPS certificate isn't
+asked this way; the update downloads as usual.
 
 
 ### Plugin links

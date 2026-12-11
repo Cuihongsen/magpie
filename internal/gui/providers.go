@@ -1007,9 +1007,14 @@ type gatewayJSON struct {
 	// Lanes are the keys and accounts with requests out or waiting under
 	// a limit on requests at once (#892), by provider#keyid or
 	// provider@account
-	Lanes   map[string]gateway.Lane `json:"lanes,omitempty"`
-	Groups  []gwGroupJSON           `json:"groups"`  // the catalog's routing groups, listed before the models
-	Archive archiveJSON             `json:"archive"` // the request archive's switch, and where it goes
+	Lanes  map[string]gateway.Lane `json:"lanes,omitempty"`
+	Groups []gwGroupJSON           `json:"groups"` // the catalog's routing groups, listed before the models
+	// DecisionGroups are the routing groups of decision models the
+	// gateway answers System One for (provider.ServedDecisionGroups),
+	// which the catalog keeps out: listed after the groups, as System
+	// One's, and offered in its snippets (KaCli on Discord)
+	DecisionGroups []gwGroupJSON `json:"decisionGroups"`
+	Archive        archiveJSON   `json:"archive"` // the request archive's switch, and where it goes
 }
 
 // gwGroupJSON is a routing group as the Gateway view lists it.
@@ -2045,7 +2050,7 @@ func providersState() providersJSON {
 	}
 	s.PluginPartners = pluginPartners()
 	cat, models := provider.CatalogGroups()
-	s.Gateway = gatewayJSON{URL: gateway.URL(), OnNetwork: gateway.OnNetwork(), Models: models, Calls: []gateway.Call{}, Groups: []gwGroupJSON{}}
+	s.Gateway = gatewayJSON{URL: gateway.URL(), OnNetwork: gateway.OnNetwork(), Models: models, Calls: []gateway.Call{}, Groups: []gwGroupJSON{}, DecisionGroups: []gwGroupJSON{}}
 	shared := settings.Shared()
 	s.Gateway.LAN = shared.LAN || s.Gateway.OnNetwork
 	s.ProviderGroups, s.ProviderUngroupedAt, s.ProviderUngroupedFolded = shared.ProviderGroups, shared.ProviderUngroupedAt, shared.ProviderUngroupedFolded
@@ -2077,6 +2082,19 @@ func providersState() providersJSON {
 			}
 		}
 		s.Gateway.Groups = append(s.Gateway.Groups, g)
+	}
+	for _, d := range provider.ServedDecisionGroups() {
+		g := gwGroupJSON{ID: provider.GroupPrefix + d.Group.ID, Name: cmp.Or(d.Group.Name, d.Group.ID), Icons: []string{}, Providers: []string{}}
+		for _, m := range d.Members {
+			if id := m.Provider.ID + "/" + m.Model; !slices.Contains(g.Members, id) {
+				g.Members = append(g.Members, id)
+			}
+			if !slices.Contains(g.Providers, m.Provider.Name) {
+				g.Providers = append(g.Providers, m.Provider.Name)
+				g.Icons = append(g.Icons, m.Provider.Icon) // each provider once, as a chat group's
+			}
+		}
+		s.Gateway.DecisionGroups = append(s.Gateway.DecisionGroups, g)
 	}
 	s.Gateway.Paused = pausedNow()
 	if gw := served.Load(); gw != nil {
@@ -4724,7 +4742,8 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 		writeProvidersJSON(rw, providersState())
 	})
 	// Baidu Qianfan's Token Plan Personal: the console session the user
-	// copied from their browser, the provider's own
+	// copied from their browser, the provider's own, or with ref a key's:
+	// the sign-in of the account that key is of (enocxzlw on X)
 	qianfanOf := func(rw http.ResponseWriter, r *http.Request) (*provider.Provider, bool) {
 		p, err := provider.Find(r.PathValue("id"))
 		if err != nil || !provider.QianfanPlan(*p) {
@@ -4738,14 +4757,20 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 		if !ok {
 			return
 		}
-		var in struct{ Text string }
+		var in struct{ Text, Ref string }
 		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&in); err != nil {
 			fail(rw, err)
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
-		if err := provider.SaveQianfanPaste(p.Via(ctx), p.ID, in.Text); err != nil {
+		var err error
+		if in.Ref != "" {
+			err = provider.SaveQianfanKeyPaste(p.Via(ctx), p.ID, in.Ref, in.Text)
+		} else {
+			err = provider.SaveQianfanPaste(p.Via(ctx), p.ID, in.Text)
+		}
+		if err != nil {
 			fail(rw, err)
 			return
 		}
@@ -4756,7 +4781,18 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 		if !ok {
 			return
 		}
-		if err := provider.SignOutQianfan(p.ID); err != nil {
+		var in struct{ Ref string }
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&in); err != nil && err != io.EOF {
+			fail(rw, err)
+			return
+		}
+		var err error
+		if in.Ref != "" {
+			err = provider.SignOutQianfanKey(p.ID, in.Ref)
+		} else {
+			err = provider.SignOutQianfan(p.ID)
+		}
+		if err != nil {
 			fail(rw, err)
 			return
 		}

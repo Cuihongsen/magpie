@@ -2188,7 +2188,13 @@ is passed on. Every try is a `Try` of one route; one usage row is written
 for the answer. A group classifier of decision models fails over the same
 way (`askDecisionGroup`, `decideRefused` carrying the vendor's status). A
 decision group is kept out of the agents' catalog (`groupEntries`), and a
-conversation asked of it is refused 400 pointing at `/v1/systemone`.
+conversation asked of it is refused 400 pointing at `/v1/systemone`. The
+Gateway page lists the ones a System One request may name now
+(`provider.ServedDecisionGroups`: not hidden or switched off, a member left
+to ask) from `/api/providers`' `gateway.decisionGroups`, after the chat
+groups and marked as System One's (`decideEntry`), and Connect's System One
+snippets offer them (`connectDeciders`; KaCli on Discord: `group/jev` was
+on neither).
 A single decision provider of several keys or accounts (TypeSafe Jev with
 a key out of quota, fflake33 on Discord) is asked the same way, at
 `/v1/systemone` (`serveSystemOne`) and as a classifier (`askClassifier` →
@@ -2803,13 +2809,14 @@ told its own calls and limit alone:
 | `GET /v1/magpie/usage?period=today\|7d\|30d\|all` | the gateway-only usage summary: totals, by model, agent, provider, account and gateway key |
 | `GET /v1/magpie/usage/requests?period=&offset=&limit=` | the complete request log, including calls read from agents' session files, filtered by `day`, `model`, `agent`, `provider`, `account`, `callerKey` (a gateway key's id, an issued one's too), `failed=1`, `retried=1`, `q`, `computer`, `via`; totals, `through`, `direct` and `by` cover every match even with `limit=1` |
 | `GET /v1/magpie/usage/requests?cursor=start\|now\|<next_cursor>&limit=` | the same requests as changes (#6060): `rows` to upsert by stable `id` with `original_ids`, `deleted` ids, `next_cursor`, `has_more`; a cursor it can't resume from is a 400/410 with a `code`, never a gap (see [the request feed](gateway-sessions.md#the-request-feed)) |
-| `GET /v1/magpie/quotas[?kept=1[&holds=0]]` | each subscription's windows; `kept=1` without asking a vendor, `holds=0` without each window's whole (the status lines) |
+| `GET /v1/magpie/quotas[?kept=1[&holds=0]]` | each subscription's windows, each card with its account's `pin` when one account is known to be it (#9883); `kept=1` without asking a vendor, `holds=0` without each window's whole (the status lines) |
 | `GET /v1/magpie/quotas/history?days=&provider=&user=` | what was left of each window over time (45 days at most) |
 | `GET /v1/magpie/limit` | the key's own limits, its `expires`, and `issuerLimits`; a held key's `heldTo`, `models`, `quotas` and `quotaProviders`; `full` for a caller that may use all of magpie |
 | `GET`/`POST /v1/magpie/statusline[?format=json]` | Claude Code's status line, as text or JSON, of the cards `scopeQuotas` tells the key |
 | `GET /v1/magpie/concurrency` | requests in flight per account |
 | `POST`/`GET /v1/magpie/keys`, `DELETE /v1/magpie/keys/{id}` | short-lived keys, above |
 | `POST /v1/magpie/keys/oidc` | an OIDC token traded for a short-lived key, above |
+| `GET /v1/magpie/update/{sum}` | a release's file this magpie has, by its SHA-256, for a magpie that uses it as a Remote magpie and asks here before downloading its update (`update_files.go`, `update.Offered`: the staged update, on macOS the app's zip kept until install, and on Windows and Linux the program it runs; 404 for anything else). The asker holds the bytes to the release's signed checksum (`internal/update/upstream.go`), so nothing here is trusted. `TestUpdateFileOnlyOwnAndWithAKey`, `TestUpdateFromUpstreamTamperedRefused` |
 | `/v1/magpie/admin/…` | the management API: the app's provider, account, gateway-key, account-group and routing-group handlers for a key with `Key.Admin`, below |
 
 ### The management API
