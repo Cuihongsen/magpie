@@ -114,7 +114,9 @@ type Provider struct {
 	// Gemini is the base of Google's Gemini API, or of one that answers as
 	// it does (…/v1beta): models/{model}:streamGenerateContent is asked
 	// under it, with the key in x-goog-api-key, and models under it lists
-	// them (#1346).
+	// them (#1346). A relay's, at a host that isn't Google's, is given the
+	// model in the body too and the key as a Bearer token when it refuses
+	// x-goog-api-key (GeminiRelay, gemini_relay.go, #9764).
 	Gemini string `json:"gemini,omitempty"`
 	// GeminiFilled is that magpie filled Gemini in once, for a provider
 	// at AI Studio's OpenAI-compatible URL (aiStudioNative): a Gemini URL
@@ -1838,8 +1840,10 @@ func save(p Provider, picked bool) error {
 	}
 	i := slices.IndexFunc(f.Providers, func(q Provider) bool { return q.ID == p.ID })
 	var was *Provider
+	var hadCards []string // its keys' cards, before f.Providers[i] is p
 	if i >= 0 {
 		was = &f.Providers[i]
+		hadCards = keyCardsSaved(*was)
 	}
 	p.Models, p.Delisted = goneKeptAside(p, was)
 	p.PickedFrom = listedWith(p, was, picked)
@@ -1868,6 +1872,16 @@ func save(p Provider, picked bool) error {
 	}
 	if err := store(f); err != nil {
 		return err
+	}
+	if was != nil && !slices.Equal(hadCards, keyCardsSaved(p)) {
+		// its keys' plan and balance cards are read again in full next
+		// (an edited provider's balances are), not merged into the ones
+		// read before: merged by a card's refresh, a provider's one card
+		// stayed beside its keys' once it had a second key, and a key
+		// removed, switched off or given a new value kept its card
+		// (smartodoapp on X)
+		forgetPlanQuotas()
+		ForgetBalances()
 	}
 	if p.ID == "claude" {
 		// an account's proxy picked in the editor reaches Claude Code at

@@ -10542,7 +10542,8 @@ function drawEditor(p, presetID) {
         for (const x of row) x.hidden = !src.gemini;
       }
       Object.assign(src, address && movedURLs(draft));
-      ebox.replaceChildren(renderEndpoints(p, src));
+      // its Test asks the form as it stands before a Save too (formtests.js)
+      ebox.replaceChildren(renderEndpoints(p || { id: "" }, src));
     };
     refreshEndpoints();
     ed.append(...row);
@@ -11300,36 +11301,8 @@ function renderEndpoints(p, src) {
     eps.append(e);
   }
   if (p) {
-    const test = testButton(p, t("Test"), t("Send a tiny request through each endpoint"), async () => {
-      for (const s of Object.values(slots)) { s.className = "res wait"; s.textContent = "…"; if (s.nextElementSibling?.classList.contains("copy")) s.nextElementSibling.remove(); }
-      try {
-        const r = await provTest(p.id, asTyped());
-        for (const x of r.results) {
-          const s = slots[x.protocol];
-          if (!s) continue;
-          s.nextElementSibling?.classList.contains("copy") && s.nextElementSibling.remove();
-          if (x.unserved) {
-            // the vendor serves this key nothing on this API (sub2api's
-            // "This group does not allow /v1/messages dispatch"): no fault
-            // of the key, whose models go by its other APIs
-            s.className = "res";
-            s.replaceChildren(el("span", "", t("Not served for this key")));
-            s.title = x.error;
-            continue;
-          }
-          s.className = "res " + (x.ok ? "ok" : "bad");
-          s.replaceChildren();
-          s.append(svg(x.ok ? CHECK : "M4.5 4.5l7 7M11.5 4.5l-7 7", 10, 2));
-          const result = x.ok ? ledTook(x.ms) : testSaid(x);
-          s.append(el("span", "", x.account ? t("Tested {user}: {result}", { user: shownText(p, x.account), result }) : result));
-          s.title = x.ok ? t("model {model}", { model: x.model }) : x.status ? tHint(x.error) : testSaid(x);
-          // a failed test's words can be copied whole, to hand to an agent
-          // (imwritingbugs on X)
-          s.nextElementSibling?.classList.contains("copy") && s.nextElementSibling.remove();
-          if (!x.ok) s.after(copyBtn(x.status ? `${x.status} · ${x.error}` : x.error, t("Error")));
-        }
-      } catch (e) { for (const s of Object.values(slots)) { s.className = "res"; s.textContent = ""; } testErr(e); }
-    });
+    // its run in formtests.js, the Add form's too (p's id none)
+    const test = testButton(p, t("Test"), t("Send a tiny request through each endpoint"), () => import("./formtests.js").then(() => endpointTest(p, slots), statusErr));
     eps.append(test);
   }
   return eps;
@@ -11357,7 +11330,11 @@ function addFormModels(ex) {
   const row = el("div", "detect-row");
   const go = el("button", "text action fetch-models", t("Fetch models"));
   go.title = t("Ask the vendor for its model list with the URL and key typed, to pick from; nothing is saved");
-  row.append(ex, go);
+  // its models tested before the Save, as the editor's are (formtests.js)
+  // with Fetch models, under the field together where it is narrow
+  const btns = el("span", "add-models-acts");
+  btns.append(go, testButton({ id: "" }, t("Test models"), t("Send a tiny request to each model agents see, to find the ones that don't answer"), () => import("./formtests.js").then(() => addFormTest(draw), statusErr)));
+  row.append(ex, btns);
   const out = el("div", "models add-models-list");
   out.hidden = true;
   box.append(row, out);
@@ -11386,6 +11363,9 @@ function addFormModels(ex) {
       if (tell) c.append(tell);
       if (m.name) c.title = m.id;
       c.dataset.model = m.id;
+      // its dot once tested, and a right-click to test it alone (formtests.js)
+      self.addTested?.(c, m.id);
+      c.oncontextmenu = (e) => { e.preventDefault(); import("./formtests.js").then(() => addChipMenu(e, c, m.id, draw), statusErr); };
       c.onclick = (e) => { e.preventDefault(); draft.extra = on ? draft.extra.filter((x) => x !== m.id) : [...draft.extra, m.id]; sync(); draw(); };
       chips.append(c);
       shown++;
@@ -11607,14 +11587,15 @@ const modelTests = {};
 
 const testsOn = {};
 async function provTest(id, body) {
-  const run = Math.random().toString(36).slice(2), ac = new AbortController(), on = testsOn[id] ||= new Map();
+  // of: the form asked for, a new one's (id none) as it is open
+  const run = Math.random().toString(36).slice(2), ac = new AbortController(), on = testsOn[id] ||= new Map(), of = id || editing;
   on.set(run, ac);
   testBtns(id);
   try {
     const r = await api("provider/test", { ...body, id, run }, null, ac.signal);
     const rs = r?.results || r?.keys?.flatMap((k) => k.results);
-    if (editing === id && rs?.some((x) => x.v1)) draft?.onV1?.(rs);
-    if (editing === id) draft?.onKeyRegion?.(rs?.find((x) => x.region)?.region);
+    if (editing === of && rs?.some((x) => x.v1)) draft?.onV1?.(rs);
+    if (editing === of) draft?.onKeyRegion?.(rs?.find((x) => x.region)?.region);
     return r;
   }
   catch (e) { e.stopped = ac.signal.aborted; throw e; }
@@ -13848,7 +13829,7 @@ function renderAccounts(a, p) {
     if (p) pill(laneLimitPill(p, l.user, p.id + "@" + String(l.user).toLowerCase(), shownText(p, l.user)));
     // its credits, as on its Usage card (jojonas_xyz on X)
     if (a.agent === "codex" && !sub?.plugin && !unusable(l)) {
-      const c = creditsRow({ provider: "codex", user: l.user }, "acc-credits");
+      const c = creditsRow({ provider: "codex", user: l.user, windows: quota?.[l.user]?.windows }, "acc-credits");
       if (c) tools.append(c);
     }
     if (a.agent === "codex" && !sub?.plugin && !l.active && (l.accessOnly || !l.lapsed)) {
@@ -18416,6 +18397,8 @@ function creditsRow(q, cls) {
   const say = el("span", "ar-say");
   say.append(el("b", "", t("Use credits:")), document.createTextNode(" " + t(on ? "when its windows run out, so a task goes on" : "no — held when a window runs out")));
   say.title = creditsTitle(on);
+  // unless a cap the user set holds it below 100%, before any are spent
+  if (on) modDraw("creditsHeldSay", () => import("./creditscap.js"), () => creditsHeldSay(q, say));
   row.dataset.user = q.user;
   row.append(say, creditsButton(q));
   if (on) {
@@ -19129,13 +19112,6 @@ function ledHistMedian(h) {
     seen += h[b];
   }
   return sum / 2;
-}
-// a sum's histograms of its replies' own speeds and floors (usage.Rates)
-// with another's counted in, for a row that adds rows up
-function ledRatesPlus(a = {}, b) {
-  const out = { s: { ...a.s }, f: { ...a.f } };
-  for (const k in out) for (const bin in b[k]) out[k][bin] = (out[k][bin] || 0) + b[k][bin];
-  return out;
 }
 // timed replies' tokens a second after their first (usage.Totals.Speed):
 // the median of their own speeds, so a few replies held for minutes before

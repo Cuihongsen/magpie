@@ -659,6 +659,10 @@ type Call struct {
 	// a burst, so it tells no speed
 	Flow  int64  `json:"flow,omitempty"`
 	Error string `json:"error,omitempty"`
+	// CapHeld: the one account a 429 of magpie's own held at the usage
+	// cap set on it (capHeldOne), for the page to say which window, its
+	// use and the cap in the reader's language, as Error can't
+	CapHeld *Weighed `json:"capHeld,omitempty"`
 	// Canceled: the agent canceled the call before it was answered
 	// (usage.CanceledBy), which the page shows as no failure
 	Canceled          bool   `json:"canceled,omitempty"`
@@ -2901,6 +2905,7 @@ func (s *Server) countTokens(w http.ResponseWriter, r *http.Request) {
 		writeError(w, provider.Anthropic, 400, err.Error())
 		return
 	}
+	r = claudeBodySession(r, provider.Anthropic, body)
 	r = withClone(r, provider.Anthropic, body)
 	// counted as it will be sent: its tool exchange mended where it
 	// doesn't pair (tool_blocks_paired.go), without a call naming no
@@ -3163,6 +3168,9 @@ func (s *Server) handle(from provider.Protocol) http.HandlerFunc {
 		// Qoder 1.1.82 and later name no session: the one of its own
 		// session files the request holds the prompts of (qoder_session.go)
 		r = qoderSession(r, from, body)
+		// Claude Code's session as its body names it, in metadata.user_id,
+		// when no header does (claude_user_session.go)
+		r = claudeBodySession(r, from, body)
 		// an agent in Claude Code's headers is named as itself
 		// (claude_clones.go)
 		r = withClone(r, from, body)
@@ -4345,6 +4353,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				msg += ". The conversation stays strictly on that account (Stays: Strict), so magpie doesn't move it to another"
 			}
 			record = cappedRecord(held)
+			call.CapHeld = capHeldOne(held)
 		}
 		if d := time.Until(back); d > 0 {
 			w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
@@ -5228,7 +5237,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				if d := time.Until(back); d > 0 && !kept.sent {
 					w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
 				}
-				call.Status, call.Error = 429, cappedRecord(ws)
+				call.Status, call.Error, call.CapHeld = 429, cappedRecord(ws), capHeldOne(ws)
 				if from == provider.Anthropic && !kept.sent && i == 0 && len(all) == 1 && len(pl.capped) == 0 && len(pl.held) == 0 {
 					msg = quotaResetHint(msg, cappedQuotaResetBack(ws, time.Now()))
 				}
@@ -7743,7 +7752,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	}
 	tries := 0 // the request's tries, as its route lists them
 	s.trace.update(tr, func(t *Route) {
-		t.Done, t.Status, t.Error, t.Millis = true, call.Status, call.Error, call.Millis
+		t.Done, t.Status, t.Error, t.Millis, t.CapHeld = true, call.Status, call.Error, call.Millis, call.CapHeld
 		// the id the agent reads beside the reply, so the session that
 		// keeps it can be found after the fact (dsh's replays)
 		t.ResponseID = call.Usage.ResponseID
@@ -8337,8 +8346,11 @@ func (s *Server) forward(ctx context.Context, p provider.Provider, to provider.P
 	if err == nil && s.refuseThinkingBack(p, to, body, res) {
 		// DeepSeek's model behind a name that doesn't say so, asking for
 		// a tool turn's thinking another model's turn didn't leave
-		// (thinking_back.go): asked once more with it filled in
+		// (thinking_back.go): asked once more with it filled in, the
+		// thinking remembered for its calls first (a conversation moved
+		// to a sibling model, K3.1 Pro to Highspeed, #9211)
 		res.Body.Close()
+		body = s.recalledReasoning(ctx, p, to, model, body)
 		res, err = s.forwardOnce(ctx, p, to, path, body, in)
 	}
 	if err == nil && (res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusBadRequest) && p.Retries() {
@@ -8438,7 +8450,14 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// (#3172); before the user's own fields, which may name one
 		body = withoutAccessPrograms(body)
 	}
-	if to == provider.Gemini && !p.FactoryGemini() {
+	if to == provider.Gemini && p.GeminiRelay() {
+		// a relay's Gemini API is given the model the path names in the
+		// body too: GMI's answered a body naming none "400 Missing model"
+		// (provider/gemini_relay.go, #9764)
+		if m := provider.GeminiPathModel(path); m != "" {
+			body = withFields(body, map[string]any{"model": m})
+		}
+	} else if to == provider.Gemini && !p.FactoryGemini() {
 		// the model is in a Gemini API's and Vertex AI's path
 		// (upstreamPath), as Google's own SDK asks it; Factory's generate
 		// route reads it from the body
@@ -8848,6 +8867,12 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// a vendor that takes the key in x-api-key or Authorization
 		// alone, refusing both (Aloha on Discord): asked again with one
 		res, err = provider.RetryOneAuth(p, req, res, again)
+	}
+	if err == nil && to == provider.Gemini {
+		// a relay's Gemini API that refuses the key in x-goog-api-key
+		// and takes it as a Bearer token (GMI's "401 missing_token",
+		// #9764): asked again with that
+		res, err = provider.RetryGeminiBearer(p, req, res, again)
 	}
 	if err == nil && to == provider.Chat {
 		// a GLM Coding Plan's key at Zhipu's or Z.ai's pay-as-you-go
@@ -13596,13 +13621,16 @@ func developerAsSystem(body []byte) []byte {
 // (to its own gateway, and to everyone else), Pi, Codex, Claude Code,
 // WorkBuddy / CodeBuddy (X-Conversation-ID), DSH (#2505), MiniMax Code
 // (X-Mavis-Session-Id, the id its history folder is named by) and Grok
-// Build (grokSessionHeader). Read through sessionIn, which knows the one
-// request that carries a session's header and is not its turn.
+// Build (grokSessionHeader). Last, magpie's own claudeSessionHeader: the
+// session a Messages body's metadata.user_id names, put there when no
+// header names one (claude_user_session.go). Read through sessionIn,
+// which knows the one request that carries a session's header and is not
+// its turn.
 var sessionHeaders = []string{
 	"x-opencode-session", "x-session-affinity", "x-session-id",
 	"session_id", "session-id", "x-claude-code-session-id",
 	"x-conversation-id", "x-deepseek-harness-session-id",
-	"x-mavis-session-id", grokSessionHeader,
+	"x-mavis-session-id", grokSessionHeader, claudeSessionHeader,
 }
 
 // grokSessionHeader is where Grok Build names its session. A turn's
