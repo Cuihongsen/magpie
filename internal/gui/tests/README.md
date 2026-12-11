@@ -598,6 +598,15 @@ leaving it off; Save posting each changed one by the plugin's provider id
 before the provider, and none switched back. Chromium and WebKit, 1100 and
 420 wide, every language.
 
+`plugin-option-fetch.test.cjs` checks that Fetch models lists by a
+plugin's switches as the editor's form holds them (withtee on X: with
+WorkBuddy's "Free models only" saved on, turning it off and fetching
+listed the free models alone until a Save). The fetch sends the switches
+changed in the form, by key, and none put back as saved; the switch stays
+as the user left it after the redraw; nothing is posted as an option until
+Save. A WorkBuddy moved onto its plugin, Chromium and WebKit, 1100 and 420
+wide, every language.
+
 `plugin-option-words.test.cjs` checks a plugin option in the reader's
 language (plugins#590): its `labels`, `descriptions` and `confirms` by the
 window's language, zh-TW falling back to zh and the rest to the plain
@@ -2694,7 +2703,9 @@ its readings as a line, the least-squares line since the last top-up dashed
 on to zero, "Runs out in 3d at this pace" and the spend a day, a click (or
 Enter) enlarging the plot and another taking it back without moving the
 page, no curve for a key of one reading, and the allowances' Off taking it
-away, in Chinese and English, light and dark. A balance read at zero or
+away, in Chinese and English, light and dark. A key's balance typed by
+hand (TonyRL on Discord) has the same curve, its title naming the balance
+typed less what was spent as well as the one read. A balance read at zero or
 below (nb5p on Discord: ¥-0.03 said to run out in 2 days) says "Used up"
 with its spend a day and no dashes past now, even with a runsOut sent, in
 all five languages at 900px and 380px; `MAGPIE_ASSETS` selects older

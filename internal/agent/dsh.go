@@ -309,6 +309,8 @@ func dshOn(at place, dir, list string, fresh, lead func() string) *Agent {
 			},
 		}},
 	}
+	// which API magpie's models are asked on (dshProtocolField)
+	a.Fields = append(a.Fields, dshProtocolField(at, dir, modern, a.Sync))
 	if genBase(list) == "dsh" {
 		a.Fields = append(a.Fields, dshCompactField(func() bool { return !at.cold && joined() }, list))
 	}
@@ -2755,16 +2757,18 @@ func dshLevelsOn(efforts []string, api string) ([]string, *dshPiLevels) {
 // dshLevels are the thinking levels dsh offers for a catalog model of list
 // on the route it goes on where Gemini's API is not spoken (dshAsked).
 func dshLevels(list, ref string) []string {
-	return dshLevelsWith(list, ref, false)
+	return dshLevelsWith(list, ref, false, "")
 }
 
 // dshLevelsAt are the thinking levels dsh offers for a catalog model in
 // the dsh home holding path, on the route it goes on there.
 func dshLevelsAt(path, ref string) []string {
-	return dshLevelsWith(dshListFor(path), ref, dshSpeaksGemini(path))
+	return dshLevelsWith(dshListFor(path), ref, dshSpeaksGemini(path), dshProtocolPick(path))
 }
 
-func dshLevelsWith(list, ref string, gemini bool) []string {
+// dshLevelsWith is dshLevelsAt for a dsh of list that speaks Gemini's API
+// or doesn't, with the protocol pick picked for it ("" for none).
+func dshLevelsWith(list, ref string, gemini bool, pick string) []string {
 	for _, m := range sharedModels(list) {
 		if m.ID != ref {
 			continue
@@ -2779,6 +2783,10 @@ func dshLevelsWith(list, ref string, gemini bool) []string {
 				}
 			}
 			asked.APIs = dshHeadingAPIs(same)
+		}
+		// on the route of the protocol picked (dshOnPick)
+		if apis, ok := dshPickAPIs(pick); ok {
+			asked.APIs = apis
 		}
 		levels, _ := dshLevelsOn(m.Efforts, dshKindOf(dshRouteOf(asked)).api)
 		return levels
@@ -2899,9 +2907,10 @@ func dshAskedOne(m catalog.Model, gemini bool) catalog.Model {
 }
 
 // dshAsked is models (a copy of magpie's list, written in place) as the
-// dsh home holding path is given them (dshAskedOne).
+// dsh home holding path is given them (dshAskedOne), on the protocol
+// picked for it (dshOnPick).
 func dshAsked(path string, models []catalog.Model) []catalog.Model {
-	return dshAskedAll(models, dshSpeaksGemini(path))
+	return dshOnPick(dshAskedAll(models, dshSpeaksGemini(path)), dshProtocolPick(path))
 }
 
 // dshAskedAll is models (written in place) as a dsh is given them: each
@@ -3644,6 +3653,12 @@ func (r *dshRounds) once() string {
 	if r.done && key == r.last {
 		return ""
 	}
+	if dshHandWired(list) {
+		// nothing here is magpie's to keep: kept as read, the round is
+		// done again once a file changes (a Connect writes them)
+		r.last, r.done = key, true
+		return ""
+	}
 	if models == nil {
 		models = dshAsked(dir, magpieModels(list))
 	}
@@ -3656,6 +3671,23 @@ func (r *dshRounds) once() string {
 		dshKeepRound(dir, list, key)
 	}
 	return trouble
+}
+
+// dshHandWired reports whether the agent whose dsh home a round keeps
+// (dsh, or DS Bot by its list) is one magpie never set up (handWired), as
+// the catalog sync asks before it writes there. A provider the user added
+// by hand in dsh's Models page and named magpie reads as magpie's route,
+// and the round wrote magpie's over it every 30 seconds: its models
+// replaced with magpie's whole list, and its apiKeyEnv, MAGPIE_API_KEY
+// as dsh names the key typed for that route, with magpie's own key name
+// (Howard on Discord: 获取模型列表之后 cordis.patch.yml 会被修改).
+func dshHandWired(list string) bool {
+	home, _ := homes()
+	a := dsh(home)
+	if list == dsbotID {
+		a = dsbot(home)
+	}
+	return a.handWired()
 }
 
 // dshWiredWith is a round's work, with the models it writes the route from.

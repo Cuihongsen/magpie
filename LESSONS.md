@@ -654,6 +654,16 @@ fail on before it lands.**
   red; that found the caller in one run.
 - Seen 1× (2026-12-02).
 
+**An alloc budget's rounds each start from the state the bug needs.**
+- f80fd4585a measured one HasYAML call's TotalAlloc. The code standards
+  ask for the least of several rounds, but repeating the call on one file
+  hides the bug: the old code parsed a second tree on a file's first
+  HasYAML and kept it, so rounds after the first cost 352 B on old and
+  new code alike. 67a22164dc gives each round its own file; the old
+  yaml.go is red at 3.6 MB.
+- Break it by hand with the rounds in place, not only with one round.
+- Seen 1× (2026-12-11).
+
 **A suite's log is kept whole until its reds are named.**
 - 5b12407e8 (10-17) piped a full run through tail, lost which
   internal/gateway test failed at 2559s, and shipped with an unnamed red.
@@ -776,13 +786,21 @@ push.**
   else's tests.
 - Seen 1× (2026-11-11).
 
-**A test that reads a dependency's source needs the dependency on disk.**
+**A test or build step that reads a dependency's source needs the
+dependency on disk.** A runner's module cache is fresh, and holds only what
+that OS's build fetched.
 - 884dbdb2's TestTrayMenuOpenFrameIsWails read Wails' source through
   `go list -m` Dir. CI's fresh module cache hasn't unpacked it, so main was
   red on macOS and ubuntu for ~25 minutes (9b6b9966).
-- Run `go mod download` for it in the test, or keep the bytes it checks in
-  testdata.
-- Seen 1× (2026-10-10).
+- d76f5646dc (12-11) copied Wails and go-toast out of the module cache in
+  build/leandeps.sh for the release builds, and was run on mote, whose
+  cache has both. go-toast is Windows-only, so a mac or Linux runner's
+  cache never had it, and every release's mac and Linux builds stopped:
+  v0.1.6189 to v0.1.6191 never published (#9823, fixed in 36452ae8cc).
+- Run `go mod download` for it in the test or the script, or keep the
+  bytes it checks in testdata. Before tagging a change to the release
+  build, run it with an empty GOMODCACHE on each OS the release builds.
+- Seen 2× (2026-10-10, 2026-12-11).
 
 **A test of a checked-in data file checks that every line reads, never a
 copy of its lines.** A change to the data then runs the tests that read
@@ -956,6 +974,20 @@ the tests run each order it can pick.**
   produce, and test each one with the randomness set by the test.
   -count=N on a random path only shows that a common outcome passed.
 - Seen 1× (2026-12-07).
+
+**What a child process says is kept by the reader that reads it, not by
+a loop that may already have returned.**
+- 531153f250 (12-11) kept the state of Claude Code's printed link in
+  the loop that waits for a sign-in's link. A sign-in that isn't away
+  leaves that loop once it has the opened link, so a printed line read
+  after it was never kept, and a code#state with another sign-in's
+  state was typed into Claude Code instead of refused. Its record ran
+  the package on macOS, where the printed line came first; ubuntu CI
+  went red at 4049a5359e. dc0802b650 keeps it in the output reader.
+- For two lines a process prints, inject a delay before each in turn
+  (a sleep in the reader) and run the tests both ways. A wait that
+  returns on the first of two things leaves the second to someone.
+- Seen 1× (2026-12-11).
 
 **A test leaves process-wide state as it found it, and a red that comes
 only in a shuffled whole-package run is found by that run's seed.**

@@ -513,6 +513,9 @@ type providerJSON struct {
 	// Claude's, the accounts are kept to Claude Code's own sign-in and
 	// serve no request through magpie (myduso on Discord)
 	SwitchOnly bool `json:"switchOnly,omitempty"`
+	// Isolated: Claude's accounts are kept apart from Claude Code's own
+	// sign-in, which magpie neither reads nor switches (#9811)
+	Isolated bool `json:"isolated,omitempty"`
 	// KeptTo: the agent whose own sign-in alone its accounts are kept to
 	// (provider.Provider.KeptToAgent), so it serves no request through
 	// magpie; its row says so in place of its models
@@ -680,6 +683,7 @@ type providerJSON struct {
 	// "Only through routing groups" switched off doesn't bring those back
 	KeptBy   map[string][]string `json:"keptBy,omitempty"`
 	Off      bool                `json:"off"`                // switched off: kept, but agents get none of its models
+	OffUntil *time.Time          `json:"offUntil,omitempty"` // switched off for a while: on again by itself then (provider.SetOffFor)
 	Contexts map[string]int      `json:"contexts,omitempty"` // the windows the user set, "*" for all its models
 	Outputs  map[string]int      `json:"outputs,omitempty"`  // the reply limits the user set (provider.OutputsOf)
 	Compacts map[string]int      `json:"compacts,omitempty"` // where Codex and Claude Code compact on its models (provider.CompactsOf)
@@ -1275,7 +1279,7 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		Ready: p.Ready(), Chosen: p.PicksOf(avail), Agents: make([]providerAgent, 0, len(agents)),
 		CrazyRetry: p.CrazyRetry, CrazyRetryCount: p.CrazyRetryCount,
 		ErrorCooldownSeconds: p.ErrorCooldownSeconds,
-		Fallback:             p.Fallback, Routing: p.Routing, Sink: p.Sink, UseFirst: p.UseFirst, NoStandIn: p.NoStandIn, Affinity: p.Affinity, KeepLogin: p.KeepLogin, KeepLoginAs: p.KeepLoginAs, SwitchOnly: p.SwitchOnly, RestartApp: p.RestartApp, AutoSwitch: p.AutoSwitchOn(), Self: p.SelfAnswered(), KeepSelf: p.KeepSelf, ThisDevice: p.OnThisDevice(), CapStop: p.CapStop, CapCareful: p.CapCareful, Unlisted: p.Unlisted, NoModels: p.ServesNone(), BestInFamily: p.BestInFamily && len(p.Models) == 0 && !p.NoModels, FreeOnly: p.FreeOnly && len(p.Models) == 0 && !p.NoModels, Off: p.Off, Contexts: p.Contexts,
+		Fallback:             p.Fallback, Routing: p.Routing, Sink: p.Sink, UseFirst: p.UseFirst, NoStandIn: p.NoStandIn, Affinity: p.Affinity, KeepLogin: p.KeepLogin, KeepLoginAs: p.KeepLoginAs, SwitchOnly: p.SwitchOnly, Isolated: p.Isolated, RestartApp: p.RestartApp, AutoSwitch: p.AutoSwitchOn(), Self: p.SelfAnswered(), KeepSelf: p.KeepSelf, ThisDevice: p.OnThisDevice(), CapStop: p.CapStop, CapCareful: p.CapCareful, Unlisted: p.Unlisted, NoModels: p.ServesNone(), BestInFamily: p.BestInFamily && len(p.Models) == 0 && !p.NoModels, FreeOnly: p.FreeOnly && len(p.Models) == 0 && !p.NoModels, Off: p.Off, OffUntil: p.OffUntilAt(), Contexts: p.Contexts,
 		MaxConcurrency: p.MaxConcurrency, PluginConcurrency: p.PluginConcurrency(), MaxAccounts: p.MaxAccounts, PluginAccounts: p.PluginAtOnce(), PriceRate: p.PriceRate, KeyPriceRates: p.KeyPriceRates, TopUpRate: p.TopUpRate, RateReadHours: p.RateReadHours, KeyGroupRates: keyGroupRatesOf(p), KeyRateFactors: p.KeyRateFactors, EndpointPriceRates: p.EndpointPriceRates, RateEndpoints: rateEndpointsOf(p), AgentAccounts: p.AgentAccounts,
 		RateWindows: p.RateWindows, RateNow: rateNowOf(p, time.Now()),
 		AccountConcurrency: p.AccountConcurrency, AccountWeights: p.AccountWeights, QueueLimit: p.QueueLimit, QueueWait: p.QueueWait, FirstToken: p.FirstToken, MaxRPM: p.MaxRPM, MaxSessions: p.MaxSessions, MaxImages: p.MaxImages,
@@ -2669,6 +2673,11 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			// Typed, for test and models: the request carries the editor's
 			// form, which is tried as it stands before a Save (see typed)
 			Typed bool `json:"typed"`
+			// PluginOptions, for models: a plugin provider's options as
+			// the editor's form holds them before a Save (only those
+			// changed), which its Fetch models lists by and saves nowhere
+			// (plugin.WithTypedOptions)
+			PluginOptions map[string]bool `json:"pluginOptions"`
 			// Base, for detect: the base URL typed, asked as each API
 			// takes it where the form has no URL of that API's own
 			Base string `json:"base"`
@@ -2684,6 +2693,9 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			// ListOff, for save: Fetch the model list unticked; a save
 			// that leaves it out keeps it
 			ListOff *bool `json:"listOff"`
+			// Hours, for off: switched off for that many hours, then on
+			// again by itself (provider.SetOffFor); none until switched on
+			Hours float64 `json:"hours"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			fail(rw, err)
@@ -3416,12 +3428,13 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 					in.KeepLoginAs = old.KeepLoginAs
 					in.SwitchOnly, in.RestartApp = old.SwitchOnly, old.RestartApp       // switchonly, restartapp
 					in.AutoSwitch, in.AutoSwitchSet = old.AutoSwitch, old.AutoSwitchSet // autoswitch
+					in.Isolated = old.Isolated                                          // isolated
 					in.KeepSelf = old.KeepSelf                                          // keepself
 					in.ThisDevice, in.SyncLocal = old.ThisDevice, old.SyncLocal         // thisdevice
 					in.CapStop, in.CapCareful = old.CapStop, old.CapCareful             // capstop, capcareful
 					in.UseFirst = old.UseFirst                                          // usefirst
 					in.NoStandIn = old.NoStandIn                                        // standin
-					in.Off = old.Off                                                    // and this with off and on
+					in.Off, in.OffUntil = old.Off, old.OffUntil                         // and this with off and on
 					if in.Contexts == nil {
 						in.Contexts = old.Contexts // a save that doesn't say
 					}
@@ -3779,6 +3792,9 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			// are moved to another
 			var err error
 			if moved, err = agent.Reseat(func() error {
+				if r.PathValue("action") == "off" && req.Hours > 0 {
+					return provider.SetOffFor(in.ID, time.Now().Add(time.Duration(req.Hours*float64(time.Hour))))
+				}
 				return provider.SetOff(in.ID, r.PathValue("action") == "off")
 			}); err != nil {
 				fail(rw, err)
@@ -3806,6 +3822,15 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			// straight to OpenAI, or routes them for failover again
 			// (#1907); the agent's config follows at once
 			if err := provider.SetSwitchOnly(in.ID, in.SwitchOnly); err != nil {
+				fail(rw, err)
+				return
+			}
+			agent.SyncCatalogSoon()
+		case "isolated":
+			// Claude's accounts kept apart from Claude Code's own sign-in,
+			// each in a directory of magpie's, or read and switched again
+			// (#9811)
+			if err := provider.SetClaudeIsolated(in.ID, in.Isolated); err != nil {
 				fail(rw, err)
 				return
 			}
@@ -4143,6 +4168,10 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			// its vendor again (plugin.UserRefresh)
 			ctx, cancel := context.WithTimeout(plugin.UserRefresh(r.Context()), 30*time.Second)
 			defer cancel()
+			// the plugin's options as the form has them, not as saved
+			// (withtee on X: "Free models only" turned off, then Fetch
+			// models, still listed the free models alone until a Save)
+			ctx = plugin.WithTypedOptions(ctx, p.PluginProvider(), req.PluginOptions)
 			ask := *p
 			if req.Typed {
 				ask = withCerts(typed(*p, in, req.Proxy, req.InsecureTLS, req.HTTP1), p, req.ClientCert, req.ClientKey, req.ServerCA, req.ServerPin, req.Resolve, req.Addresses)
