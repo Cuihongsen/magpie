@@ -1512,6 +1512,7 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc(MemoryMCPPath, s.memoryMCP)
 	mux.HandleFunc(SessionsMCPPath, s.sessionsMCP)
 	mux.HandleFunc(SettingsMCPPath, s.settingsMCP)
+	mux.HandleFunc(MailboxMCPPath, s.mailboxMCP)
 	mux.HandleFunc(ArtifactsMCPPath, s.artifactsMCP)
 	// an artifact's page and files, in a sandbox of their own (artifacts_mcp.go)
 	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}", s.artifactPage)
@@ -1575,7 +1576,7 @@ var catalogSize stamped[struct{}, int]
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"name": "magpie", "version": Version, "models": catalogSize.get(struct{}{}, func() int { return len(provider.Catalog()) }), "window": Window,
-		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", StatuslinePath, "/v1/magpie/trace", OwnMCPPath, SearchMCPPath, VisionMCPPath, MemoryMCPPath, SessionsMCPPath, SettingsMCPPath, ArtifactsMCPPath, ImageMCPPath, BrowserMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
+		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", StatuslinePath, "/v1/magpie/trace", OwnMCPPath, SearchMCPPath, VisionMCPPath, MemoryMCPPath, SessionsMCPPath, SettingsMCPPath, MailboxMCPPath, ArtifactsMCPPath, ImageMCPPath, BrowserMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
 	// whether this is the magpie that asked (selfproof.go): told to anyone,
 	// as it proves nothing to one without the secret
 	if n := r.URL.Query().Get(SelfParam); n != "" && len(n) <= 128 {
@@ -8558,6 +8559,10 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// StepFun's step-5 asked for its reasoning where Chat clients
 		// read it, unless the client or the user's fields chose (#8408)
 		body = p.WithStepFunReasoningFormat(extra, to)
+		// an OpenAI reasoning model's sampling, which it takes at effort
+		// none alone, left out where OpenAI's rules run
+		// (reasoning_sampling.go, #6388, #7867)
+		body = openAIReasoningSampling(p, to, body)
 		// Ark's Flex tier, which the provider is set to, where the body
 		// names no tier of its own (ark_flex.go)
 		body = s.withArkFlex(ctx, p, to, path, body)
@@ -9465,8 +9470,8 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		body = s.withoutRefused(p.ID, proto, body)
 	}
 	// a sampling parameter the model turned away by name before, on any
-	// API (samplingFields)
-	if drop := s.samplingTurnedAway(p.ID, model); len(drop) > 0 {
+	// API, at this turn's reasoning (samplingFields)
+	if drop := s.samplingTurnedAway(p.ID, model, samplingClass(bodyEffort(proto, body))); len(drop) > 0 {
 		body = withoutFields(body, drop...)
 	}
 	// a member of Codex's passthrough the upstream turned away before
@@ -9527,6 +9532,10 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// thinking level, never a budget (gemini_level_body.go), and the log
 	// says the level that went (noteWireLevel, #7400)
 	body = geminiLevelBody(p, proto, model, body)
+	// and a Gemini 4 on Gemini's own API a level for the budget its
+	// client named, Antigravity CLI's -1 among them (gemini_budget_level.go,
+	// #9964)
+	body = geminiBudgetAsLevel(p, proto, model, upstream, body, !s.fits(p.ID, budgetRefused(model), proto))
 	noteRelayedGemini(r.Context(), proto, model)
 	// a Grok subscription is given Codex's namespaced functions flat
 	// (grokBody), and Zed's plugin likewise (ZedBody); a call to one goes
@@ -9591,6 +9600,23 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			}
 			if !bytes.Equal(bare, body) {
 				body = bare
+				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
+					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+				}
+			}
+		}
+	}
+	if res.StatusCode == http.StatusBadRequest && (proto == provider.Gemini || proto == provider.Chat) && (bodyHas(body, "hinkingBudget") || bodyHas(body, "hinking_budget")) {
+		// a budget a model whose id names no generation turned away
+		// (budgetRefusal): asked again once at a level, and so from then
+		// on (gemini_budget_level.go)
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+		res.Body.Close()
+		res.Body = io.NopCloser(bytes.NewReader(b))
+		if budgetRefusal.Match(b) {
+			if next := geminiBudgetAsLevel(p, proto, model, upstream, body, true); !bytes.Equal(next, body) {
+				s.markUnfit(p.ID, budgetRefused(model), proto)
+				body = next
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
 					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
 				}
@@ -9792,7 +9818,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		fs := refusedOptional(res.StatusCode, b, body)
 		// and a sampling parameter the model turned away by name (Copilot's
 		// Auto pick, plugins#2053), remembered for the model alone
-		ss := refusedSampling(res.StatusCode, b, body)
+		ss := withReasoningSampling(p, proto, body, refusedSampling(res.StatusCode, b, body))
 		fs = append(fs, ss...)
 		// and an earlier turn's thinking sent back inside messages, which
 		// DeepSeek and Kimi want and a stricter vendor turns away (#494)
@@ -9962,7 +9988,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		}
 		for _, f := range fs {
 			if slices.Contains(ss, f) {
-				f = samplingFieldRefused(f, model)
+				f = samplingFieldRefused(f, model, samplingClass(bodyEffort(proto, body)))
 			}
 			refused = append(refused, f)
 		}
@@ -11162,7 +11188,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		} else if req.Format != nil && to != provider.Anthropic && !s.fits(p.ID, schemaRefused(model), to) {
 			req = req.asObject()
 		}
-		if drop := s.samplingTurnedAway(p.ID, model); len(drop) > 0 && (req.Temp != nil || req.TopP != nil) {
+		if drop := s.samplingTurnedAway(p.ID, model, samplingClass(req.Effort)); len(drop) > 0 && (req.Temp != nil || req.TopP != nil) {
 			// a sampling parameter the model turned away by name before
 			// (samplingFields)
 			r := *req
@@ -11505,13 +11531,13 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			req = &r
 			continue
 		}
-		if ss := refusedSampling(res.StatusCode, b, body); len(ss) > 0 {
+		if ss := withReasoningSampling(p, to, body, refusedSampling(res.StatusCode, b, body)); len(ss) > 0 {
 			// a sampling parameter the model turns away by name (Copilot's
 			// Auto pick, plugins#2053): asked again without it, and so
 			// from then on for this model alone (samplingFields)
 			log.Printf("gateway: %s turned away %s for %s (%d); sent without it from now on", p.ID, strings.Join(ss, ", "), model, res.StatusCode)
 			for _, f := range ss {
-				s.markUnfit(p.ID, samplingFieldRefused(f, model), to)
+				s.markUnfit(p.ID, samplingFieldRefused(f, model, samplingClass(req.Effort)), to)
 			}
 			continue
 		}
@@ -12084,24 +12110,35 @@ var samplingFields = []string{"temperature", "top_p"}
 
 // refusedSampling lists the sampling fields an upstream turned body away
 // for as unsupported, read as refusedOptional reads the optional ones: a
-// value's refusal ("Unsupported value: 'temperature' does not support 0")
-// is not one.
+// value's refusal ("'1.5' is not supported for 'temperature'", #9114) is
+// not one. A field the model takes at its default value alone ("Only the
+// default (1) value is supported", #7867) is: without it the model runs
+// at that default (onlyDefaultRefused).
 func refusedSampling(status int, msg, body []byte) []string {
-	return refusedFields(status, msg, body, samplingFields)
+	out := refusedFields(status, msg, body, samplingFields)
+	for _, f := range onlyDefaultRefused(status, msg, body) {
+		if !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // samplingFieldRefused is the name a model's refusal of a sampling field
-// is remembered under in unfit.
-func samplingFieldRefused(field, model string) string { return "sampling " + field + "\x00" + model }
+// is remembered under in unfit, at the reasoning the turn asked for
+// (samplingClass): OpenAI's reasoning models take it at effort none.
+func samplingFieldRefused(field, model, class string) string {
+	return "sampling " + field + "\x00" + model + "\x00" + class
+}
 
 // samplingTurnedAway lists the sampling fields model turned away on the
-// provider before, on whichever API: the field is the model's, not the
-// API's.
-func (s *Server) samplingTurnedAway(providerID, model string) []string {
+// provider before, on whichever API, at a turn of class's reasoning: the
+// field is the model's, not the API's.
+func (s *Server) samplingTurnedAway(providerID, model, class string) []string {
 	var out []string
 	for _, f := range samplingFields {
 		for _, proto := range []provider.Protocol{provider.Chat, provider.Responses, provider.Anthropic} {
-			if !s.fits(providerID, samplingFieldRefused(f, model), proto) {
+			if !s.fits(providerID, samplingFieldRefused(f, model, class), proto) {
 				out = append(out, f)
 				break
 			}
@@ -12469,13 +12506,19 @@ func parseTranslated(p provider.Provider, from, to provider.Protocol, body []byt
 			body = withoutDeferredTools(body)
 		}
 	}
+	// a Messages request rebuilt for a Messages upstream keeps what the IR
+	// has no words for (Claude Code's deferred tools, its system's blocks),
+	// as the relayed request does (Request.asSent, #9906); a request for
+	// any other API is flattened as before. DeepSeek's own API had its
+	// deferred tools taken out above, and is built as before.
+	asSent := from == provider.Anthropic && to == provider.Anthropic && !keepServer
 	if from == provider.Anthropic && to == provider.Anthropic && bodyHasBytes(body, cacheControlField) {
-		if req, err := readAnthropicOpts(body, true, false, advised, keepServer); err == nil {
+		if req, err := readAnthropicOpts(body, true, false, advised, keepServer, asSent); err == nil {
 			return afterParse(from, body, req)
 		}
 	}
-	if (advised || keepServer) && from == provider.Anthropic {
-		req, err := readAnthropicOpts(body, false, false, advised, keepServer)
+	if (advised || keepServer || asSent) && from == provider.Anthropic {
+		req, err := readAnthropicOpts(body, false, false, advised, keepServer, asSent)
 		if err != nil {
 			return nil, err
 		}

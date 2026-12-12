@@ -453,14 +453,6 @@ function status(msg, kind = "", ms = kind === "err" ? 8000 : 3500) {
   s.onmouseleave = () => end(2000);
   end(statusShown(msg, ms));
 }
-// listChangeSaid: how a fetched list differs from the one before (provider.ListChange), none on a first fetch
-function listChangeSaid(c) {
-  if (!c) return [];
-  const a = c.added?.length || 0, d = c.removed?.length || 0, out = [];
-  if (a) out.push(t(a === 1 ? "1 new model" : "{n} new models", { n: a }));
-  if (d) out.push(t(d === 1 ? "1 fewer model" : "{n} fewer models", { n: d }));
-  return out.length ? out : [t("same as last time")];
-}
 // as long as a long one takes to read, 15s at most (water5433), and while the pointer is on it
 function statusShown(msg, ms) { return Math.max(ms, Math.min(msg.length * 80, 15000)); }
 
@@ -673,15 +665,23 @@ function renderAgents() {
         if (ev.target.closest(".ag-open, .ag-handle, .ag-fix, .ag-show")) return;
         const open = panelOpenAgent !== a.id;
         panelOpenAgent = open ? a.id : null;
-        // the panel's edge moves with the rows, on their curve
-        let grow = open ? openBox.querySelector(".ag-body").offsetHeight : 0;
-        for (const r of $("#agents").querySelectorAll(".row.agent.open")) {
-          grow -= r.querySelector(".ag-in")?.offsetHeight || 0;
+        const was = [...$("#agents").querySelectorAll(".row.agent.open")];
+        for (const r of was) {
           r.classList.remove("open");
           r.setAttribute("aria-expanded", "false");
         }
         row.classList.toggle("open", open);
         row.setAttribute("aria-expanded", String(open));
+        // the panel's edge moves with the rows, on their curve: from each
+        // box's height as fit reads it now to where it ends. Read after the
+        // change, since a box that closes at once (no transition, as under
+        // reduced motion) is gone from the page already, and counting it
+        // off again left the panel at its least (ALL on Discord)
+        let grow = 0;
+        for (const r of new Set([...was, row])) {
+          const now = r.querySelector(".ag-in")?.offsetHeight || 0;
+          grow += (r.classList.contains("open") ? r.querySelector(".ag-body")?.offsetHeight || 0 : 0) - now;
+        }
         fit(grow, open ? ROW_OPEN : ROW_CLOSE);
         const settle = (ev) => {
           if (ev.target !== openBox || ev.propertyName !== "grid-template-rows") return;
@@ -6269,6 +6269,9 @@ async function loadProvidersNow() {
   // than this read
   if (kept && providers !== kept) return;
   providers = next;
+  // a list read fresh, not one kept from the run before: what is new in
+  // it is told from the first record of it (modelsSeen, newmodels.js)
+  modDraw("seeModels", () => import("./newmodels.js"), () => seeModels(providers.providers || []));
   renderSideGw(providers.gateway);
   // a reload's provider may be gone since
   if (typeof editing === "string" && !providers.providers.some((p) => p.id === editing)) editing = null;
@@ -9442,11 +9445,13 @@ function edAlignAt(n) {
 }
 const edAligned = (n) => (edAlign.observe(n), n);
 // frame holds an editor's head and its buttons still while the fields
-// between them scroll.
+// between them scroll. A placeholder (a Comment) a lazy module fills goes
+// with the fields, so its rows land in the body's grid, not between the
+// head and the body (LOYSoLuI4PG4WlN on X: a Remote magpie's Model names).
 function frame(ed) {
   if (!ed.matches(".editor") || ed.querySelector(":scope > .ebody")) return;
   const body = el("div", "ebody");
-  body.append(...[...ed.children].filter((c) => !c.matches(".ehead, .bar")));
+  body.append(...[...ed.childNodes].filter((c) => !c.matches?.(".ehead, .bar")));
   ed.querySelector(":scope > .bar") ? ed.querySelector(":scope > .bar").before(body) : ed.append(body);
   ed.classList.add("framed");
 }
@@ -11863,8 +11868,12 @@ function renderModels(p) {
     chips.replaceChildren();
     const f = (q?.value || "").trim().toLowerCase();
     let shown = 0, hidden = 0, unpicked = 0;
-    // Picked only, unfiltered: the picks alone (unpickedShown)
+    // Picked only, unfiltered: the picks alone (unpickedShown), and those
+    // new to the user, marked (freshModels in newmodels.js, which Providers
+    // loads, drawn again if it isn't yet; Usage only routes none of them)
     const picksOnly = draft.chosen[0] && !f && unpickedShown !== p.id && !decideOnly(p);
+    if (!self.freshModels) modDraw("freshModels", () => import("./newmodels.js"), () => chips.isConnected && draw());
+    const fresh = new Set(!self.freshModels || !draft.chosen[0] && draft.none && !draft.picking ? [] : freshModels(p, draft.chosen).map((m) => m.id));
     // none picked: what the vendor's list serves is drawn as served (#614,
     // #1818), none after Select none
     const served = draft.chosen[0] || draft.picking || decideOnly(p) || draft.none ? new Set() : new Set(dashed());
@@ -11880,12 +11889,13 @@ function renderModels(p) {
       const on = draft.chosen.includes(m.id);
       if (f && !m.id.toLowerCase().includes(f) && !(m.name || "").toLowerCase().includes(f) && !(m.default || "").toLowerCase().includes(f)) continue;
       // past the first 80 only the picked are drawn, till the rest are asked for (#685)
-      if (picksOnly && !on) { unpicked++; continue; }
-      if (shown >= 80 && !f && !showAll && !on) { hidden++; continue; }
+      if (picksOnly && !on && !fresh.has(m.id)) { unpicked++; continue; }
+      if (shown >= 80 && !f && !showAll && !on && !fresh.has(m.id)) { hidden++; continue; }
       const off = m.disabled;
       const c = el("button", "mchip pick" + (on ? " on" : served.has(m.id) ? " auto" : "") + (noAPI(m) || off ? " noapi" : ""));
       c.dataset.model = m.id; // the Routing page's model names lead here
       c.append(el("span", "", m.name && m.name !== m.id ? m.name : m.id));
+      if (fresh.has(m.id)) c.append(el("span", "badge new", t("New")));
       if (off) c.append(el("span", "badge", t("disabled")));
       const tell = tellTag(rawId(m) || tells.get(m.id));
       if (tell) c.append(tell);
@@ -11913,6 +11923,7 @@ function renderModels(p) {
       if (m.default) c.title = `${m.id} · ${m.default}`;
       else if (m.name && m.name !== m.id) c.title = m.id;
       if (free) c.title = (c.title || m.id) + " · " + freeWhy(m.free, m.zero);
+      if (fresh.has(m.id)) c.title = (c.title || m.id) + "\n" + t("New in the vendor's list since your last Save");
       if (noAPI(m)) c.title = (c.title || m.id) + "\n" + t("{p} has no URL for the API its list serves it on ({apis}), so agents aren't offered it. Add that URL, or set the API it is asked on in Model settings.", { p: p.name, apis: (apiNow(m.id) ? [apiNow(m.id)] : m.auto || []).map(apiLabel).join(" · ") });
       if (off) c.title = (c.title || m.id) + "\n" + t("Disabled in Settings › Models ({pattern}): refused on every route", { pattern: off });
       if (served.has(m.id)) c.title = (c.title || m.id) + "\n" + t(draft.unlisted ? "Routing groups use it: none are picked, so the vendor's list is used" : "Agents see it: none are picked, so the vendor's list is used") + "\n" + t("Click to pick just this model");
@@ -12495,11 +12506,13 @@ function renderModels(p) {
       // (withtee on X: "Free models only" turned off still listed the
       // free models alone until a Save)
       const r = await api("provider/models", { ...asTyped(), ...(draft?.pluginOptions ? { pluginOptions: draft.pluginOptions } : {}), id: p.id });
-      // and how it differs from the list before, a second longer to read it (chen on Discord)
-      const said = [t("{p}: {n} models", { p: p.name, n: r.count }), ...listChangeSaid(r.change)].join(" · ");
-      status(said, "ok", statusShown(said, 3500) + 1000);
       // picks the vendor dropped leave this editor's draft too, or Save put them back
       if (r.dropped?.length && editing === p.id && draft) draft.chosen = draft.chosen.filter((x) => !r.dropped.includes(x));
+      // and how it differs from the list before, a second longer to read it (chen on Discord),
+      // with the models in it new to the user and not picked (canlee886 on X)
+      await import("./newmodels.js");
+      const said = [t("{p}: {n} models", { p: p.name, n: r.count }), ...fetchSaid(r, editing === p.id && draft?.chosen)].join(" · ");
+      status(said, "ok", statusShown(said, 3500) + 1000);
       // the redraw keeps the draft and its picks (#464)
       await loadProviders();
     } catch (e) { statusErr(e); refresh.classList.remove("busy"); }
@@ -15936,6 +15949,8 @@ async function providerAction(action, body, okMsg, base = "provider/") {
   try {
     const was = editing;
     providers = await api(base + action, body);
+    // a saved one's models are seen: none of them new once saved (modelsSeen)
+    if (action === "save") self.seeModels?.((providers.providers || []).filter((x) => x.id === body.id), true);
     dropSigningIn(was); // saved or removed, the editor takes its sign-in with it
     editing = null;
     draft = null;
@@ -19110,12 +19125,15 @@ function quotaWindows(sub) {
       r.lastChild.textContent += " ·";
       r.append(" ", pace);
     }
-    // credits that run out before then, or with no reset at all
+    // credits that run out before then, or with no reset at all; amber,
+    // as a pace over is, once they go within a week (百威 on Discord):
+    // further off it is the line every credit card carries, not a warning
     const out = runsOutText(w);
     if (out) {
       if (!r) quota.append(r = el("div", "quota-reset"));
       else r.append(" · ");
-      r.append(el("span", "", out + " ·"), " ", el("span", "", untilText(new Date(w.runsOutAt))));
+      const at = new Date(w.runsOutAt), lapse = "quota-lapse" + (at - Date.now() < 7 * 864e5 ? " soon" : "");
+      r.append(el("span", lapse, out + " ·"), " ", el("span", lapse, untilText(at)));
       quota.title = tipLines(quota.title, runsOutText(w, (at) => at.toLocaleString(intlLang())));
     }
     // what the whole window holds, by what magpie routed in it (Chiao), on
@@ -21627,9 +21645,10 @@ function renderRedact(s, keep) {
   if (window.hideAccounts) rowIn(share, t("Hide accounts"), t("Email addresses, account names, and the addresses you gave providers are blurred on every page, for a screenshot to share"),
     onOff(window.hideAccounts.on(), (on) => { window.hideAccounts.set(on); renderSettings(); }));
   // what the last requests said, on Routing and Gateway (llxth1 on X);
-  // off, the gateway keeps none of it (gateway/request_text.go)
+  // off, the gateway keeps none of it (gateway/request_text.go). In
+  // gateway mode off unless turned on here (TuChuan9527 on X)
   rowIn(share, t("Show request content"), t("What the last requests said, on the Routing and Gateway pages, kept in memory only. Off, magpie keeps none of it"),
-    onOff(!s.hideRequestText, (on) => savePrefs({ ...keep, hideRequestText: !on }))).id = "hideRequestTextRow";
+    onOff(!s.requestTextHidden, (on) => savePrefs({ ...keep, hideRequestText: !on, showRequestText: on }))).id = "hideRequestTextRow";
   rowIn(share, t("Turn off telemetry for all agents"), t("Over each agent's own Telemetry switch, an agent found later too"),
     onOff(s.agentTelemetryOff, (off) => writingPrefs(api("settings/agent-telemetry", { off })).then((ns) => {
       prefs = state.settings = ns;

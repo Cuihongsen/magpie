@@ -2,6 +2,9 @@
 // kernel adds them to i18n.js's (magpie.strings).
 magpie.strings({
   zh: {
+    "Pin to top": "置顶",
+    "{name} pinned": "已置顶 {name}",
+    "{name} unpinned": "已取消置顶 {name}",
     "Restore magpie's auto-discovered group": "恢复成 magpie 自动发现",
     "Restore {name} to magpie's auto-discovered group?": "把 {name} 恢复成 magpie 自动发现？",
     "Your changes are replaced by the group magpie finds now, which follows what it finds again. History keeps your version to go back to.": "你的修改会换成 magpie 现在自动发现的组，之后它会再随 magpie 的发现更新。历史记录里保留着你的版本，可以随时恢复。",
@@ -318,6 +321,7 @@ magpie.strings({
     "No failed request in this list": "当前列表中没有失败的请求",
     "View usage": "查看用量",
     "magpie keeps the request and response of only the last 40 requests, until it quits. To keep every request's, turn on Request archive at the top of Usage › Requests.": "magpie 只保留最近 40 个请求的请求体和响应体，且退出后不再保留。要保留每个请求的，请在「用量 › 请求」顶部打开「请求存档」。",
+    "magpie keeps the request and response of only the last 40 requests, until it quits.": "magpie 只保留最近 40 个请求的请求体和响应体，且退出后不再保留。",
     "magpie keeps the request and response of only the last 40 requests, until it quits. Request archive is on, but this request isn't in it: it was made while the archive was off, or it couldn't be saved.": "magpie 只保留最近 40 个请求的请求体和响应体，且退出后不再保留。「请求存档」已开启，但存档里没有这个请求：它是在存档关闭时发出的，或者没能保存下来。",
     "Routing history for this request is no longer available.": "此请求的路由历史已不可用。",
     "Token breakdown": "Token 明细",
@@ -1081,6 +1085,9 @@ magpie.strings({
     "Reasoning maps": "推理档位映射",
   },
   "zh-TW": {
+    "Pin to top": "置頂",
+    "{name} pinned": "已置頂 {name}",
+    "{name} unpinned": "已取消置頂 {name}",
     "Restore magpie's auto-discovered group": "恢復成 magpie 自動發現",
     "Restore {name} to magpie's auto-discovered group?": "把 {name} 恢復成 magpie 自動發現？",
     "Your changes are replaced by the group magpie finds now, which follows what it finds again. History keeps your version to go back to.": "你的修改會換成 magpie 現在自動發現的組，之後它會再隨 magpie 的發現更新。歷史記錄裡保留著你的版本，可以隨時恢復。",
@@ -1407,6 +1414,7 @@ magpie.strings({
     "No failed request in this list": "目前列表中沒有失敗的請求",
     "View usage": "檢視用量",
     "magpie keeps the request and response of only the last 40 requests, until it quits. To keep every request's, turn on Request archive at the top of Usage › Requests.": "magpie 只保留最近 40 個請求的請求體和回應體，且結束後不再保留。要保留每個請求的，請在「用量 › 請求」頂部開啟「請求存檔」。",
+    "magpie keeps the request and response of only the last 40 requests, until it quits.": "magpie 只保留最近 40 個請求的請求體和回應體，且結束後不再保留。",
     "magpie keeps the request and response of only the last 40 requests, until it quits. Request archive is on, but this request isn't in it: it was made while the archive was off, or it couldn't be saved.": "magpie 只保留最近 40 個請求的請求體和回應體，且結束後不再保留。「請求存檔」已開啟，但存檔裡沒有這個請求：它是在存檔關閉時發出的，或者沒能儲存下來。",
     "Routing history for this request is no longer available.": "此請求的路由歷史已不可用。",
     "Token breakdown": "Token 明細",
@@ -2160,6 +2168,9 @@ magpie.strings({
     "Reasoning maps": "推理檔位映射",
   },
   ja: {
+    "Pin to top": "先頭にピン留め",
+    "{name} pinned": "{name} をピン留めしました",
+    "{name} unpinned": "{name} のピン留めを外しました",
     "Restore magpie's auto-discovered group": "magpie の自動作成に戻す",
     "Restore {name} to magpie's auto-discovered group?": "{name} を magpie の自動作成に戻しますか？",
     "Your changes are replaced by the group magpie finds now, which follows what it finds again. History keeps your version to go back to.": "変更は magpie がいま見つけるグループに置き換わり、以後は再び magpie の検出に合わせて更新されます。あなたの版は履歴に残り、いつでも戻せます。",
@@ -2474,6 +2485,7 @@ magpie.strings({
     "No failed request in this list": "この一覧に失敗したリクエストはありません",
     "View usage": "使用量を表示",
     "magpie keeps the request and response of only the last 40 requests, until it quits. To keep every request's, turn on Request archive at the top of Usage › Requests.": "magpie はリクエスト本文とレスポンス本文を直近 40 件のリクエストぶんだけ、終了するまで保持します。すべてのリクエストのものを残すには、「使用量 › リクエスト」の上部で「リクエストアーカイブ」をオンにしてください。",
+    "magpie keeps the request and response of only the last 40 requests, until it quits.": "magpie はリクエスト本文とレスポンス本文を直近 40 件のリクエストぶんだけ、終了するまで保持します。",
     "magpie keeps the request and response of only the last 40 requests, until it quits. Request archive is on, but this request isn't in it: it was made while the archive was off, or it couldn't be saved.": "magpie はリクエスト本文とレスポンス本文を直近 40 件のリクエストぶんだけ、終了するまで保持します。「リクエストアーカイブ」はオンですが、このリクエストはアーカイブにありません。アーカイブがオフのときに送られたか、保存できませんでした。",
     "Routing history for this request is no longer available.": "このリクエストのルーティング履歴は利用できなくなりました。",
     "Token breakdown": "トークン内訳",
@@ -3239,6 +3251,9 @@ magpie.strings({
     "Reasoning maps": "推論レベルの対応",
   },
   de: {
+    "Pin to top": "Oben anheften",
+    "{name} pinned": "{name} angeheftet",
+    "{name} unpinned": "{name} nicht mehr angeheftet",
     "Restore magpie's auto-discovered group": "Auf die von magpie gefundene Gruppe zurücksetzen",
     "Restore {name} to magpie's auto-discovered group?": "{name} auf die von magpie gefundene Gruppe zurücksetzen?",
     "Your changes are replaced by the group magpie finds now, which follows what it finds again. History keeps your version to go back to.": "Deine Änderungen werden durch die Gruppe ersetzt, die magpie jetzt findet, und sie folgt wieder dem, was magpie findet. Der Verlauf behält deine Version, damit du zurückkehren kannst.",
@@ -3553,6 +3568,7 @@ magpie.strings({
     "No failed request in this list": "Keine fehlgeschlagene Anfrage in dieser Liste",
     "View usage": "Nutzung anzeigen",
     "magpie keeps the request and response of only the last 40 requests, until it quits. To keep every request's, turn on Request archive at the top of Usage › Requests.": "magpie behält Anfrage und Antwort nur der letzten 40 Anfragen, bis es beendet wird. Um sie für jede Anfrage zu behalten, schalte oben unter Nutzung › Anfragen das Anfragearchiv ein.",
+    "magpie keeps the request and response of only the last 40 requests, until it quits.": "magpie behält Anfrage und Antwort nur der letzten 40 Anfragen, bis es beendet wird.",
     "magpie keeps the request and response of only the last 40 requests, until it quits. Request archive is on, but this request isn't in it: it was made while the archive was off, or it couldn't be saved.": "magpie behält Anfrage und Antwort nur der letzten 40 Anfragen, bis es beendet wird. Das Anfragearchiv ist an, aber diese Anfrage ist nicht darin: Sie kam, während das Archiv aus war, oder konnte nicht gespeichert werden.",
     "Routing history for this request is no longer available.": "Der Weiterleitungsverlauf dieser Anfrage ist nicht mehr verfügbar.",
     "Token breakdown": "Token-Aufschlüsselung",
