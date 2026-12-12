@@ -3513,6 +3513,39 @@ the run, `MAGPIE_ASSETS` points the style sheet test at older assets, and
 node --test internal/gui/tests/label-ink.test.cjs
 ```
 
+`control-ink-middle.test.cjs` covers his next words on X, 「有些控件裏仍然
+向上偏」: in Copilot's editor and the top navigation, under the same test
+font, the capitals of every choice (`.opt`), text button, model chip,
+context pick, plan pill and tick sit within 1.2px of their box's middle (a
+tick: its checkbox's). The words are trimmed to their capitals and
+baseline (`text-box` in app.css), and a box sized by its padding gets the
+trimmed part back (`--trim`). So it also checks that no control changes
+size: each is as tall as with the trim taken away, in the test font and the
+system's, in the editor and on every page `app-pages.cjs` visits. Every
+language, the window and a phone's browser, Chromium and WebKit.
+`MAGPIE_GUI_ASSETS` (the editor) and `MAGPIE_ASSETS` (the pages) select
+older assets to see it fail, and `LANGS` and `BROWSER` narrow the run.
+
+```sh
+node --test internal/gui/tests/control-ink-middle.test.cjs
+```
+
+## A field typed in stays put
+
+`modal-field-holds.test.cjs` covers CattenLinger's recording on X (KDE,
+Wayland): typing a proxy address at the foot of Copilot's editor moved the
+fields up by steps with each key. The page here has no scroll anchoring,
+as WebKitGTK has none. Typing in the proxy field, a scroll no one asked for
+is put back within 1px, and three redraws of the editor leave the field
+where it was, focused, with what was typed in it. The reader's wheel still
+scrolls the fields and Tab still moves on. Every language, his window's
+size (655x771) and a phone's browser, Chromium and WebKit.
+`MAGPIE_GUI_ASSETS` selects older assets to see it fail.
+
+```sh
+node --test internal/gui/tests/modal-field-holds.test.cjs
+```
+
 ## Controls laid out whole
 
 `button-text-center.test.cjs` walks Plugins, Library, Usage (its cards
