@@ -191,15 +191,24 @@ func decode(data string) (decoded, error) {
 	case "webp":
 		img, err = webp.Decode(bytes.NewReader(b))
 	case "gif":
-		var g *gif.GIF
-		if g, err = gif.DecodeAll(bytes.NewReader(b)); err == nil {
-			if len(g.Image) != 1 {
-				return decoded{}, errors.New("it is an animated GIF")
+		// Its frames are counted before any is decoded, and only the first
+		// is: each frame is as large as the GIF may be, and a few KB of
+		// LZW make one, so decoding all of an animated GIF's frames to
+		// refuse it would hold gigabytes for a small image.
+		switch gifFrames(b) {
+		case 0:
+			return decoded{}, errors.New("its gif can't be read")
+		case 2:
+			return decoded{}, errors.New("it is an animated GIF")
+		}
+		if img, err = gif.Decode(bytes.NewReader(b)); err == nil {
+			p, ok := img.(*image.Paletted)
+			if !ok {
+				return decoded{}, errors.New("its gif can't be read")
 			}
-			img = g.Image[0]
-			if p := g.Image[0]; p.Rect != image.Rect(0, 0, g.Config.Width, g.Config.Height) {
+			if p.Rect != image.Rect(0, 0, cfg.Width, cfg.Height) {
 				// a frame smaller than its GIF: read on the GIF's canvas
-				full := image.NewPaletted(image.Rect(0, 0, g.Config.Width, g.Config.Height), p.Palette)
+				full := image.NewPaletted(image.Rect(0, 0, cfg.Width, cfg.Height), p.Palette)
 				draw.Draw(full, p.Rect, p, p.Rect.Min, draw.Src)
 				img = full
 			}
@@ -209,6 +218,59 @@ func decode(data string) (decoded, error) {
 		return decoded{}, fmt.Errorf("its %s can't be read: %w", format, err)
 	}
 	return decoded{img: img, format: format}, nil
+}
+
+// gifFrames is how many frames GIF b has, read from its blocks without
+// decoding one: 2 when it has more than one, 0 when its blocks can't be
+// read. Only the first frame is ever decoded (gif.Decode), so a GIF this
+// reads wrong is still read as one frame, never as all of them.
+func gifFrames(b []byte) int {
+	if len(b) < 13 {
+		return 0
+	}
+	i := 13 // header and logical screen descriptor
+	if b[10]&0x80 != 0 {
+		i += 3 << (b[10]&7 + 1)
+	}
+	blocks := func() bool { // data sub-blocks, to the empty one
+		for i < len(b) {
+			n := int(b[i])
+			i += 1 + n
+			if n == 0 {
+				return i <= len(b)
+			}
+		}
+		return false
+	}
+	frames := 0
+	for i < len(b) {
+		switch b[i] {
+		case 0x21: // extension: its label, then sub-blocks
+			i += 2
+			if !blocks() {
+				return 0
+			}
+		case 0x2c: // image descriptor
+			if frames++; frames > 1 {
+				return 2
+			}
+			if i+10 > len(b) {
+				return 0
+			}
+			if f := b[i+9]; f&0x80 != 0 {
+				i += 3 << (f&7 + 1)
+			}
+			i += 11 // descriptor and LZW minimum code size
+			if !blocks() {
+				return 0
+			}
+		case 0x3b: // trailer
+			return frames
+		default:
+			return 0
+		}
+	}
+	return frames
 }
 
 // unbase64 is data decoded, padded or not, standard or URL-safe, with
@@ -281,20 +343,44 @@ func textOf(lines []Line) (string, []at) {
 // asTyped is a word as it would have been typed: a reader sees a hyphen
 // as a dash now and then (Windows' reads sk-proj- as sk—proj—), and a
 // reader of Chinese gives @ and : in their full-width forms, where the
-// rules find a key or an email by the ASCII ones.
+// rules find a key or an email by the ASCII ones. A reader also reads a
+// Latin letter as its Cyrillic or Greek look-alike now and then (Vision
+// read sk-proj-Da7aPr3f… with a Cyrillic а, #9954), and a key, email or
+// token with one such letter matches no rule; in a word that has ASCII
+// letters or digits too, so a word written in Russian or Greek is left as
+// read, each is taken as the Latin letter.
 func asTyped(s string) string {
-	if !strings.ContainsFunc(s, func(r rune) bool { return r >= 0x2010 }) {
+	if !strings.ContainsFunc(s, func(r rune) bool { return r >= 0x2010 || r >= 0x370 && r < 0x530 }) {
 		return s
 	}
+	latin := strings.ContainsFunc(s, func(r rune) bool { return r < 0x80 && (unicode.IsLetter(r) || unicode.IsDigit(r)) })
 	return strings.Map(func(r rune) rune {
 		switch {
 		case r >= 0x2010 && r <= 0x2015, r == 0x2212, r == 0xfe58, r == 0xfe63:
 			return '-'
 		case r >= 0xff01 && r <= 0xff5e:
 			return r - 0xff01 + '!'
+		case latin:
+			if l, ok := lookAlike[r]; ok {
+				return l
+			}
 		}
 		return r
 	}, s)
+}
+
+// lookAlike is each Cyrillic and Greek letter drawn as a Latin one in
+// the fonts a screenshot is in, with that Latin letter.
+var lookAlike = map[rune]rune{
+	// Cyrillic
+	'а': 'a', 'с': 'c', 'ԁ': 'd', 'е': 'e', 'һ': 'h', 'і': 'i', 'ј': 'j', 'ӏ': 'l',
+	'о': 'o', 'р': 'p', 'ԛ': 'q', 'ѕ': 's', 'у': 'y', 'ԝ': 'w', 'х': 'x',
+	'А': 'A', 'В': 'B', 'С': 'C', 'Е': 'E', 'Н': 'H', 'І': 'I', 'Ј': 'J', 'К': 'K',
+	'М': 'M', 'О': 'O', 'Р': 'P', 'Ѕ': 'S', 'Т': 'T', 'Х': 'X', 'У': 'Y', 'Ԛ': 'Q', 'Ԝ': 'W',
+	// Greek
+	'ο': 'o', 'ρ': 'p', 'ν': 'v', 'ι': 'i', 'α': 'a', 'κ': 'k', 'χ': 'x', 'υ': 'u',
+	'Α': 'A', 'Β': 'B', 'Ε': 'E', 'Ζ': 'Z', 'Η': 'H', 'Ι': 'I', 'Κ': 'K', 'Μ': 'M',
+	'Ν': 'N', 'Ο': 'O', 'Ρ': 'P', 'Τ': 'T', 'Υ': 'Y', 'Χ': 'X',
 }
 
 // unspaced says r is of a script written without spaces between words.

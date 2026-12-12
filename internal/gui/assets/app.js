@@ -912,8 +912,11 @@ function renderProfiles() {
   }
   $(".profiles > .chip-input")?.remove(); // a name field open goes with the list it was for
   $(".profiles").classList.remove("naming", "detailed");
-  $("#save").textContent = t("＋ Save current");
-  $("#save").title = t("A profile holds each agent's settings and model list, and who gets what from the Library. Providers, routing and Settings stay as they are.");
+  // in the same words, left as it is: every read of the state draws this
+  // (a window shown again laid it out anew, Fishking Li on Discord)
+  const save = $("#save"), saveSays = t("＋ Save current");
+  if (save.textContent !== saveSays) save.textContent = saveSays;
+  save.title = t("A profile holds each agent's settings and model list, and who gets what from the Library. Providers, routing and Settings stay as they are.");
   // the panel's button names the profile in use, else how many there are
   // (superhtoooth on X: a count read as a name)
   const cur = state.profiles.find((p) => p.inUse);
@@ -7889,12 +7892,30 @@ async function cancelEdit(keep) {
   editing = null; draft = null; acctModels = null; importing = null; importingApps = null; renderProviders();
   return true;
 }
+// leaveDirty: typed input a reload of the page would lose
+const leaveDirty = () => !!(providerDirty() || magpie.call("routing", "dirty") || (view === "library" && (magpie.call("library", "modalDirty") ?? modalFormDirty())) || ((importing || importingApps) && modalFormDirty()));
 window.addEventListener("beforeunload", (e) => {
-  if (providerDirty() || magpie.call("routing", "dirty") || (view === "library" && (magpie.call("library", "modalDirty") ?? modalFormDirty())) || ((importing || importingApps) && modalFormDirty())) {
+  if (leaveDirty()) {
     e.preventDefault();
     e.returnValue = "";
   }
 });
+// magpieGo: the window, already up, is asked for a page (the panel's
+// Settings or Manage accounts, a tray card, a link; openMain's goJS). It
+// was loaded again at the address, and a sheet half filled in while the
+// user signed in in the browser was gone, the page back at its start
+// (gpt666666 on X). The page asked for, when it is the one shown, stays as
+// it is, its sheet and what was typed in it too; another page asks first
+// when typed input or a sign-in under way would go; else the address is
+// loaded, as before. Nothing of it is kept anywhere but the page.
+window.magpieGo = async (url) => {
+  const want = new URL(url, location.href).searchParams;
+  if (want.get("view") === view && [...want.keys()].every((k) => k === "view" || k === "theme")) return;
+  const signingNow = signing && !/^(failed|imported)$/.test(signing.state);
+  // a provider's editor is providerDirty's: its sheet is drawn again as its reads come
+  if ((leaveDirty() || (!editing && modalFormDirty()) || signingNow) && !(await confirmDiscard())) return;
+  location.replace(url);
+};
 
 // priceTypedError: a model with no list price given half a price in Names &
 // levels holds the Save, its empty box focused, rather than drop the half.
@@ -20100,6 +20121,7 @@ function setSetTab(tab, remember) {
   setShown = tab;
   // each agent's row is read only where it is shown
   if (view === "settings" && tab === "privacy" && !setQuery) loadSessionReads();
+  if (view === "settings" && tab === "about" && !setQuery) modDraw("loadRam", () => import("./ramuse.js"), () => loadRam());
   $("#setTabs").setAttribute("aria-label", t("Settings"));
   $("#setQ").setAttribute("aria-label", t("Find a setting"));
   if (view === "settings") syncURL();
@@ -20393,6 +20415,9 @@ function renderSettings() {
     o.onclick = () => api("settings/log/reveal", {}).catch(statusErr);
     row(t("Log"), t("What magpie has logged, to send with a bug report"), s.log, copyBtn(s.log, t("Path")), o).id = "logRow";
   }
+  // what magpie holds in memory and where (ramuse.js), shown once read
+  Object.assign(row(t("Memory in use"), "", ""), { id: "ramRow", hidden: true });
+  modDraw("drawRam", () => import("./ramuse.js"), () => drawRam());
   const cli = row(t("Command line"), t("Checking your shells…"), "");
   modDraw("renderCLI", () => import("./clirow.js"), () => renderCLI(cli));
   // served to other machines (magpie web), the one they reach (noahhrreion)

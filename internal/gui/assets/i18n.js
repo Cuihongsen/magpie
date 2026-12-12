@@ -11,6 +11,10 @@ const I18N = {
     "Retry count": "重试次数",
     "Off by default. Retries within a request run every 100ms, ignoring longer Retry-After. Count: 1–100; 0 or empty uses 50.": "默认关闭。单个请求内每次疯狂重试固定间隔 100ms，忽略更长的 Retry-After。次数为 1–100；0 或留空表示 50 次。",
     "Retry count: a whole number from 0 to 100; 0 uses 50": "重试次数：请输入 0 到 100 的整数；0 表示 50 次",
+    // Settings › About › Memory in use (ramuse.js)
+    "Memory in use": "内存占用",
+    "App window": "应用窗口",
+    "Inside magpie: {list}": "magpie 内部：{list}",
     "images": "图片",
     "subagent": "子 agent",
     "no rule": "没有规则命中",
@@ -6363,6 +6367,7 @@ const I18N = {
     "Bills at {rate} now: the price rate times this hour's window": "现在按 {rate} 计费：价格倍率乘以当前时段的倍率",
     // Insights › Routing (plugins/routing): the live progress a request still being answered shows
     "≈ {n} tokens": "≈ {n} token",
+    "≈ {n} tok/s": "≈ {n} token/秒",
     "{d} ago": "{d}前",
     "How much of this reply has reached the client, framing included": "这条回复已经送到客户端的字节数，含流式封装",
     "What the words written so far are worth in output tokens, learned per provider and model": "已经写出的这些字值多少输出 tokens，按上游与模型学来的比例估算",
@@ -6424,6 +6429,10 @@ const I18N = {
     "Retry count": "重試次數",
     "Off by default. Retries within a request run every 100ms, ignoring longer Retry-After. Count: 1–100; 0 or empty uses 50.": "預設關閉。單一請求內每次瘋狂重試固定間隔 100ms，忽略更長的 Retry-After。次數為 1–100；0 或留空表示 50 次。",
     "Retry count: a whole number from 0 to 100; 0 uses 50": "重試次數：請輸入 0 到 100 的整數；0 表示 50 次",
+    // Settings › About › Memory in use (ramuse.js)
+    "Memory in use": "記憶體用量",
+    "App window": "應用程式視窗",
+    "Inside magpie: {list}": "magpie 內部：{list}",
     "images": "圖片",
     "subagent": "子 agent",
     "no rule": "沒有規則命中",
@@ -12760,6 +12769,7 @@ const I18N = {
     "Bills at {rate} now: the price rate times this hour's window": "現在以 {rate} 計費：價格倍率乘上目前時段的倍率",
     // Insights › Routing (plugins/routing): the live progress a request still being answered shows
     "≈ {n} tokens": "≈ {n} token",
+    "≈ {n} tok/s": "≈ {n} token/秒",
     "{d} ago": "{d}前",
     "How much of this reply has reached the client, framing included": "這條回覆已經送到客戶端的位元組數，含串流封裝",
     "What the words written so far are worth in output tokens, learned per provider and model": "已經寫出的這些字值多少輸出 tokens，按上游與模型學來的比例估算",
@@ -12821,6 +12831,10 @@ const I18N = {
     "Retry count": "再試行回数",
     "Off by default. Retries within a request run every 100ms, ignoring longer Retry-After. Count: 1–100; 0 or empty uses 50.": "初期設定はオフです。同じリクエスト内の再試行間隔は 100ms 固定で、より長い Retry-After は無視します。回数は 1〜100、0 または空欄は 50 回です。",
     "Retry count: a whole number from 0 to 100; 0 uses 50": "再試行回数：0〜100 の整数を入力してください。0 は 50 回です",
+    // Settings › About › Memory in use (ramuse.js)
+    "Memory in use": "メモリ使用量",
+    "App window": "アプリのウィンドウ",
+    "Inside magpie: {list}": "magpie の内訳：{list}",
     "images": "画像",
     "subagent": "サブエージェント",
     "no rule": "ルールなし",
@@ -19159,6 +19173,7 @@ const I18N = {
     "Bills at {rate} now: the price rate times this hour's window": "現在は {rate} で計上：価格倍率×現在の時間帯の倍率",
     // Insights › Routing (plugins/routing): the live progress a request still being answered shows
     "≈ {n} tokens": "≈ {n} tokens",
+    "≈ {n} tok/s": "≈ {n} トークン/秒",
     "{d} ago": "{d}前",
     "How much of this reply has reached the client, framing included": "この返信がクライアントに届いたバイト数（ストリームの枠を含む）",
     "What the words written so far are worth in output tokens, learned per provider and model": "ここまでに書かれた語が出力 tokens で何個ぶんか。上流とモデルごとに学んだ比率で推定",
@@ -19220,6 +19235,10 @@ const I18N = {
     "Retry count": "Anzahl der Wiederholungen",
     "Off by default. Retries within a request run every 100ms, ignoring longer Retry-After. Count: 1–100; 0 or empty uses 50.": "Standardmäßig aus. Wiederholungen innerhalb einer Anfrage erfolgen fest alle 100ms; längere Retry-After-Werte werden ignoriert. Anzahl: 1–100; 0 oder leer bedeutet 50.",
     "Retry count: a whole number from 0 to 100; 0 uses 50": "Wiederholungen: eine ganze Zahl von 0 bis 100; 0 bedeutet 50",
+    // Settings › About › Memory in use (ramuse.js)
+    "Memory in use": "Speicherbelegung",
+    "App window": "App-Fenster",
+    "Inside magpie: {list}": "In magpie: {list}",
     "images": "Bilder",
     "subagent": "Subagent",
     "no rule": "keine Regel",
@@ -25558,6 +25577,7 @@ const I18N = {
     "Bills at {rate} now: the price rate times this hour's window": "Rechnet gerade mit {rate} ab: der Preisfaktor mal das Zeitfenster dieser Stunde",
     // Insights › Routing (plugins/routing): the live progress a request still being answered shows
     "≈ {n} tokens": "≈ {n} tokens",
+    "≈ {n} tok/s": "≈ {n} Token/s",
     "{d} ago": "vor {d}",
     "How much of this reply has reached the client, framing included": "Wie viele Bytes dieser Antwort schon beim Client angekommen sind, samt Stream-Rahmen",
     "What the words written so far are worth in output tokens, learned per provider and model": "Was die bisher geschriebenen Wörter in Ausgabe-tokens wert sind, geschätzt aus dem je Anbieter und Modell gelernten Verhältnis",
@@ -25970,19 +25990,25 @@ function withNotice(msg, notice) {
 function translateStatic() {
   for (const e of document.querySelectorAll("[data-t]")) {
     if (e.dataset.en === undefined) e.dataset.en = e.textContent;
-    e.textContent = t(e.dataset.en);
+    // written only where it differs: every load sets the language again,
+    // and rewriting each label's text laid the whole page out anew each
+    // time a window was shown (Fishking Li on Discord)
+    const text = t(e.dataset.en);
+    if (e.textContent !== text) e.textContent = text;
   }
   for (const e of document.querySelectorAll("[data-tt]")) {
     if (e.dataset.enTitle === undefined) e.dataset.enTitle = e.dataset.tt || e.title;
-    e.title = t(e.dataset.enTitle);
+    let title = t(e.dataset.enTitle);
     // data-keys: its shortcut, the Mac's before the | and the others' after
     // (Settings' ⌘, #670); a browser tab keeps its own
     const keys = e.dataset.keys?.split("|")[/^Mac/.test(navigator.platform) ? 0 : 1];
-    if (keys && !window.bootPrefs?.web) e.title += " (" + keys + ")";
+    if (keys && !window.bootPrefs?.web) title += " (" + keys + ")";
+    if (e.title !== title) e.title = title;
   }
   for (const e of document.querySelectorAll("[data-tp]")) {
     if (e.dataset.enPlaceholder === undefined) e.dataset.enPlaceholder = e.placeholder;
-    e.placeholder = t(e.dataset.enPlaceholder);
+    const placeholder = t(e.dataset.enPlaceholder);
+    if (e.placeholder !== placeholder) e.placeholder = placeholder;
   }
   // another language makes the tabs wider in the header as it was fitted, and
   // they ran under the magpie and the window's buttons (kiwiflysky on X)
