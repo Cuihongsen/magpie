@@ -2378,6 +2378,7 @@ const I18N = {
     "free: so its name says": "免费：模型名称如此标明",
     "free: listed at $0 on this provider": "免费：此服务商标价为 $0",
     "holds {n} tokens": "上下文 {n} tokens",
+    "holds {n} tokens, a prompt up to {m}": "上下文 {n} tokens，输入最多 {m}",
     "{n} model": "{n} 个模型",
     "{n} models": "{n} 个模型",
     "{n} image model": "{n} 个图像模型",
@@ -2424,6 +2425,12 @@ const I18N = {
     "can't update itself": "无法自行更新",
     "updating to {v}": "正在更新到 {v}",
     "This magpie updated, so that one was asked to update to {v} too. It restarts into it once nothing is in flight.": "本机 magpie 已更新，因此也请它更新到 {v}。它会在没有进行中的请求时重启到新版本。",
+    "An update to {v} was pushed from here. It restarts into it once nothing is in flight.": "已从本机推送 {v} 的更新。它会在没有进行中的请求时重启到新版本。",
+    "It runs {have} · {latest} is out": "它运行 {have} · {latest} 已发布",
+    "Push update": "推送更新",
+    "Pushing…": "正在推送…",
+    "Pushed. It restarts into {v} once nothing is in flight.": "已推送。它会在没有进行中的请求时重启到 {v}。",
+    "It runs the latest": "它已是最新版本",
     "automatic updates off": "已关闭自动更新",
     "Automatic updates are turned off on that computer, so it stays on its version.": "那台电脑上关闭了自动更新，所以它保持当前版本。",
     "update it there": "请在那台电脑上更新",
@@ -6405,6 +6412,9 @@ const I18N = {
     "Weights": "权重",
     "Family": "系列",
     "Template": "模板",
+    "1 image went as written: its text couldn't be read on this computer": "1 张图片按原样发送：本机无法识别其中的文字",
+    "{n} images went as written: their text couldn't be read on this computer": "{n} 张图片按原样发送：本机无法识别其中的文字",
+    "Unavailable": "不可用",
   },
   "zh-TW": {
     "Error recovery cooldown (seconds)": "錯誤恢復冷卻（秒）",
@@ -8773,6 +8783,7 @@ const I18N = {
     "free: so its name says": "免費：模型名稱如此標明",
     "free: listed at $0 on this provider": "免費：此服務商標價為 $0",
     "holds {n} tokens": "上下文 {n} tokens",
+    "holds {n} tokens, a prompt up to {m}": "上下文 {n} tokens，輸入最多 {m}",
     "{n} model": "{n} 個模型",
     "{n} models": "{n} 個模型",
     "{n} image model": "{n} 個影像模型",
@@ -8819,6 +8830,12 @@ const I18N = {
     "can't update itself": "無法自行更新",
     "updating to {v}": "正在更新到 {v}",
     "This magpie updated, so that one was asked to update to {v} too. It restarts into it once nothing is in flight.": "本機 magpie 已更新，因此也請它更新到 {v}。它會在沒有進行中的請求時重新啟動到新版本。",
+    "An update to {v} was pushed from here. It restarts into it once nothing is in flight.": "已從本機推送 {v} 的更新。它會在沒有進行中的請求時重新啟動到新版本。",
+    "It runs {have} · {latest} is out": "它執行 {have} · {latest} 已發布",
+    "Push update": "推送更新",
+    "Pushing…": "正在推送…",
+    "Pushed. It restarts into {v} once nothing is in flight.": "已推送。它會在沒有進行中的請求時重新啟動到 {v}。",
+    "It runs the latest": "它已是最新版本",
     "automatic updates off": "已關閉自動更新",
     "Automatic updates are turned off on that computer, so it stays on its version.": "那台電腦上關閉了自動更新，所以它保持目前版本。",
     "update it there": "請在那台電腦上更新",
@@ -12792,6 +12809,9 @@ const I18N = {
     "Weights": "權重",
     "Family": "系列",
     "Template": "範本",
+    "1 image went as written: its text couldn't be read on this computer": "1 張圖片照原樣送出：本機無法辨識其中的文字",
+    "{n} images went as written: their text couldn't be read on this computer": "{n} 張圖片照原樣送出：本機無法辨識其中的文字",
+    "Unavailable": "無法使用",
   },
   ja: {
     "Error recovery cooldown (seconds)": "エラー復旧クールダウン（秒）",
@@ -15134,6 +15154,7 @@ const I18N = {
     "free: so its name says": "無料：名前にそう記載されています",
     "free: listed at $0 on this provider": "無料：このプロバイダーでの価格は $0 です",
     "holds {n} tokens": "{n} トークンまで",
+    "holds {n} tokens, a prompt up to {m}": "{n} トークンまで（入力は {m} まで）",
     "{n} model": "{n} 件のモデル",
     "{n} models": "{n} 件のモデル",
     "{n} image model": "{n} 件の画像モデル",
@@ -15180,6 +15201,12 @@ const I18N = {
     "can't update itself": "自動で更新できません",
     "updating to {v}": "{v} に更新中",
     "This magpie updated, so that one was asked to update to {v} too. It restarts into it once nothing is in flight.": "この magpie が更新されたため、あちらにも {v} への更新を依頼しました。処理中のリクエストがなくなったら再起動します。",
+    "An update to {v} was pushed from here. It restarts into it once nothing is in flight.": "ここから {v} への更新を送りました。処理中のリクエストがなくなったら再起動します。",
+    "It runs {have} · {latest} is out": "{have} で動作中 · {latest} が公開済み",
+    "Push update": "更新を送る",
+    "Pushing…": "送信中…",
+    "Pushed. It restarts into {v} once nothing is in flight.": "送りました。処理中のリクエストがなくなったら {v} で再起動します。",
+    "It runs the latest": "最新版で動作中",
     "automatic updates off": "自動更新はオフ",
     "Automatic updates are turned off on that computer, so it stays on its version.": "あちらのコンピューターでは自動更新がオフのため、現在のバージョンのままです。",
     "update it there": "あちらで更新してください",
@@ -19181,6 +19208,9 @@ const I18N = {
     "Weights": "重み",
     "Family": "ファミリー",
     "Template": "テンプレート",
+    "1 image went as written: its text couldn't be read on this computer": "1 枚の画像をそのまま送信しました：このコンピュータでは文字を読み取れませんでした",
+    "{n} images went as written: their text couldn't be read on this computer": "{n} 枚の画像をそのまま送信しました：このコンピュータでは文字を読み取れませんでした",
+    "Unavailable": "利用不可",
   },
   de: {
     "Error recovery cooldown (seconds)": "Abkühlzeit nach Fehlern (Sekunden)",
@@ -21540,6 +21570,7 @@ const I18N = {
     "free: so its name says": "kostenlos: laut Modellname",
     "free: listed at $0 on this provider": "kostenlos: bei diesem Anbieter mit $0 gelistet",
     "holds {n} tokens": "fasst {n} Token",
+    "holds {n} tokens, a prompt up to {m}": "fasst {n} Token, davon bis {m} Eingabe",
     "{n} model": "{n} Modell",
     "{n} models": "{n} Modelle",
     "{n} image model": "{n} Bildmodell",
@@ -21586,6 +21617,12 @@ const I18N = {
     "can't update itself": "kann sich nicht selbst aktualisieren",
     "updating to {v}": "wird auf {v} aktualisiert",
     "This magpie updated, so that one was asked to update to {v} too. It restarts into it once nothing is in flight.": "Dieses magpie wurde aktualisiert, daher wurde jenes gebeten, ebenfalls auf {v} zu aktualisieren. Es startet neu, sobald nichts mehr läuft.",
+    "An update to {v} was pushed from here. It restarts into it once nothing is in flight.": "Ein Update auf {v} wurde von hier gesendet. Es startet neu, sobald nichts mehr läuft.",
+    "It runs {have} · {latest} is out": "Läuft mit {have} · {latest} ist erschienen",
+    "Push update": "Update senden",
+    "Pushing…": "Wird gesendet…",
+    "Pushed. It restarts into {v} once nothing is in flight.": "Gesendet. Es startet mit {v} neu, sobald nichts mehr läuft.",
+    "It runs the latest": "Läuft mit der neuesten Version",
     "automatic updates off": "automatische Updates aus",
     "Automatic updates are turned off on that computer, so it stays on its version.": "Auf jenem Computer sind automatische Updates ausgeschaltet, daher bleibt es bei seiner Version.",
     "update it there": "dort aktualisieren",
@@ -25570,6 +25607,9 @@ const I18N = {
     "Weights": "Gewichte",
     "Family": "Familie",
     "Template": "Vorlage",
+    "1 image went as written: its text couldn't be read on this computer": "1 Bild unverändert gesendet: Sein Text ließ sich auf diesem Computer nicht lesen",
+    "{n} images went as written: their text couldn't be read on this computer": "{n} Bilder unverändert gesendet: Ihr Text ließ sich auf diesem Computer nicht lesen",
+    "Unavailable": "Nicht verfügbar",
   },
 };
 
@@ -25819,6 +25859,15 @@ function t(s, vars) {
 // day's allowance (每日), not the update channel (每日版, Axel Burks on
 // Discord).
 function winWord(s) { return I18N[locale]?.["window: " + s] ?? t(s); }
+
+// windowWords is a model's window as its tooltips say it: n tokens in all,
+// and, when smaller, prompt, the most a prompt may hold of them, which is
+// what agents are told (GPT-5.4 on: 1,050,000, a prompt up to 922,000;
+// plugins#2380). Here, not in app.js, so modelorder.js says it the same
+function windowWords(n, prompt) {
+  const at = (v) => v.toLocaleString(intlLang());
+  return prompt > 0 && prompt < n ? t("holds {n} tokens, a prompt up to {m}", { n: at(n), m: at(prompt) }) : t("holds {n} tokens", { n: at(n) });
+}
 
 // tNotice is an agent's advice after a change (state.notice) in the
 // reader's language (#1508). magpie writes it from the templates in
