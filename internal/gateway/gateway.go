@@ -7666,7 +7666,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// a compaction a rule sent to a model of its own leaves the
 			// conversation, and the turn's size, where they were
 			if hit == nil || !hit.Compact {
-				answeredStanding(stuck, c, aff.Turn, call.Usage, standsInFor(c, plannedCs, plannedOrder))
+				answeredStanding(stuck, c, aff.Turn, call.Usage, standsInFor(c, plannedCs, plannedOrder), aff.Within)
 				// what it answered, it holds: whatever it refused as too
 				// long on the way is forgotten (#3453)
 				forgetOverflow(stuck, c)
@@ -9145,6 +9145,11 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			body = withCompactionTrigger(body)
 		}
 		body = withFields(body, map[string]any{"stream": true})
+	}
+	if proto == provider.Responses && codexAudioAccount(p) {
+		// a sound in Chat's shape, in the shape Codex sends one
+		// (codex_audio.go)
+		body = codexAudio(body)
 	}
 	if !wholeMessages && gather == nil {
 		// the reply the agent asked, so its own Accept goes with it
@@ -13049,7 +13054,7 @@ func buildFor(p provider.Provider, proto provider.Protocol, r *Request, model st
 		c.videoOff = true
 		r = &c
 	}
-	if proto == provider.Anthropic && p.IsPlugin() && anyPart(r, isAudio) && takesAudio(p.ID, model) {
+	if (proto == provider.Anthropic && p.IsPlugin() || proto == provider.Responses && codexAudioAccount(p)) && anyPart(r, isAudio) && takesAudio(p.ID, model) {
 		c := *r
 		c.audioOn = true
 		r = &c
