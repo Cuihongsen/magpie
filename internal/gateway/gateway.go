@@ -5398,7 +5398,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// a reply stuck in a loop is ended, not let run to its limit
 			// (#1359)
 			hw.loop = &loopGuard{}
-			hw.loopLang = conversationLang(from, body)
+			hw.loopLang = &convLang{from: from, body: body}
 			hw.reloop = reloops < loopReasks && !pass
 		}
 		if firstToken > 0 && (!last || lastCut) && streams && !pass {
@@ -5411,6 +5411,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			}
 		}
 		call.Provider, call.To, call.Usage = c.p.ID, "", Usage{}
+		// Codex is told its usage counts every turn's reasoning when this
+		// model said so last (reasoning_included.go, #9984)
+		claimReasoning(hw, r, agent, from, c)
 		model = c.model
 		lastTried = c.p
 		lastGroups = c.groups
@@ -5630,7 +5633,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// Codex's Persistent mode, which a group offers for the member
 		// that has it, at its top level to a member that hasn't
 		if isGroup {
-			attemptBody = persistentFor(from, attemptBody, c.p.Efforts(c.model))
+			levels := c.p.Efforts(c.model)
+			if c.p.HasPersistent(c.model) && !slices.Contains(levels, provider.PersistentEffort) {
+				// an OpenAI key's, offered it by magpie's list
+				// (provider.withPersistent): it has it
+				levels = append(slices.Clone(levels), provider.PersistentEffort)
+			}
+			attemptBody = persistentFor(from, attemptBody, levels)
 		}
 		// a member sent fast is, in its vendor's words, where its model
 		// has a fast mode; else it goes as the agent asked
@@ -6043,6 +6052,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		}
 		hw.settle()
 		lastReply = hw
+		if hw.code() > 0 && hw.code() < 400 && !hw.refused {
+			heardReasoning(r, agent, call.Kind, from, c, call.To, call.Usage)
+		}
 		if hw.handedOver {
 			// its refusal came after its reasoning went to the agent: the
 			// next try's stream follows it as the same reply
@@ -9467,9 +9479,20 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// reasoning off at a level the model turned away before (below), at its
 	// lowest
 	asked := bodyEffort(proto, body)
-	effort := s.fitTaken(p, model, fitFor(p, model, asked))
+	// Codex's persistent, which it sends as the Responses API's
+	// "disabled" (responsesEffort), fitted as one level whatever the word
+	want := asked
+	if strings.EqualFold(strings.TrimSpace(asked), "persistent") || proto == provider.Responses && responsesEffort(asked) == "persistent" {
+		want = "persistent"
+	}
+	effort := s.fitTaken(p, model, fitFor(p, model, want))
 	if offEffort(effort) && s.turnedAway(p, model, effort, proto) {
 		effort = onEffort(p, model)
+	}
+	if effort == "persistent" {
+		// in the API's own word, or the model's strongest where the API
+		// has none (persistentOn)
+		effort = persistentOn(p, model, proto)
 	}
 	if asked != "" && effort != asked {
 		body = withBodyEffort(proto, body, effort)
@@ -11183,6 +11206,12 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		if offEffort(req.Effort) && s.turnedAway(p, model, req.Effort, to) {
 			r := *req
 			r.Effort, req = onEffort(p, model), &r
+		}
+		if req.Effort == "persistent" && to != provider.Responses {
+			// Codex's persistent, which only the Responses API can say
+			// (buildResponses): the model's strongest elsewhere
+			r := *req
+			r.Effort, req = persistentOn(p, model, to), &r
 		}
 		if e := s.fitTaken(p, model, req.Effort); e != req.Effort {
 			// at a level the vendor said the model takes (effortClamp)
