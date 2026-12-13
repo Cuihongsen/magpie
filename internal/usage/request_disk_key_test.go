@@ -10,8 +10,11 @@ import "testing"
 // 570cf7fa7c (12-08) each did it for a small saving, and none of their
 // bodies said so. 12-09 did it for the agents' index (usage.go and the
 // passes that count rows), and its body says so: the index saves more than
-// the one re-read costs.
-const rowSourceKey = "source 80ec15bf747e2b5537597a3874d232aeba797e5c15d96e7e3b010b2e2f739d91"
+// the one re-read costs. Media calls priced by what they made (tmr11235 on
+// X, 12-13) moved it again: the sums that skipped a call of no tokens are
+// in these files, and media_billing.go joins the read. The key is computed
+// over this tree's rowSource embed list as it stands here.
+const rowSourceKey = "source 06c6d699e72eaf9ea388690471fc75b4729f2bd9daba0279cff9f8a598d9af1a"
 
 // When this is red, the change touched a file in rowSource's go:embed.
 // Move the change out of it if it can live elsewhere (log_index.go and

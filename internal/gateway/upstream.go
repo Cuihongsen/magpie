@@ -97,28 +97,71 @@ func upstreamOf(b []byte) string {
 // what the upstream said of it — a relay's "end_turn" after a few words,
 // or nothing at all (蓝猫 on Discord). "" when this one says none.
 func upstreamStop(b []byte) string {
-	if !bodyHas(b, `stop_reason"`) && !bodyHas(b, `finish_reason"`) && !bodyHas(b, `"response.`) {
-		return ""
+	var v stopFacts
+	return upstreamStopIn(b, &v)
+}
+
+// mayStop says whether b may name a stop upstreamStop reads, without
+// decoding it: a stop_reason; a Responses event's status (its type starts
+// "response.", but only an event with its response carries one, not each
+// delta); or a finish_reason that is not null (a Chat stream names one,
+// null, in every chunk till the last). Each delta of a Responses or Chat
+// stream was decoded for it, a Responses one by encoding/json, since its
+// "delta" is text where stopFacts reads an object.
+func mayStop(b []byte) bool {
+	if bodyHas(b, `stop_reason"`) || bodyHas(b, `"response.`) && bodyHas(b, `status"`) {
+		return true
 	}
-	var v struct {
-		Type       string `json:"type"`
+	const key = `finish_reason"`
+	for i := 0; ; {
+		j := bodyIndex(b[i:], key)
+		if j < 0 {
+			return false
+		}
+		i += j + len(key)
+		k := skipJSONSpace(b, i)
+		if k < len(b) && b[k] == ':' {
+			k = skipJSONSpace(b, k+1)
+		}
+		if !bytes.HasPrefix(b[k:], []byte("null")) {
+			return true
+		}
+	}
+}
+
+// stopFacts is what upstreamStop reads of an event.
+type stopFacts struct {
+	Type       string `json:"type"`
+	StopReason string `json:"stop_reason"`
+	Delta      struct {
 		StopReason string `json:"stop_reason"`
-		Delta      struct {
-			StopReason string `json:"stop_reason"`
-		} `json:"delta"`
-		Choices []struct {
-			FinishReason string `json:"finish_reason"`
-		} `json:"choices"`
-		Response struct {
-			Status            string `json:"status"`
-			IncompleteDetails *struct {
-				Reason string `json:"reason"`
-			} `json:"incomplete_details"`
-		} `json:"response"`
-	}
-	if json.Unmarshal(b, &v) != nil {
+	} `json:"delta"`
+	Choices []struct {
+		FinishReason string `json:"finish_reason"`
+	} `json:"choices"`
+	Response struct {
+		Status            string `json:"status"`
+		IncompleteDetails *struct {
+			Reason string `json:"reason"`
+		} `json:"incomplete_details"`
+	} `json:"response"`
+}
+
+// upstreamStopIn is upstreamStop reading into v, which it zeroes first: a
+// stream's reader keeps one for its events.
+func upstreamStopIn(b []byte, v *stopFacts) string {
+	if !mayStop(b) {
 		return ""
 	}
+	*v = stopFacts{}
+	if decodeJSON(b, v) != nil {
+		return ""
+	}
+	return v.stop()
+}
+
+// stop is the stop an event read into v names.
+func (v *stopFacts) stop() string {
 	switch {
 	case v.Delta.StopReason != "":
 		return v.Delta.StopReason

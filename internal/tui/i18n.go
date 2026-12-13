@@ -45,6 +45,9 @@ func trf(format string, args ...any) string {
 var zhWords = sync.OnceValue(func() map[string]string {
 	return map[string]string{
 		"card actions":                    "卡片操作",
+		"sign-in ran out":                 "登录已失效",
+		"sign-in ends in 1 day":           "登录将在 1 天后失效",
+		"sign-in ends in %d days":         "登录将在 %d 天后失效",
 		"an action a plugin's card names": "插件卡片上的操作",
 		"y and ↵ to go on":                "输入 y 并按 ↵ 继续",
 		"nothing done":                    "什么也没做",
@@ -524,6 +527,7 @@ var zhWords = sync.OnceValue(func() map[string]string {
 		"advisor model":                    "顾问模型",
 		"account":                          "账号",
 		"account name":                     "账号名称",
+		"display name":                     "显示名称",
 		"auto mode":                        "自动模式",
 		"permission mode":                  "权限模式",
 		"opus effort":                      "opus 推理强度",

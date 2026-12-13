@@ -119,6 +119,16 @@ clone a working tree or synchronize arbitrary files.
 - [`backup.go`](../../internal/gui/backup.go), the Settings form in
   [`app.js`](../../internal/gui/assets/app.js) and
   [`webdav_cli.go`](../../webdav_cli.go) reach the same sync operations.
+- Every server (WebDAV, S3, Azure, Google Drive and its sign-in's token
+  exchange, GitHub) is reached through `syncClient`, whose
+  [`stallTransport`](../../internal/davsync/stall.go) applies Sync and
+  backup's own proxy, Settings › Network and sharing › Sync and backup
+  (`settings.SyncProxy`, `magpie settings set syncProxy <url|direct|@id>`;
+  yue_chen_0218 on X): "" follows the global proxy as sync always did,
+  `direct` uses none, an address or a saved proxy's `@id` is used over the
+  global one. A request whose context already names a proxy keeps it.
+  `TestSyncTakesItsOwnProxy`, `TestSyncProxySaved`,
+  `settings-sync-proxy.test.cjs`.
 
 ## What stays on each computer
 
@@ -127,7 +137,7 @@ one computer. [`Settings.KeepOwn`](../../internal/settings/settings.go) puts
 those back from this computer's settings whenever a sync, a join, a Restore,
 an Undo or a backup file brings settings in, and `hashes` blanks them, so
 changing one is no change to push. They are: the window's size, whether it
-was maximised and whether it is kept on top (`OnTop`), the fonts, the proxy, the gateway's port, sharing on the local
+was maximised and whether it is kept on top (`OnTop`), the fonts, the proxy (and Sync and backup's own, `SyncProxy`), the gateway's port, sharing on the local
 network (`LAN`) and the addresses let in to it (`AllowIPs`), the private
 hosts magpie may download from (`FetchPrivate`), the Dock, gateway
 mode, keeping awake, lightweight windows, WSL lookups, account discovery, when
@@ -827,6 +837,35 @@ switch that anyone with the file and the passphrase can use those accounts.
   nothing left to move. Imported on two computers, the two race as a copy
   would, which the done line warns of. A sync and an automatic backup
   never move.
+- **Kept on the server for one computer, when picked** (migken,
+  plugins#2476): Sync's Advanced has a tick under Sign-ins
+  (`Config.SignInsPark`, `sign-ins-park` in the CLI), this computer's
+  own choice and never in the setup text. With it, the sync's file
+  carries this computer's sign-ins of `Stay`'s kind (`provider.Parkable`:
+  rotating, not app-taken, not left out by `SignInsExcept`) in
+  `SignIns.Parked`, by computer id with its name and when the set last
+  changed, sent again whenever one renews ([`park.go`](../../internal/davsync/park.go),
+  [`signins_park.go`](../../internal/provider/signins_park.go)). Nothing
+  puts a parked set in by itself, since two computers holding one
+  refresh token race as a copy would. Another computer is offered it
+  (`View.Parked`, a line under the sync's status with **Take them
+  here…**, `magpie <kind> status`) and takes it only when asked
+  (`davsync.TakeParked`, `take-parked` on `/api/davsync`, `magpie <kind>
+  take <computer>`): in a sync, put in as `Moved` is, the set taken out of
+  the file and a `SignIns.Taken` record left with the taken sign-ins'
+  hashes. The computer they came from, at its next sync, lets go of each
+  still as taken (`provider.LetGoTaken`: `plugin.StartMove`, their tokens
+  on the moved list) and marks the record done; one renewed there since
+  stays, and the copy taken is spent. The taker keeps its record
+  (`state.Took`) and puts it back while not done, so an older magpie
+  syncing meanwhile, which drops both maps, doesn't lose it; a record goes
+  after 30 days (`TakenKept`). A computer that follows the server can't
+  take, as it writes nothing the other would read. What is left is the
+  window from the take to that next sync, which the confirmation names:
+  take only from a computer that is gone or no longer used
+  (`TestParkedSignInsTakenAndLetGo`, `TestParkedSignInRenewedSinceTakeStays`,
+  `TestParkedSignInsOnlyWhenChosen`, `sync-parked.test.cjs`). An automatic
+  backup and an export don't park.
 - **Taken from the vendor's app: never moved.** A sign-in that CodeArts'
   "Use the CodeArts Agent/Desktop on this machine" took from the vendor's
   app here (its access names `source` `codearts-agent-ide` or

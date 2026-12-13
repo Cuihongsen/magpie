@@ -1399,6 +1399,8 @@ func (s *Server) routes() *routeMux {
 	// a rest lifted from a magpie here that doesn't serve the gateway
 	// (unrest_owner.go)
 	mux.HandleFunc("POST "+UnrestPath, s.unrestAsked)
+	// and an MCP server the hub holds connected to anew (hub_reconnect.go)
+	mux.HandleFunc("POST "+MCPReconnectPath, s.mcpReconnectAsked)
 	// and a reading's word on an account, made there (told_owner.go)
 	mux.HandleFunc("GET "+ToldPath, s.toldAsked)
 	mux.HandleFunc("POST "+ToldPath, s.toldAsked)
@@ -5633,13 +5635,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// Codex's Persistent mode, which a group offers for the member
 		// that has it, at its top level to a member that hasn't
 		if isGroup {
-			levels := c.p.Efforts(c.model)
-			if c.p.HasPersistent(c.model) && !slices.Contains(levels, provider.PersistentEffort) {
-				// an OpenAI key's, offered it by magpie's list
-				// (provider.withPersistent): it has it
-				levels = append(slices.Clone(levels), provider.PersistentEffort)
-			}
-			attemptBody = persistentFor(from, attemptBody, levels)
+			attemptBody = persistentFor(from, attemptBody, c.p.Efforts(c.model))
 		}
 		// a member sent fast is, in its vendor's words, where its model
 		// has a fast mode; else it goes as the agent asked
@@ -5926,7 +5922,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 						return true, time.Time{}
 					}
 				}
-				release, inLane, err = s.lanes.take(ctx, c.who(), c.p.LaneLimit(), c.p.QueueLimit, time.Duration(c.p.QueueWait)*time.Second, move)
+				queue := c.p.QueueLimit
+				if c.p.NoQueue {
+					// none waits (hxy920830 on X): turned away at once, to
+					// the next key, account or member, else a 429
+					queue = -1
+				}
+				release, inLane, err = s.lanes.take(ctx, c.who(), c.p.LaneLimit(), queue, time.Duration(c.p.QueueWait)*time.Second, move)
 			}
 			if err == nil {
 				// the reply's reading has the turns come back by now
@@ -10101,7 +10103,10 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			}
 		}
 	}
-	if e := bodyEffort(proto, body); res.StatusCode == http.StatusBadRequest && proto != provider.Anthropic && !offRetried && (e == "" || offEffort(e)) {
+	// a Chat level named in reasoning.effort or output_config alone, which
+	// an upstream reading reasoning_effort only doesn't see
+	elsewhere := proto == provider.Chat && !topGet(body, "reasoning_effort").Exists()
+	if e := bodyEffort(proto, body); res.StatusCode == http.StatusBadRequest && proto != provider.Anthropic && !offRetried && (e == "" || offEffort(e) || elsewhere) {
 		// no reasoning effort, or none, turned away by a model that needs
 		// one (a Codex title on a model other than its own asks none,
 		// cybercaius on Discord): asked again once at its lowest, low
@@ -10114,7 +10119,15 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			if offEffort(e) {
 				s.markUnfit(p.ID, offRefused(model), proto)
 			}
-			if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(withModelEffort(proto, body, model, onEffort(p, model), p.Efforts(model))), r.Header); err != nil {
+			again := withModelEffort(proto, body, model, onEffort(p, model), p.Efforts(model))
+			if e != "" && !offEffort(e) {
+				// the client's own level, where the upstream asked for
+				// one (IcyLiqu1d on X: Amp's high went out as low)
+				again = withFields(body, map[string]any{"reasoning_effort": fitFor(p, model, e)})
+			} else if elsewhere {
+				again = withFields(body, map[string]any{"reasoning_effort": onEffort(p, model)})
+			}
+			if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(again), r.Header); err != nil {
 				return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
 			}
 		}
@@ -14460,7 +14473,22 @@ func bodyEffort(proto provider.Protocol, body []byte) string {
 	}
 	switch {
 	case proto == provider.Chat:
-		return v.ReasoningEffort
+		// where chatEffort reads it: reasoning_effort, or else
+		// reasoning.effort, as OpenRouter takes it, or output_config's.
+		// A client asking high in reasoning.effort alone (IcyLiqu1d on X,
+		// with Amp) was read as asking none here: logged as no level,
+		// fitted to none, and on a model that needs one asked again at
+		// its lowest, low
+		if v.ReasoningEffort != "" {
+			return v.ReasoningEffort
+		}
+		if v.Reasoning != nil && v.Reasoning.Effort != "" {
+			return v.Reasoning.Effort
+		}
+		if v.OutputConfig != nil {
+			return v.OutputConfig.Effort
+		}
+		return ""
 	case proto == provider.Responses && v.Reasoning != nil:
 		if e := effortUpdated(body); e != "" {
 			return e
@@ -14490,7 +14518,7 @@ func withBodyEffort(proto provider.Protocol, body []byte, effort string) []byte 
 		v.OutputConfig["effort"] = effort
 		return withFields(body, map[string]any{"output_config": v.OutputConfig})
 	case provider.Chat:
-		return withFields(body, map[string]any{"reasoning_effort": effort})
+		return withChatEffort(body, effort)
 	case provider.Responses:
 		var v struct {
 			Reasoning map[string]any `json:"reasoning"`
@@ -14506,6 +14534,29 @@ func withBodyEffort(proto provider.Protocol, body []byte, effort string) []byte 
 		return withFields(body, map[string]any{"reasoning": v.Reasoning})
 	}
 	return body
+}
+
+// withChatEffort asks a Chat request for effort in the place bodyEffort
+// reads its level from, so a body never names two: reasoning.effort or
+// output_config.effort where the client named it there alone, else
+// reasoning_effort.
+func withChatEffort(body []byte, effort string) []byte {
+	var v struct {
+		ReasoningEffort string         `json:"reasoning_effort"`
+		Reasoning       map[string]any `json:"reasoning"`
+		OutputConfig    map[string]any `json:"output_config"`
+	}
+	if decodeJSON(body, &v) == nil && v.ReasoningEffort == "" {
+		if e, _ := v.Reasoning["effort"].(string); e != "" {
+			v.Reasoning["effort"] = effort
+			return withFields(body, map[string]any{"reasoning": v.Reasoning})
+		}
+		if e, _ := v.OutputConfig["effort"].(string); e != "" {
+			v.OutputConfig["effort"] = effort
+			return withFields(body, map[string]any{"output_config": v.OutputConfig})
+		}
+	}
+	return withFields(body, map[string]any{"reasoning_effort": effort})
 }
 
 func hasReasoningDisabled(body []byte) bool {
