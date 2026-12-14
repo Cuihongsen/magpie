@@ -693,6 +693,19 @@ fail on before it lands.**
 - Break it by hand with the rounds in place, not only with one round.
 - Seen 1× (2026-12-11).
 
+**A bound that rests on a sync.Pool runs -count=20 before it lands.**
+- 9b8a08fcd9 (12-14) bounded a reply's bytes once a pool held the last
+  reply's stage arrays, and it passed on mote. The pool hands arrays
+  back in another order on another P, so the bound held in about half
+  the runs (300 rounds: 2 KB x155, 82 KB x145). macOS CI went red
+  (#10158, d2619e9b75 measures on one P), and the multi-P loss is
+  #10159. Its record also names "-race -run Stage ok" for a bound
+  skipped under -race.
+- A sync.Pool promises neither order nor keeping. Run the bound
+  -count=20, then once with GOMAXPROCS=1 and once with the default, and
+  write both numbers in the body.
+- Seen 1× (2026-12-14).
+
 **A suite's log is kept whole until its reds are named.**
 - 5b12407e8 (10-17) piped a full run through tail, lost which
   internal/gateway test failed at 2559s, and shipped with an unnamed red.
@@ -2193,7 +2206,11 @@ standards since 10-18, widened to a worktree and its logs. See
   after 8c00b130f5 took the least of five polls: the extra bytes were
   in every round, from os.Environ() copying ~25,000 slots earlier tests
   left. A profile of the full package run against a lone run found it;
-  00bf1c0852 compacts the environment first.
+  00bf1c0852 compacts the environment first. On 12-14 97c235af37's
+  TestCapturedBodyGrowsToTheLimit read TotalAlloc once, beside the
+  package's own allocBytes (least of three runs), and was 1480 bytes
+  over on macOS CI (#10143, 40eab4564f). Grep the package for its
+  helper before writing a MemStats pair.
 - **A path or rule that differs by OS is tested on each OS** (10-11,
   12-04, 12-05). On 12-05 32a6edd7ae's TestCindyOffReadsNoneOfItsAgyOrCodex
   placed Cindy's files under CindyDirs() and then set XDG_CONFIG_HOME.

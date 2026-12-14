@@ -3715,6 +3715,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		asked = m
 		move(m, why)
 	}
+	// Codex's compaction on the model set for it, whichever route it came
+	// by: the summary codexCompact asks for, and the one Codex asks itself
+	// under a provider of its own on /v1 (Mahiro on Discord)
+	if m := s.codexCompactServed(r, agent, call.Kind, asked, body); m != "" {
+		asked = m
+		move(m, movedCodexCompact)
+	}
 	// the Codex app's prompt suggestions on the model set for them, not
 	// the one its server names, which falls back to the provider's
 	// default ("auto") on magpie; one the ChatGPT backend's route already
@@ -10421,6 +10428,33 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	if proto == provider.Responses && sse && !fromCodex(r.Header) && agentOf(r) != "codex" {
 		enumTidy = &responsesEnumTidy{}
 	}
+	// the stages' arrays go to the next reply's once this one is written
+	defer func() {
+		if ints != nil {
+			ints.buf.free()
+		}
+		if ids != nil {
+			ids.buf.free()
+		}
+		if phases != nil {
+			phases.buf.free()
+		}
+		if toolIDs != nil {
+			toolIDs.buf.free()
+		}
+		if thinkSigs != nil {
+			thinkSigs.buf.free()
+		}
+		if enumTidy != nil {
+			enumTidy.buf.free()
+		}
+		switch t := written.(type) {
+		case *anthropicTextCalls:
+			t.buf.free()
+		case *responsesTextCalls:
+			t.buf.free()
+		}
+	}()
 	// out is what a filter let through, through ids, phases, toolIDs and
 	// thinkSigs
 	out := func(b []byte) []byte {
@@ -10493,18 +10527,30 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			heldTail = append(heldTail, b...)
 			return len(b), nil
 		}
-		pending = append(pending, b...)
-		i := bytes.LastIndexByte(pending, '\n')
-		var err error
-		if i >= 0 {
-			lines := pending[:i+1]
-			if fill != nil {
-				lines = fill.lines(lines)
-			}
-			_, err = w.Write(lines)
-			pending = pending[i+1:]
-			atLine = true
+		// the lines ended go on from b itself when nothing was pending,
+		// and the half line after them moves to the front of pending's
+		// array: pending[i+1:] left that array's front behind, so a long
+		// reply's appends kept outgrowing it (~320 KB of one,
+		// BenchmarkScratchLongStream). No writer keeps what it is given.
+		src := b
+		if len(pending) > 0 {
+			pending = append(pending, b...)
+			src = pending
 		}
+		i := bytes.LastIndexByte(src, '\n')
+		if i < 0 {
+			if len(pending) == 0 {
+				pending = append(pending, b...)
+			}
+			return len(b), nil
+		}
+		lines := src[:i+1]
+		if fill != nil {
+			lines = fill.lines(lines)
+		}
+		_, err := w.Write(lines)
+		pending = append(pending[:0], src[i+1:]...)
+		atLine = true
 		return len(b), err
 	}
 	// unheld puts out the half line a whole reply ended inside: it goes
