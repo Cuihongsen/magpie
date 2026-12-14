@@ -689,6 +689,11 @@ type Call struct {
 	// maskIn: the request went as written (unredactedRoute) with masking
 	// on, so an observer is handed its body masked here, not as it went
 	maskIn *laterMasked
+	// refused: magpie answered the call itself before any provider was
+	// asked (a model disabled or left unticked, one it doesn't know, a
+	// key's limits), so app.log has its line once an hour at most
+	// (refusedLogEvery), not once a minute
+	refused bool
 }
 
 // Server is the gateway.
@@ -960,7 +965,11 @@ func (s *Server) record(c Call) {
 // Codex's "error decoding response body" after "reconnecting 5/5", and
 // nothing in the log about the turns). The same failure again within
 // failedLogEvery is counted, not logged again, so a client asking in a
-// loop can't fill the log.
+// loop can't fill the log. One magpie refused itself (Call.refused)
+// waits refusedLogEvery: no provider was asked, so nothing changes
+// until the user does, and a client retrying a model left unticked
+// every 13 minutes wrote 79 lines in 14 hours (AlanOpsLab,
+// magpie-community/plugins#2491).
 func failedCallLine(c Call, now time.Time) (string, bool) {
 	if c.Status < 400 && c.Error == "" {
 		return "", false
@@ -975,20 +984,25 @@ func failedCallLine(c Call, now time.Time) (string, bool) {
 	if failedLog.last == nil {
 		failedLog.last = map[string]failedSeen{}
 	}
+	every := failedLogEvery
+	if c.refused {
+		every = refusedLogEvery
+		key = "refused|" + key
+	}
 	seen := failedLog.last[key]
-	if !seen.at.IsZero() && now.Sub(seen.at) < failedLogEvery {
+	if !seen.at.IsZero() && now.Sub(seen.at) < seen.every {
 		seen.skipped++
 		failedLog.last[key] = seen
 		return "", false
 	}
 	if len(failedLog.last) >= 256 {
 		for k, v := range failedLog.last {
-			if now.Sub(v.at) >= failedLogEvery {
+			if now.Sub(v.at) >= v.every {
 				delete(failedLog.last, k)
 			}
 		}
 	}
-	failedLog.last[key] = failedSeen{at: now}
+	failedLog.last[key] = failedSeen{at: now, every: every}
 	agent := cmp.Or(c.Agent, "a client")
 	line := fmt.Sprintf("gateway: %s's call to %s on %s failed: %d after %s: %s",
 		agent, cmp.Or(c.Model, "(no model)"), cmp.Or(c.Provider, "(none)"), c.Status,
@@ -999,11 +1013,16 @@ func failedCallLine(c Call, now time.Time) (string, bool) {
 	return line, true
 }
 
-// failedLogEvery is how often the same failure is logged at most.
-const failedLogEvery = time.Minute
+// failedLogEvery is how often the same failure is logged at most, and
+// refusedLogEvery the same refusal of magpie's own (Call.refused).
+const (
+	failedLogEvery  = time.Minute
+	refusedLogEvery = time.Hour
+)
 
 type failedSeen struct {
 	at      time.Time
+	every   time.Duration // the wait it was logged with
 	skipped int
 }
 
@@ -3568,6 +3587,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// on the Routing page too, with why: the usage log alone had it
 		s.turnedAwayRoute(r, &call, start)
 		call.Millis = time.Since(start).Milliseconds()
+		call.refused = true
 		s.record(call)
 		logged()
 	}
@@ -4613,6 +4633,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			call.Status, call.Error = status, "account pinned: "+pinnedName(pin)
 			writeError(w, from, status, msg)
 			finishCapture()
+			call.refused = true
 			s.record(call)
 			return
 		}
@@ -8289,7 +8310,9 @@ func (s *Server) forward(ctx context.Context, p provider.Provider, to provider.P
 		return nil, err
 	}
 	if sendingAsSent(ctx) {
-		// as the agent sent it, nothing refitted (plugin_as_sent.go)
+		// as the agent sent it, nothing refitted (plugin_as_sent.go) but
+		// for the image size the user set (image_shrink.go)
+		body = imagesShrunk(p, to, body)
 		res, err = s.forwardAsSent(ctx, p, to, path, body, in)
 		if err != nil {
 			if q, ok := provider.SeekMoved(ctx, p, err); ok {
@@ -8468,6 +8491,8 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 	// (openrouter_upstream.go)
 	body = openRouterUpstream(ctx, p, to, path, body)
 	body = codexImagesFit(p, to, body)
+	// every inline image fitted to the size the user set (image_shrink.go)
+	body = imagesShrunk(p, to, body)
 	// no more images than the model refused more over (image_cap.go)
 	body = s.withinImageCap(p, to, path, body)
 	// the tool turns' thinking a provider's model asked for before
@@ -12785,10 +12810,11 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 		col.add(ev)
 	}))
 	err = readSSE(rd, func(_, data string) error {
-		tail.see([]byte(data))
-		found.see(actual, []byte(data))
-		u.add(Usage{Upstream: upstreamOf([]byte(data)), Tier: upstreamTier([]byte(data)), searches: found.count()})
-		ended = ended || replyEnds(actual, data, upstreamStop([]byte(data)))
+		b := eventBytes(data)
+		tail.see(b)
+		found.see(actual, b)
+		u.add(Usage{Upstream: upstreamOf(b), Tier: upstreamTier(b), searches: found.count()})
+		ended = ended || replyEnds(actual, data, upstreamStop(b))
 		return dec(data, see)
 	})
 	// a Chat reply that carried nothing at all and no finish_reason, but
