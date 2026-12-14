@@ -2291,12 +2291,15 @@ type listedModel struct {
 // those a gateway key held to some models may use alone.
 func retrievalListed(r *http.Request, kind string) []listedModel {
 	who, held := keyListHolds(r)
+	if !held {
+		who = access.Identity{}
+	}
 	var out []listedModel
 	for _, p := range provider.All() {
 		if !p.On() || p.DecideOnly() {
 			continue
 		}
-		for _, m := range apiListed(p, kind) {
+		for _, m := range apiListed(p, kind, who) {
 			if held && (!modelAllowed(who, p, m.ID) || !accountServes(who, p, m.ID)) {
 				continue
 			}
@@ -2328,13 +2331,16 @@ func servedModels(p provider.Provider, kind string) []catalog.Model {
 }
 
 // apiListed are p's models of kind's API that lists of them show
-// (servedModels): less those disabled in magpie and those unticked in
-// p's editor (provider.HiddenAPIModels), which are still served when
-// named.
-func apiListed(p provider.Provider, kind string) []catalog.Model {
+// (servedModels). It leaves out models disabled in magpie or unticked in
+// p's editor and embeddings whose keys cannot serve the endpoint.
+func apiListed(p provider.Provider, kind string, who access.Identity) []catalog.Model {
+	var canEmbed func(string) bool
+	if kind == catalog.ServesEmbedding {
+		canEmbed = embeddingKeyAllows(p, who)
+	}
 	return slices.DeleteFunc(servedModels(p, kind), func(m catalog.Model) bool {
 		_, off := modelOff(p, m.ID, p.ID+"/"+m.ID)
-		return off || p.APIModelHidden(m.ID)
+		return off || p.APIModelHidden(m.ID) || canEmbed != nil && !canEmbed(m.ID)
 	})
 }
 
@@ -2356,7 +2362,7 @@ func EmbeddingModelsFor(agent string) []EmbeddingModel {
 		if !p.On() || p.DecideOnly() {
 			continue
 		}
-		for _, m := range apiListed(p, catalog.ServesEmbedding) {
+		for _, m := range apiListed(p, catalog.ServesEmbedding, access.Identity{}) {
 			ref := p.ID + "/" + m.ID
 			if slices.ContainsFunc(es, func(e provider.Entry) bool { return e.ID == ref }) {
 				continue
@@ -5024,11 +5030,6 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				continue
 			}
 		}
-		if len(restLeft) > 0 {
-			// asked while it rests, as the one back soonest is, it isn't
-			// handed another request for a while (handOnEvery)
-			noteAskedResting(c)
-		}
 		if handed.release != nil && handed.who != c.who() {
 			handed.release()
 			handed.release = nil
@@ -5059,7 +5060,17 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				// is told so at once (#1772; hsjzg58958 on X; 希莉綾 on
 				// Discord)
 				cands = cands[:i+1]
+			} else if rested, back, held := timedHeld([]candidate{c}); held && rested.Key == c.restKey() {
+				// another model of the same key or account is held by
+				// the limit just recorded too (#10022)
+				skipped = append(skipped, c.label()+": resting until "+heldClock(back, time.Now()))
+				continue
 			}
+		}
+		if len(restLeft) > 0 {
+			// asked while it rests, as the one back soonest is, it isn't
+			// handed another request for a while (handOnEvery)
+			noteAskedResting(c)
 		}
 		if i < len(cands)-1 && overloadResting(c) {
 			// its vendor said it is overloaded, and its rest isn't over
