@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"net/textproto"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9047,7 +9048,7 @@ func fromCodex(in http.Header) bool {
 // own names, not an app's that runs it: only those are Codex's shape for
 // a test asked as Codex (provider.SawClient).
 func codexNamed(in http.Header) bool {
-	return codexName(in.Get("User-Agent")) || codexName(in.Get("originator"))
+	return codexName(in.Get("User-Agent")) || codexName(in.Get("Originator"))
 }
 
 // codexName is whether v, a User-Agent or originator, begins with one of
@@ -9072,7 +9073,7 @@ var codexNames = []string{"codex", "acp-extension-codex", "@agentclientprotocol/
 // CLIENT_INFO). An app that runs Codex as its own engine under a name it
 // uses for more than that (Lody) is not told apart this way.
 func hostedCodex(in http.Header) bool {
-	for _, v := range []string{in.Get("User-Agent"), in.Get("originator")} {
+	for _, v := range []string{in.Get("User-Agent"), in.Get("Originator")} {
 		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(v)), "vscode_agent_host") {
 			return true
 		}
@@ -9203,12 +9204,12 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		// (accept_as_sent.go, #8954)
 		r = r.WithContext(withAgentAccept(r.Context()))
 	}
-	searchFn := false            // Codex's tool search sent as a function
-	searchAsSent := false        // a client's tool search sent as it came (searchesAsSent)
-	searchInPlace := false       // and as a function, what it found in additional_tools
-	geminiWhole := false         // a Gemini client's generateContent
-	var toolSeen map[string]bool // the call ids the client holds (tool_use_ids.go)
-	advisor := ""                // magpie's id of the advisor model asked for
+	searchFn := false      // Codex's tool search sent as a function
+	searchAsSent := false  // a client's tool search sent as it came (searchesAsSent)
+	searchInPlace := false // and as a function, what it found in additional_tools
+	geminiWhole := false   // a Gemini client's generateContent
+	var toolSeen *heldIDs  // the call ids the client holds (tool_use_ids.go)
+	advisor := ""          // magpie's id of the advisor model asked for
 	// a model that wants its reasoning text back (#388, #1104)
 	replay := proto == provider.Responses && (replaysReasoning(model, p.VendorHost()) || replaysReasoning(upstream, p.VendorHost()))
 	switch proto {
@@ -10385,7 +10386,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// Code's Set of the session keeps both (#4910, tool_use_ids.go)
 	var toolIDs *toolUseIDs
 	if proto == provider.Anthropic {
-		toolIDs = &toolUseIDs{seen: toolSeen, sse: sse}
+		toolIDs = &toolUseIDs{client: toolSeen, sse: sse}
 	}
 	// anything the backend says outside the Responses event enum (the
 	// account's codex.* events, response.metadata, keepalive), which only
@@ -13167,9 +13168,12 @@ func buildFor(p provider.Provider, proto provider.Protocol, r *Request, model st
 		c.videoOff = true
 		r = &c
 	}
-	if (proto == provider.Anthropic && p.IsPlugin() || proto == provider.Responses && codexAudioAccount(p)) && anyPart(r, isAudio) && takesAudio(p.ID, model) {
+	if hearsOn(p, proto) && anyPart(r, isAudio) && takesAudio(p.ID, model) {
 		c := *r
 		c.audioOn = true
+		if proto == provider.Chat {
+			c.chatAudio = chatAudioOf(p)
+		}
 		r = &c
 	}
 	if proto == provider.Anthropic && !r.serverBlocks && isDeepSeekOwnAnthropic(p, proto) && anyPart(r, isServerBlock) {
@@ -13776,12 +13780,23 @@ func developerAsSystem(body []byte) []byte {
 // session a Messages body's metadata.user_id names, put there when no
 // header names one (claude_user_session.go). Read through sessionIn,
 // which knows the one request that carries a session's header and is not
-// its turn.
-var sessionHeaders = []string{
+// its turn. Each is kept as http.Header keys it (canonicalKeys): a
+// lower-case name is made canonical again on every Get, an allocation per
+// header per lookup, and every request looks a session up a dozen times.
+var sessionHeaders = canonicalKeys(
 	"x-opencode-session", "x-session-affinity", "x-session-id",
 	"session_id", "session-id", "x-claude-code-session-id",
 	"x-conversation-id", "x-deepseek-harness-session-id",
 	"x-mavis-session-id", grokSessionHeader, claudeSessionHeader,
+)
+
+// canonicalKeys is each header name as http.Header keys it, which a Get
+// then finds without making a canonical copy of the name.
+func canonicalKeys(names ...string) []string {
+	for i, n := range names {
+		names[i] = textproto.CanonicalMIMEHeaderKey(n)
+	}
+	return names
 }
 
 // grokSessionHeader is where Grok Build names its session. A turn's
@@ -13799,8 +13814,8 @@ const grokSessionHeader = "x-grok-session-id"
 // header's value, and none for Grok's summary after a turn.
 func sessionIn(in http.Header, h string) string {
 	v := strings.TrimSpace(in.Get(h))
-	if v != "" && h == grokSessionHeader {
-		if c := strings.TrimSpace(in.Get("x-grok-conv-id")); c != "" && c != v {
+	if v != "" && strings.EqualFold(h, grokSessionHeader) {
+		if c := strings.TrimSpace(in.Get("X-Grok-Conv-Id")); c != "" && c != v {
 			return ""
 		}
 	}
@@ -13810,7 +13825,7 @@ func sessionIn(in http.Header, h string) string {
 // dshCompactHeader is how DSH marks a request that compacts its context
 // (#2505). Only the mark says so: a request without it is never taken for
 // one by what its prompt says.
-const dshCompactHeader = "x-deepseek-harness-compact"
+const dshCompactHeader = "X-Deepseek-Harness-Compact"
 
 // dshCompacts reports whether h carries DSH's compaction mark, set.
 func dshCompacts(h http.Header) bool {
@@ -13838,15 +13853,11 @@ const AccountHeader = "X-Magpie-Account"
 
 // sessionOf is the session a request names, "" when it names none.
 func sessionOf(in http.Header) string {
-	for _, h := range append([]string{SessionHeader}, sessionHeaders...) {
-		if v := sessionIn(in, h); v != "" {
-			if len(v) > 128 {
-				v = v[:128]
-			}
-			return v
-		}
+	v := sessionIn(in, SessionHeader)
+	for i := 0; v == "" && i < len(sessionHeaders); i++ {
+		v = sessionIn(in, sessionHeaders[i])
 	}
-	return ""
+	return v[:min(len(v), 128)]
 }
 
 // subagentOf is the subagent a request is of, and the subagent that
@@ -13855,11 +13866,11 @@ func sessionOf(in http.Header) string {
 // for the conversation's own turns). Its session header stays the
 // conversation's, so the call is told apart within it, not from it.
 func subagentOf(in http.Header) (agent, parent string) {
-	agent = strings.TrimSpace(in.Get("x-claude-code-agent-id"))
+	agent = strings.TrimSpace(in.Get("X-Claude-Code-Agent-Id"))
 	if agent == "" {
 		return "", ""
 	}
-	parent = strings.TrimSpace(in.Get("x-claude-code-parent-agent-id"))
+	parent = strings.TrimSpace(in.Get("X-Claude-Code-Parent-Agent-Id"))
 	return agent[:min(len(agent), 128)], parent[:min(len(parent), 128)]
 }
 
