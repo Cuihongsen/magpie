@@ -3729,7 +3729,14 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		asked = grouped(at(m))
 		move(m, movedStandIn)
 	}
-	if m, why := s.codexMemoryStandIn(r, call.Agent, agent, call.Kind, asked, body); m != "" {
+	if was, why := memoryMovedOf(r); was != "" && was != call.Model {
+		// a Codex memory call the ChatGPT backend's route put on its
+		// conversation's model (codexFollowTo): recorded as asked for the
+		// model it was, and why, as on /v1
+		to := call.Model
+		call.Model = was
+		move(to, why)
+	} else if m, why := s.codexMemoryStandIn(r, call.Agent, agent, call.Kind, asked, body); m != "" {
 		asked = m
 		move(m, why)
 	}
@@ -9716,6 +9723,13 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	var named map[string]nsTool
 	if proto == provider.Responses && !sealsItsOwn(p) {
 		named = namespacedIn(body)
+	}
+	// a call a relay's model made to a tool the client declared custom
+	// (Pi's codemode, Codex's apply_patch), given back as a function call
+	// by a relay that offered it as one, goes back as the custom tool's
+	// call (customsIn)
+	if proto == provider.Responses {
+		named = customsIn(named, body)
 	}
 	// a ChatGPT account is given a declared tool whose name its backend
 	// refuses under another; a call to it goes back by the agent's

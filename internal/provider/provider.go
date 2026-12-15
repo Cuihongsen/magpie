@@ -542,8 +542,8 @@ type Provider struct {
 	// host to HTTP for a while once it refuses the handshake, as
 	// chatgpt.com is; SocketOn tries it every time and falls back without
 	// that; SocketOff is HTTP alone. "", the default, is auto for ChatGPT
-	// and a key's provider at an https Responses URL, HTTP alone elsewhere
-	// (SocketMode). ChatGPT and a provider of a key with a Responses URL
+	// and a key's provider at OpenAI's own https Responses URL, HTTP alone
+	// elsewhere, a relay included (SocketMode, #10309). ChatGPT and a provider of a key with a Responses URL
 	// take it (TakesSocket), and a Copilot account takes off (#9074). Set
 	// with `magpie provider set <id> socket=`.
 	Socket string `json:"socket,omitempty"`
@@ -1988,7 +1988,9 @@ func delistedWith(p Provider, was *Provider) []string {
 //
 // A plugin's list is followed in the background too: the listing after a
 // sign-out sets aside the picks of models gone with the account
-// (plugin.OnRelisted), and an editor open meanwhile still holds them.
+// (plugin.OnRelisted), and an editor open meanwhile still holds them. So
+// is any list fetched on a schedule (KeepListsFresh), a vendor's list of
+// a provider of keys by default (KeptListEvery).
 func goneKeptAside(p Provider, was *Provider) ([]string, []string) {
 	if was == nil || len(was.Delisted) == 0 || len(p.Models) == 0 {
 		return p.Models, p.Delisted
@@ -1996,10 +1998,10 @@ func goneKeptAside(p Provider, was *Provider) ([]string, []string) {
 	plugged := false
 	if !p.IsRemoteMagpie() {
 		q, err := Find(p.ID)
-		if err != nil || !q.IsPlugin() {
+		if err != nil || !q.ListFollowed() {
 			return p.Models, p.Delisted
 		}
-		plugged = true
+		plugged = q.IsPlugin()
 	}
 	now := liveIDs(p.ID)
 	if plugged {

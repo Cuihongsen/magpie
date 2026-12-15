@@ -183,7 +183,12 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 			// Codex's own through its sign-in too (codexSubagentPick)
 			if !strings.Contains(model, "/") || provider.CodexSubagentModel() == provider.CodexSubagentLead {
 				pick := s.codexSubagentPick(r, agentOf(r), kind, model, body, true)
-				if to := s.codexFollowTo(r, agentOf(r), kind, model, body); to != "" {
+				if to, why := s.codexFollowTo(r, agentOf(r), kind, model, body); to != "" {
+					// the model asked for kept for the trace, with why it
+					// went on the conversation's instead (serve)
+					if why != "" {
+						r = withMemoryMoved(r, model, why)
+					}
 					body, model = withModel(body, to), to
 				}
 				r = withSubagentPick(r, pick)
@@ -4707,7 +4712,7 @@ func inputKindRefused(rec *recorder, err error) bool {
 	return inputKindWords.Match(rec.body.Bytes())
 }
 
-var inputKindWords = lazyre.New(`(?i)unsupported[ _]input[ _]item|unknown item type|invalid value:\s*'[^']+'\.?\s*supported values are:\s*(?:'[^']+'\s*,\s*)*(?:and\s+)?'message'`)
+var inputKindWords = lazyre.New(`(?i)unsupported[ _]input[ _]item|unknown item type|input items? of type\s+['"][^'"]+['"]\s+(?:is|are)\s+not supported|invalid value:\s*'[^']+'\.?\s*supported values are:\s*(?:'[^']+'\s*,\s*)*(?:and\s+)?'message'`)
 
 // compactFailure names who answered a summary request with a failure — the
 // provider, the model and the provider's base URL — and what it said.

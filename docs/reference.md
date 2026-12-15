@@ -381,7 +381,7 @@ magpie provider models deepseek +deepseek-v4 -deepseek-chat   # expose one more,
 magpie provider models deepseek a b c   # the whole list of models to expose, replacing it (all: the default)
 magpie provider refresh deepseek        # re-fetch it, and drop picks it no longer has (the TUI: m)
 magpie provider models openrouter free  # serve only the models it lists free, as they change (best: the newest of each family)
-magpie provider refresh-every relay 6h  # the gateway fetches its list every 6h (1d, 30m; off; at least 10m; a Remote magpie 10m, one under free or best 6h, unless set)
+magpie provider refresh-every relay 6h  # the gateway fetches its list every 6h (1d, 30m; off; at least 10m; a Remote magpie 10m, any other with a fetched list 6h, unless set)
 magpie provider auto-include relay 'gpt-*' 're:claude-.*'  # a newly listed model these match is exposed (none clears)
 magpie provider test deepseek           # one tiny request per API, with latency
 magpie provider key deepseek sk-…       # replace the key
@@ -2825,7 +2825,7 @@ which they don't ask again for. Any other 400 is never asked again.
 is held while magpie tries. After 3 seconds the agent is sent the stream's
 start and kept alive, so a proxy in front doesn't hang up on it; from then
 a failure reaches the agent inside the stream, not as an error status.
-Settings › Models › Routing › Advanced › *Start a held stream after* sets
+Settings › Models › Advanced › *Start a held stream after* sets
 the wait: 10 or 30 seconds, or *Never*, for an agent that reads a
 failure's status to retry or fail over by itself (`keepHeldAfter` in
 settings.json, in seconds, -1 for never; #1421).

@@ -190,6 +190,8 @@ async function api(path, body, heads, signal) {
     if (data?.why) err.why = data.why; // a failed move's reason, said in the reader's language
     if (data?.changed) err.changed = data.changed; // an undo's parts changed since (davsync/undo-sync)
     if (data?.said) err.message = t(data.said, data); // an i18n.js key (api.go)
+    // over a limit: a plugin's page is handed the code with the words (#5688)
+    if (data?.code === "options_too_large" || data?.code === "too_large") err.code = data.code;
     // an account the agent is signed in to, refused removal while it has
     // another: said in the reader's language
     if (data?.code === "signed_in" || data?.code === "signed_in_only") {
@@ -8196,6 +8198,18 @@ function advFold({ cls = "", open, keep, editor, inner, label } = {}) {
   if (body) d.append(body);
   return [d, body];
 }
+// moreRows puts a part's rows in a Settings page's one Advanced, its list
+// at the page's foot (devjia on Discord: Models had one under Routing and
+// another after Disabled models). Each part is drawn again on its own and
+// keeps its place in the list's data-parts order; the fold shows while
+// it holds a row.
+function moreRows(list, part, rows) {
+  const parts = list.dataset.parts.split(" "), i = parts.indexOf(part);
+  for (const x of list.querySelectorAll(`:scope > [data-part="${part}"]`)) x.remove();
+  const next = [...list.children].find((x) => parts.indexOf(x.dataset.part) > i) || null;
+  for (const x of rows) { x.dataset.part = part; list.insertBefore(x, next); }
+  list.closest("details").hidden = !list.childElementCount;
+}
 // An editor's fold opens as an iOS disclosure: it and the dialog grow on one
 // spring, rows in one by one; at once with Reduce motion or for a Save
 // (shown). A click while it moves turns it back.
@@ -10363,7 +10377,7 @@ function drawEditor(p, presetID) {
   let socketable = () => !p?.account && /^\s*https?:\/\//i.test(addressOf("responses"));
   const sockAt = document.createComment("");
   advIn.append(sockAt);
-  import("./socketrow.js").then(() => draft === certDraft && (socketable = socketRow({ p, pr, draft, at: sockAt, socketable, addressOf, remote: () => remote, show: (f) => { showSocket = f; f(); } })), statusErr);
+  import("./socketrow.js").then(() => draft === certDraft && (socketable = socketRow({ p, pr, draft, at: sockAt, socketable, addressOf, show: (f) => { showSocket = f; f(); } })), statusErr);
   // off, a 429 or quota refusal rests none of its keys (LimitRestOff, zoecats)
   if (restOff) restRow();
 
@@ -17562,19 +17576,14 @@ function renderPanelUse() {
     api("window/main?" + new URLSearchParams({ view: "usage", tab: "requests", ...(panelUseProvider ? { provider: panelUseProvider } : {}), ...(panelUseComputer ? { computer: panelUseComputer } : {}) }), {});
     e.currentTarget.blur();
   };
-  // as the window's Usage has it: what is shown read again now
-  const again = el("button", "icon pu-again");
-  again.type = "button";
-  again.title = t("Refresh now");
-  again.setAttribute("aria-label", t("Refresh now"));
-  again.append(svg("M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3", 13));
-  again.onclick = (e) => {
-    const b = e.currentTarget;
-    b.blur();
-    b.classList.add("spin");
-    loadPanelUse().catch(() => {}).finally(() => setTimeout(() => $("#panelUsage .pu-again")?.classList.remove("spin"), 300));
-  };
-  bar.append(per, ...(copts.length ? [comp] : []), pick, el("span", "grow"), again, open);
+  // no refresh of its own: the header's reads this tab's requests again
+  // (refreshKind), and two buttons that do one thing read as two things
+  // (Guanran928 on X). The pickers and Open Usage go as one: beside the
+  // period when they fit, else on a line of their own with Open Usage at its
+  // end, never Open Usage alone under the period
+  const tools = el("span", "pu-tools");
+  tools.append(...(copts.length ? [comp] : []), pick, el("span", "grow"), open);
+  bar.append(per, tools);
   const out = [bar, el("p", "usage-note", t("Calls through magpie or not; local rejections excluded from totals."))];
   if (!l) {
     out.push(el("span", "skeleton pu-sk"), el("span", "skeleton pu-sk"));
@@ -17921,7 +17930,7 @@ function panelQuotaCard(q, first = false) {
   card.append(who);
   card.title = [q.name, quotaShown(q).own && quotaShown(q).text, planName(q.plan), q.until ? planTerm(q) : "", q.signInEnds && !q.error && signInEndText(q.signInEnds), q.balance && t("Balance") + " " + q.balance].filter(Boolean).join(" · ");
   if (q.error) {
-    card.classList.add("err");
+    card.classList.add("err", "norings");
     const l = pqLine(quotaError(q.error, q), q, " err", q.error);
     card.append(l);
     quotaFixAt(q, l.firstChild);
@@ -17937,6 +17946,7 @@ function panelQuotaCard(q, first = false) {
   const says = (f) => q.windows.filter(f).map((w) => winName(w) + " " + quotaText(w)).join(" · ");
   const tx = says((w) => quotaNoShare(w) && !w.notReadSince), wallets = says((w) => w.balance != null);
   if (!fam.length && (tx || q.windows.some((w) => w.unlimited))) {
+    card.classList.add("norings");
     card.append(pqLine(tx || t("Unlimited"), q));
     if (balance) card.append(balance);
     return card;
@@ -20150,8 +20160,11 @@ function renderSettings() {
   renderCORS(s);
   renderSync();
 
+  // two groups (Guanran928 on X): the version and how magpie updates, then
+  // the rest; #about holds both, the update webhook's fold after it
   const about = $("#about");
-  about.replaceChildren();
+  let box = el("div", "list prefs about-update");
+  about.replaceChildren(box);
   const row = (name, sub, value, ...tools) => {
     const r = el("div", "row pref");
     const who = el("div", "who");
@@ -20161,7 +20174,7 @@ function renderSettings() {
     if (value) val.append(el("code", "", value));
     val.append(...tools);
     r.append(who, val);
-    about.append(r);
+    box.append(r);
     return r;
   };
   renderUpdate(row(t("Version"), "", s.version));
@@ -20223,6 +20236,7 @@ function renderSettings() {
   row(t("Update source"), "", "", src).id = "updateSourceRow";
   // and, in a container, the update webhook under Advanced (updatehook.js)
   modDraw("renderUpdateMirror", () => import("./updatesource.js"), () => src.isConnected && (renderUpdateMirror(mr, s), updateSourcePick(s, keep), pillQuiet(pill, s), hookFold(about, s)), statusErr);
+  about.append((box = el("div", "list prefs")));
   const open = el("button", "text", t("Open"));
   open.onclick = () => api("settings/reveal", {}).catch(statusErr);
   // portable (a data folder beside magpie, #508): everything is in there
@@ -20289,8 +20303,9 @@ function renderSettings() {
     if (mode === "window" && params.has("uninstall")) params.delete("uninstall"), uninstallMagpie(go);
   }
   // gateway mode leaves out what is written into this computer's agents'
-  // files, and the alerts its desktop would show
-  for (const r of [$("#plainNamesSegs").parentElement, $("#alertHead"), $("#alertList")]) r.hidden = gatewayMode;
+  // files, and the alerts its desktop would show (Telegram's server in
+  // Advanced too)
+  for (const r of [$("#plainNamesSegs").parentElement, $("#alertHead"), $("#alertList"), $("#telegramApiRow")]) r.hidden = gatewayMode;
   // the parts' tabs, one gone whose rows are all hidden here
   setSetTab(setTab);
 }
@@ -21351,7 +21366,7 @@ function renderReplies(s, keep) {
   const rl = $("#routeList");
   rl.replaceChildren(f, a, k, $("#busyLoadRow"), $("#contextCapRow"));
   modDraw("fallbackAllFill", () => import("./fallbackall.js"), () => fallbackAllFill(rl, s, keep));
-  modDraw("keepHeldRow", () => import("./keepheld.js"), () => keepHeldRow($("#routeMoreList"), s, keep));
+  modDraw("keepHeldRow", () => import("./keepheld.js"), () => keepHeldRow($("#modelsMoreList"), s, keep));
 }
 
 // REDACT_KINDS are redact.Categories as Settings lists them: id, name,
