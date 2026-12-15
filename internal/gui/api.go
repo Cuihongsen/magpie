@@ -36,6 +36,7 @@ import (
 	"github.com/yetone/magpie/internal/autostart"
 	"github.com/yetone/magpie/internal/bark"
 	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/claudecode"
 	"github.com/yetone/magpie/internal/codexcat"
 	"github.com/yetone/magpie/internal/desktopiso"
 	"github.com/yetone/magpie/internal/filememo"
@@ -615,7 +616,8 @@ type settingsJSON struct {
 	// this run's, and the WEBKIT_* variables the user set; nil elsewhere
 	GPU *gpuJSON `json:"gpu,omitempty"`
 	// Rekeyed is what an agent beyond loopback, given the sharing key,
-	// couldn't be set again with when sharing changed (agent.Rekey)
+	// couldn't be set again with when sharing changed (agent.Rekey), or
+	// any agent when a key was asked of this computer's (agent.SetKeyHere)
 	Rekeyed string `json:"rekeyed,omitempty"`
 	// Notice is a Settings row's warning when a setting can't take effect:
 	// the Codex subagents row when Codex's own multi_agent_v2 is on in the
@@ -638,7 +640,11 @@ type settingsJSON struct {
 	RequestTextHidden bool `json:"requestTextHidden,omitempty"`
 	// GatewayPaused: the user paused the gateway (gatewaypause.go)
 	GatewayPaused bool `json:"gatewayPaused,omitempty"`
-	Web           bool `json:"web,omitempty"`
+	// ClaudeCodeKept: magpie's cache holds a Claude Code it downloaded,
+	// which the Claude editor offers to delete while the download is off
+	// (claudecode_download.go)
+	ClaudeCodeKept bool `json:"claudeCodeKept,omitempty"`
+	Web            bool `json:"web,omitempty"`
 	// the proxy vendor requests go through now, and where it came from:
 	// settings, environment, system, off or none
 	// SavedProxies are the named proxies, without their passwords
@@ -1101,6 +1107,7 @@ func settingsState() settingsJSON {
 	s.GatewayOn, s.GatewayWhy = gatewayMode(s.Web)
 	s.RequestTextHidden = gateway.HidesRequestText()
 	s.GatewayPaused = pausedNow()
+	s.ClaudeCodeKept = claudecode.Kept()
 	s.LANKey = "" // the retained credential belongs on disk, not in UI state
 	s.BarkKeySet, s.BarkKey = strings.TrimSpace(s.BarkKey) != "", ""
 	s.TelegramSet, s.TelegramToken = strings.TrimSpace(s.TelegramToken) != "", ""
@@ -2286,6 +2293,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 	})
 	// whether a search turn whose model has no fetch tool of its own gets
 	// magpie's guarded web_fetch (Settings › Models › Web search, #9030)
+	claudeCodeDownloadRoutes(mux)
 	mux.HandleFunc("POST /api/settings/search-fetch", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct {
 			On bool `json:"on"`
@@ -3601,6 +3609,29 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 			return
 		}
 		writeJSON(rw, settingsState())
+	})
+	// a key asked of this computer's own callers too (mrchi110108 on X),
+	// or no longer: every agent magpie connected is set again with the key
+	// it sends now, and billion-context's recipe with them
+	mux.HandleFunc("POST /api/settings/localkey", func(rw http.ResponseWriter, r *http.Request) {
+		var in struct{ On bool }
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			fail(rw, err)
+			return
+		}
+		rekeyed, err := agent.SetKeyHere(in.On)
+		if err != nil {
+			fail(rw, err)
+			return
+		}
+		if err := library.KeyHereChanged(); err != nil {
+			rekeyed = errors.Join(rekeyed, err)
+		}
+		out := settingsState()
+		if rekeyed != nil {
+			out.Rekeyed = rekeyed.Error()
+		}
+		writeJSON(rw, out)
 	})
 	// the web pages that may call the gateway from a browser (#1051), as
 	// their origins; none takes them all away

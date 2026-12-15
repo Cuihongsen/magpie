@@ -432,6 +432,13 @@ type Settings struct {
 	// refused, and the gateway still listens on loopback alone. This
 	// computer's own (KeepOwn), as LAN is.
 	Tunnels bool `json:"tunnels,omitempty"`
+	// LocalKey asks a key of this computer's own callers too (mrchi110108
+	// on X): a request on loopback is answered only with the key magpie
+	// made for this computer (gateway.LocalKey, which it writes into every
+	// agent it connects) or an enabled gateway key, not with any token as
+	// it is otherwise. Off by default. This computer's own (KeepOwn), as
+	// LAN is.
+	LocalKey bool `json:"localKey,omitempty"`
 	// HTTPS serves the gateway and magpie web's page to other computers
 	// over https:// (zhangly1 on X: Claude on another computer on the LAN
 	// needed https), with the certificate imported in Settings (kept in
@@ -771,6 +778,13 @@ type Settings struct {
 	// 100 MiB of its own, and a 512 MiB service was OOM-killed (#2956).
 	// It is this machine's, not taken from another's settings.
 	ClaudeRunsMost int `json:"claudeRunsMost,omitempty"`
+	// ClaudeCodeNoDownload turns off magpie's own download of Claude Code
+	// (Download Claude Code automatically, in the Claude subscription's
+	// Advanced; Alex on Discord): magpie then downloads none, and runs
+	// only a Claude Code the user installed. Off by default, so the
+	// download happens as before. It is this machine's (a container
+	// downloads, a desktop needn't), not taken from another's settings.
+	ClaudeCodeNoDownload bool `json:"claudeCodeNoDownload,omitempty"`
 	// RefusalRetries is how many more times a request the vendor's safety
 	// filter refused, with nothing said, is asked of another account or
 	// routing group member (#248), unset for every one left. 0 hands the
@@ -2491,6 +2505,7 @@ func (s Settings) Compact() int {
 // in, the quick panel's shortcut, the names and icons given to clients
 // (ClientLooks), whether the local masking model is on
 // (it is downloaded on this computer alone), how many Claude Code processes may run (its memory),
+// whether magpie downloads Claude Code here,
 // whether every agent's telemetry is off (in this computer's files),
 // and what the menu bar or tray shows beside magpie's icon (yoooo on
 // Discord: usage turned off on a Mac came back from a Windows box that
@@ -2518,7 +2533,7 @@ func (s *Settings) KeepOwn(cur Settings) {
 	s.QuotaReads, s.QuotaEvery = cur.QuotaReads, cur.QuotaEvery
 	s.NoAccountDiscovery = cur.NoAccountDiscovery
 	s.LAN, s.AllowIPs, s.MTLS, s.HTTPS = cur.LAN, cur.AllowIPs, cur.MTLS, cur.HTTPS
-	s.Tunnels = cur.Tunnels
+	s.Tunnels, s.LocalKey = cur.Tunnels, cur.LocalKey
 	s.DesktopGateway = cur.DesktopGateway // an address of this computer
 	s.RouterNote, s.RouterAllTools, s.RouterNoCode = cur.RouterNote, cur.RouterAllTools, cur.RouterNoCode
 	s.MCPTelemetry = cur.MCPTelemetry
@@ -2532,6 +2547,7 @@ func (s *Settings) KeepOwn(cur Settings) {
 	s.RedactModelDir = cur.RedactModelDir       // a folder of this computer's
 	s.RedactModelDevice = cur.RedactModelDevice // a GPU of this computer's
 	s.ClaudeRunsMost = cur.ClaudeRunsMost
+	s.ClaudeCodeNoDownload = cur.ClaudeCodeNoDownload
 	s.RequestArchiveLocal, s.RequestArchiveLocalMB = cur.RequestArchiveLocal, cur.RequestArchiveLocalMB
 	s.AgentsHere = cur.AgentsHere
 	s.ClientLooks = cur.ClientLooks // the clients' words and icons are this computer's
@@ -3109,6 +3125,18 @@ func SetTunnels(on bool) error {
 		return err
 	}
 	s.Tunnels = on
+	return save(s, false)
+}
+
+// SetLocalKey sets LocalKey alone, from what the file holds now. A
+// settings file that can't be read is left as it is, with the error.
+func SetLocalKey(on bool) error {
+	defer lockFile()()
+	s, err := loadChecked()
+	if err != nil {
+		return err
+	}
+	s.LocalKey = on
 	return save(s, false)
 }
 
