@@ -4366,6 +4366,15 @@ body.window .ag-sk-icon { width: 22px; height: 22px; border-radius: 6px; }
 .sheet .none { padding: 14px 2px; color: var(--muted); font-size: 12px; }
 #gwModels .none { padding: 16px; color: var(--muted); font-size: 12px; text-align: center; }
 #view-gateway .row-head .find { margin-right: 8px; flex: 0 1 160px; min-width: 64px; }
+/* a kind of model agents don't chat with: its name and how many, then the
+   route it is asked on, to copy */
+#view-gateway .row-head.gw-kind { gap: 6px; min-width: 0; }
+#view-gateway .gw-kind .fold { flex: none; }
+#view-gateway .gw-kind .fold:disabled { cursor: default; background: none; }
+#view-gateway .gw-kind .gw-route { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px var(--code); color: var(--muted); user-select: text; -webkit-user-select: text; }
+#view-gateway .gw-kind .copy { flex: none; opacity: 0; }
+#view-gateway .gw-kind:hover .copy, #view-gateway .gw-kind .copy:focus-visible, #view-gateway .gw-kind .copy.done { opacity: 1; }
+@media (hover: none) { #view-gateway .gw-kind .copy { opacity: 1; } }
 /* a row of the add sheet: an icon and a name, no frame; a row already
    added has a small green dot after its name rather than fading */
 .tile {
@@ -6153,6 +6162,7 @@ body.window .row.agent .who.with-models { flex-wrap: wrap; row-gap: 0; }
 /* the arrow at the line it grows from */
 .pop.am-pop::before { content: ""; position: absolute; left: calc(var(--ox, 24px) - 6px); top: -5px; width: 12px; height: 12px; background: var(--pop-bg); transform: rotate(45deg); border-radius: 2px 0 0 0; box-shadow: -.5px -.5px 0 color-mix(in srgb, var(--fg) 10%, transparent); }
 .pop.am-pop.up::before { top: auto; bottom: -5px; border-radius: 0 0 2px 0; box-shadow: .5px .5px 0 color-mix(in srgb, var(--fg) 10%, transparent); }
+.pop.am-pop.across::before { display: none; }
 .am-head { padding: 0 12px; }
 /* the title, and by provider or by maker at its right */
 .am-ht { display: flex; align-items: center; gap: 8px; }
@@ -6203,7 +6213,9 @@ body.window .row.agent .who.with-models { flex-wrap: wrap; row-gap: 0; }
 .am-all:focus-visible { opacity: 1; }
 .am-all:hover { background: var(--accent-soft); }
 @media (hover: none) { .am-all { opacity: 1; } }
-/* a provider left out, serving only through routing groups (agentleft.js) */
+/* Why models and providers are missing (agentleft.js) */
+.am-disabled { margin: 6px 12px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.am-mr > .am-tag { flex: none; margin-left: 0; }
 .am-rr.am-lo .am-ri { margin-right: 24px; color: var(--muted); }
 .am-g.am-lo .am-gh { gap: 8px; height: 30px; padding: 0 10px 0 28px; color: var(--muted); font-size: 12px; }
 .am-g.am-lo .am-gh > .ic { width: 14px; height: 14px; flex: none; }

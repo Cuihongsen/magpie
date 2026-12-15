@@ -8388,7 +8388,7 @@ function routingPage(part) {
     if (!gEdit && !gsec.contains(document.activeElement)) renderGroups(); // not under someone's hands
   }
   const groupDirty = () => !!gEdit && gEdit.was !== undefined &&
-    (JSON.stringify(gEdit.draft) !== gEdit.was || !!gsec.querySelector(".rt-patadd input")?.value.trim());
+    (JSON.stringify(gEdit.draft) !== gEdit.was || !!(gEdit.patDraft || gsec.querySelector(".rt-patadd input")?.value || "").trim());
   async function cancelGroup() {
     if (groupDirty() && !(await confirmDiscard())) return false;
     gEdit = null;
@@ -8398,17 +8398,18 @@ function routingPage(part) {
   // what app.js asks before the reader leaves the page
   part.dirty = groupDirty;
   part.discard = () => { gEdit = null; renderGroups(); };
-  async function groupAction(action, body, ok) {
+  async function groupAction(action, body, ok, { keepEdit = false } = {}) {
     if (action === "delete" && !await confirmRemoval(groups?.groups.find((g) => g.id === body.id)?.name || body.id,
       "This routing group will no longer be available to agents.")) return;
+    const editBefore = gEdit;
     // an editor or Smart create's box folding into the row it saved
-    const folds = action === "save" && ((!!gEdit && (gEdit.id || "") === (body.from || "")) || !!gSmart?.saving);
+    const folds = action === "save" && !keepEdit && ((!!gEdit && (gEdit.id || "") === (body.from || "")) || !!gSmart?.saving);
     try {
       groups = groupsFrom(await api("groups/" + action, body));
-      if (action === "save" && gEdit) { gMorph = [gEdit.id, body.id]; gSaved = body.id; }
+      if (action === "save" && !keepEdit && gEdit && gEdit === editBefore) { gMorph = [gEdit.id, body.id]; gSaved = body.id; }
       // Smart create's Allow and create: its box folds into the new row
-      if (action === "save" && gSmart?.saving) { gMorph = [SMART_SLOT, body.id]; gSaved = body.id; gSmart = null; gSmartFlow = null; gSmartAbort = null; }
-      gEdit = null;
+      if (action === "save" && !keepEdit && gSmart?.saving) { gMorph = [SMART_SLOT, body.id]; gSaved = body.id; gSmart = null; gSmartFlow = null; gSmartAbort = null; }
+      if ((!keepEdit && gEdit === editBefore) || (gEdit && (gEdit.id === body.id || gEdit.id === body.from))) gEdit = null;
       renderGroups();
       // The editor closed on its Save, and the page is shorter by its height: the
       // click-hold then has nothing of the editor left to hold, and left to the
@@ -9657,7 +9658,7 @@ function routingPage(part) {
         closeAgentMenu();
         if (again) return;
         openRowMenu(b, hidden.map((g) => ({ name: g.id.replace(/^auto-/, ""), icon: REAPPLY, tip: t("Bring it back"),
-          run: () => groupAction("show", { id: g.id }, t("{name} is back", { name: g.id })) })));
+          run: () => groupAction("show", { id: g.id }, t("{name} is back", { name: g.id }), { keepEdit: true }) })));
       };
       h.append(b);
       rows.push(h);
@@ -12424,7 +12425,7 @@ function routingPage(part) {
         const held = document.activeElement === sw;
         // listed where it is till the reader leaves the page (gStay)
         if (!gStay.has(g.id)) gStay.set(g.id, !!g.disabled);
-        await groupAction("switch", { id: g.id, on: !!g.disabled }, t(g.disabled ? "{name} switched on" : "{name} switched off", { name: g.name }));
+        await groupAction("switch", { id: g.id, on: !!g.disabled }, t(g.disabled ? "{name} switched on" : "{name} switched off", { name: g.name }), { keepEdit: true });
         if (held) gList.querySelector(`.rt-group[data-id="${CSS.escape(g.id)}"] .rt-gon`)?.focus({ preventScroll: true });
       };
       row.append(sw);
@@ -12515,7 +12516,7 @@ function routingPage(part) {
         run: async () => {
           if (!await confirmAction(t("Restore {name} to magpie's auto-discovered group?", { name: g.name }),
             t("Your changes are replaced by the group magpie finds now, which follows what it finds again. History keeps your version to go back to."), t("Restore"))) return;
-          groupAction("refind", { id: g.id }, t("{name} is magpie's auto-discovered group again", { name: g.name }));
+          groupAction("refind", { id: g.id }, t("{name} is magpie's auto-discovered group again", { name: g.name }), { keepEdit: true });
         } }] : [],
       // held at the top of this list (an X user: the ones they change
       // were lost among the ones magpie found); a found one is magpie's
@@ -12535,7 +12536,7 @@ function routingPage(part) {
         run: () => shareSheet(g) },
       // the card's own Remove, with its own question first (jimlee0824v2 on X)
       { name: "Remove", icon: "M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M7 7v4M9 7v4", sep: true,
-        run: () => groupAction("delete", { id: g.id }, t("{name} removed", { name: g.name })) },
+        run: () => groupAction("delete", { id: g.id }, t("{name} removed", { name: g.name }), { keepEdit: true }) },
     ], at);
   }
   // nextTo: where a group moved one up (-1) or down goes, among them all:
@@ -12636,7 +12637,7 @@ function routingPage(part) {
         e.stopPropagation(); // the card opens the editor; this picks
         if (on) return;
         groupAction("save", { ...savedOf(g), routing: "manual", pick: id },
-          t("{name}: every request to {model}", { name: g.name, model: memberName(id) }));
+          t("{name}: every request to {model}", { name: g.name, model: memberName(id) }), { keepEdit: true });
       };
       box.append(b);
     }
@@ -13424,7 +13425,8 @@ function routingPage(part) {
     }
     const pbox = el("div", "fallback rt-pats");
     const plist = el("div", "fbl");
-    const pin = keys(input("", t("e.g. openrouter/*:free or re:…")));
+    const pin = keys(input(gEdit.patDraft || "", t("e.g. openrouter/*:free or re:…")));
+    pin.oninput = () => { if (gEdit) gEdit.patDraft = pin.value; };
     const pAdd = el("button", "text", t("Add pattern"));
     const drawPats = () => {
       plist.replaceChildren(...d.match.map((p) => {
@@ -13446,6 +13448,7 @@ function routingPage(part) {
       if (!isPattern(p)) return status(t("A pattern has a * in it, or starts with re:"), "warn"), null;
       if (!patternTest(p)) return status(t("{pattern} is not a regular expression magpie can read", { pattern: p }), "warn"), null;
       if (!d.match.includes(p)) d.match.push(p);
+      if (gEdit) gEdit.patDraft = "";
       pin.value = "";
       rematch(); drawPats(); draw(); drawRules();
       return "";
@@ -13759,9 +13762,10 @@ function routingPage(part) {
     ];
     // the field of a kind's conditions in the rule's where
     const KIND_FIELD = { tokens: "tokens", effort: "effort", agents: "agent", subagent: "subagent", message: "message", system: "system", last: "last" };
+    const keepWhere = (c) => c.field === "subagent" || (String(c.value ?? "").trim() && !(c.field === "tokens" && !(+c.value > 0)));
     const condSet = (r, k) => {
       const c = KIND_FIELD[k] && whereOf(r, KIND_FIELD[k]);
-      if (c && (k === "subagent" || String(c.value ?? "").trim())) return true;
+      if (c && keepWhere(c)) return true;
       return k === "time" ? !!(r.time && (r.time.from || r.time.to || r.time.days?.length))
         : !(k in condNone) ? false : Array.isArray(r[k]) ? r[k].length > 0 : !!r[k];
     };
@@ -14700,12 +14704,19 @@ function routingPage(part) {
           ? t("Rule {n}: its hours are the whole day — pick days, or other hours", { n: badTime + 1 })
           : t("Rule {n}: the hours are two times like 09:00 and 18:00", { n: badTime + 1 }), "warn");
       }
-      // a condition left without its value is none (an emptied box)
-      for (const r of d.rules) if (r.where) { r.where = r.where.filter((c) => c.field === "subagent" || String(c.value ?? "").trim() && !(c.field === "tokens" && !(+c.value > 0))); if (!r.where.length) delete r.where; }
-      const badRe = d.rules.findIndex((r) => (r.where || []).some((c) => { if (!TEXT_FIELDS.includes(c.field) || c.op !== "matches") return false; try { new RegExp(c.value); return false; } catch { return true; } }));
+      // a condition left without its value is none (an emptied box): prune on
+      // a shallow copy so failed validation never detaches live rule inputs
+      const cleanRules = d.rules.map((r) => {
+        if (!r.where) return r;
+        const w = r.where.filter(keepWhere);
+        if (w.length) return { ...r, where: w };
+        const { where: _, ...rest } = r;
+        return rest;
+      });
+      const badRe = cleanRules.findIndex((r) => (r.where || []).some((c) => { if (!TEXT_FIELDS.includes(c.field) || c.op !== "matches") return false; try { new RegExp(c.value); return false; } catch { return true; } }));
       if (badRe >= 0) return status(t("Rule {n}: what it matches isn't a regular expression", { n: badRe + 1 }), "warn");
       // a folder is a whole path (provider.cleanFolder)
-      const badDir = d.rules.findIndex((r) => [...(r.folders || []), ...(r.exceptFolders || [])].some((f) => !/^(~$|~[\\/]|\/|\\\\|[A-Za-z]:([\\/]|$))/.test(f)));
+      const badDir = cleanRules.findIndex((r) => [...(r.folders || []), ...(r.exceptFolders || [])].some((f) => !/^(~$|~[\\/]|\/|\\\\|[A-Za-z]:([\\/]|$))/.test(f)));
       if (badDir >= 0) return status(t("Rule {n}: a folder is a whole path, like ~/work or /Users/me/work", { n: badDir + 1 }), "warn");
       // a rule with nothing to match by: said under each such rule, with
       // the way out (its + or its ⋯'s Remove rule), and in the status line
@@ -14722,7 +14733,7 @@ function routingPage(part) {
       if (own && !d.levels.length) return status(t("Pick a level to offer, or leave them to its models"), "warn");
       saveBtn.classList.add("busy");
       // refused, Add can be pressed again (busy, it takes no clicks)
-      groupAction("save", { id: idOf(), from: g?.id, name: d.name.trim() || idOf(), note: (d.note || "").trim(), listedAs: listedOf(), members: namedOf(d), placed: d.members, match: d.match, routing: d.routing, pick: d.pick || "", review: d.members.length > 1 && d.members.includes(d.review) ? d.review : "", affinity: d.affinity, noReroute: d.affinity === "strict" && !!d.noReroute, sink: d.sink === "sink" && sinkable(d.routing), noSink: d.sink === "", firstToken: d.firstToken || 0, patience: d.patience || 0, rules: d.rules, effort: d.effort, classifier: d.rules.some((r) => r.intent) || d.effort === "auto" ? d.classifier : "", classifierMore: d.rules.some((r) => r.intent) || d.effort === "auto" ? d.classifierMore || [] : [], intentSure: d.intentSure ?? null, classifyPrompt: (d.classifyPrompt || "").trim(), classifyImage: !!d.classifyImage, context: d.context || 0, compact: d.compact || 0, output: d.output || 0, levels: own ? d.levels : [], family: g?.family || "", fast: d.fast.filter((x) => d.members.includes(x)), ultra: d.ultra.filter((x) => d.fast.includes(x) && d.members.includes(x)), speed: d.speed, standard: d.standard.filter((x) => d.members.includes(x) && !d.fast.includes(x)), off: d.off.filter((x) => d.members.includes(x)), weights: Object.fromEntries(Object.entries(d.weights).filter(([x, n]) => d.members.includes(x) && n > 1)), effortMaps: Object.fromEntries(Object.entries(d.effortMaps).filter(([x, m]) => d.members.includes(x) && Object.keys(m).length)), accounts: d.accounts.filter((a) => accountPids().includes(a.slice(0, a.indexOf("/")))), keys: d.keys, redact: d.redact || "follow", unlists: !!d.unlists, template: d.template || "" }, t(g ? "{name} saved" : "{name} added", { name: d.name.trim() || idOf() }))
+      groupAction("save", { id: idOf(), from: g?.id, name: d.name.trim() || idOf(), note: (d.note || "").trim(), listedAs: listedOf(), members: namedOf(d), placed: d.members, match: d.match, routing: d.routing, pick: d.pick || "", review: d.members.length > 1 && d.members.includes(d.review) ? d.review : "", affinity: d.affinity, noReroute: d.affinity === "strict" && !!d.noReroute, sink: d.sink === "sink" && sinkable(d.routing), noSink: d.sink === "", firstToken: d.firstToken || 0, patience: d.patience || 0, rules: cleanRules, effort: d.effort, classifier: d.rules.some((r) => r.intent) || d.effort === "auto" ? d.classifier : "", classifierMore: d.rules.some((r) => r.intent) || d.effort === "auto" ? d.classifierMore || [] : [], intentSure: d.intentSure ?? null, classifyPrompt: (d.classifyPrompt || "").trim(), classifyImage: !!d.classifyImage, context: d.context || 0, compact: d.compact || 0, output: d.output || 0, levels: own ? d.levels : [], family: g?.family || "", fast: d.fast.filter((x) => d.members.includes(x)), ultra: d.ultra.filter((x) => d.fast.includes(x) && d.members.includes(x)), speed: d.speed, standard: d.standard.filter((x) => d.members.includes(x) && !d.fast.includes(x)), off: d.off.filter((x) => d.members.includes(x)), weights: Object.fromEntries(Object.entries(d.weights).filter(([x, n]) => d.members.includes(x) && n > 1)), effortMaps: Object.fromEntries(Object.entries(d.effortMaps).filter(([x, m]) => d.members.includes(x) && Object.keys(m).length)), accounts: d.accounts.filter((a) => accountPids().includes(a.slice(0, a.indexOf("/")))), keys: d.keys, redact: d.redact || "follow", unlists: !!d.unlists, template: d.template || "" }, t(g ? "{name} saved" : "{name} added", { name: d.name.trim() || idOf() }))
         .then(() => saveBtn.classList.remove("busy"));
     };
     // what goes wrong is said where it is seen, never a click that does nothing

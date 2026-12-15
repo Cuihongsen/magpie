@@ -11079,9 +11079,9 @@ magpie.plugin("library", (ctx) => {
   // by the same name are about agents on this computer.
   function skillMorePart() {
     const agents = skillAgents().length > 0;
-    const changed = !!(lib.autoUpdateSkills || agents && (lib.copySkills || lib.sharedSkills || lib.skillOwnWay && lib.skillOwnWay !== "ask" || skillAgents().some((a) => a.howOwn)));
+    const changed = !!(lib.autoUpdateSkills || agents && (lib.copySkills || lib.sharedSkills || lib.skillOwnWay && lib.skillOwnWay !== "ask" || skillAgents().some((a) => a.howOwn) || lib.foundSkip?.length));
     const [more] = advFold({ cls: "lib-skillmore", open: skillMore ?? changed, keep: (o) => { skillMore = o; }, inner: false });
-    if (agents) more.append(skillHowBar(), skillWhereBar(), ownWayBar());
+    if (agents) more.append(skillHowBar(), skillWhereBar(), ownWayBar(), foundSkipBar());
     more.append(...skillAutoPart());
     return more;
   }
@@ -11160,6 +11160,38 @@ magpie.plugin("library", (ctx) => {
         else change("skills/own-way", { how: v }, waySaid(v));
       }, "When an agent has its own by the same name"));
     bar.append(el("span", "label", t("When an agent has its own by the same name")), b);
+    return bar;
+  }
+  // The agents whose own skills are looked for, to list under In your
+  // agents and offer to take over: every one, until the user leaves one
+  // out (windy on Discord: Hermes has many skills of its own, for itself
+  // only). One left out is looked through for none; what it has stays
+  // where it is (Library.FoundSkip). A twin reads the same folder, so it
+  // goes with its agent; one left out that isn't shown any more stays
+  // left out. Only this computer's: another's are looked through there.
+  function foundSkipAgents() {
+    const all = twinned(shownAgents().filter((a) => a.skills), "sameSkills"), seen = new Set(), out = [];
+    for (const a of all) {
+      if (seen.has(a.id)) continue;
+      const ids = [a.id, ...(a.twins || []).filter((id) => all.some((x) => x.id === id))];
+      for (const id of ids) seen.add(id);
+      out.push({ v: a.id, ids, name: ids.map(nameOf).reduce((m, x) => (x.length < m.length ? x : m)) });
+    }
+    return out;
+  }
+  function foundSkipBar() {
+    const bar = el("div", "lib-skillhow lib-foundskip");
+    const skip = lib.foundSkip || [], groups = foundSkipAgents();
+    const out = groups.filter((g) => g.ids.some((id) => skip.includes(id)));
+    const b = menuButton(out.length ? t("All but {agents}", { agents: out.map((g) => g.name).join(", ") }) : t("All agents"), "lib-foundskippick", () => openProtoMenu(b,
+      groups.map((g) => ({ v: g.v, name: g.name, literalName: true, note: "" })), groups.filter((g) => !out.includes(g)).map((g) => g.v), (on) => {
+        const left = groups.filter((g) => !on.includes(g.v));
+        const ids = [...skip.filter((id) => !groups.some((g) => g.ids.includes(id))), ...left.flatMap((g) => g.ids)];
+        change("skills/found-skip", { agents: ids }, left.length
+          ? t("Skills aren't looked for in {agents} now", { agents: left.map((g) => g.name).join(", ") })
+          : t("Skills are looked for in every agent now"));
+      }, "Look for skills in", "", "left", false, groups.length > 9 ? "Find an agent" : ""));
+    bar.append(el("span", "label", t("Look for skills in")), b);
     return bar;
   }
   // when a copy last changed, as the reader's language writes it
@@ -11373,6 +11405,7 @@ magpie.plugin("library", (ctx) => {
     liveagent: "Only ever takes copies: LiveAgent refuses a linked skill",
     wsl: "Only ever takes copies: its skills folder is on a Windows drive, where WSL can't link",
     junction: "Only ever takes copies: on Windows it skips a linked skill",
+    links: "Only ever takes copies: it won't read a linked skill",
   };
   function howLine(a) {
     if (a.copyWhy === "shared") return t("Gets copies: it reads the same folder as {agents}, which gets copies", { agents: (a.copyWith || []).join(", ") });
@@ -12404,7 +12437,8 @@ magpie.plugin("library", (ctx) => {
     const own = s.kind !== "folder" && !s.missing || fromShared;
     const path = tilde(fromShared ? s.shared : s.kind === "folder" ? s.source : libSkillPath(s.name));
     const theirs = back ? (lib.problems || []).filter((p) => p.own && p.agent && p.what === "skill:" + s.name).map((p) => nameOf(p.agent)) : [];
-    const keep = keepLines(ed, (keep) => back ? [!own
+    // its folder gone, nothing of it is left on disk to keep or delete
+    const keep = keepLines(ed, (keep) => s.missing ? [t("It will be removed from the library and the agents it was given to.")] : back ? [!own
       ? t("It is taken out of every agent it was given to. The folder it was linked from, {path}, stays where it is.", { path })
       : keep ? t("It is taken out of every agent it was given to, and its folder, {path}, is moved to magpie's backups.", { path })
       : t("It is taken out of every agent it was given to, and its folder, {path}, is deleted, with no copy kept.", { path }),
@@ -12469,9 +12503,13 @@ magpie.plugin("library", (ctx) => {
         show();
       } catch (e) {
         body.replaceChildren(el("pre", "lib-md", e.message));
-        bar.replaceChildren(el("span", "grow"), button(t("Close"), "", closeLibModal));
+        bar.replaceChildren(removeIt(), el("span", "grow"), button(t("Close"), "", closeLibModal));
       }
     };
+    // taken out from its sheet too, as every other kind's editor does
+    // (windy on Discord: only the row's trash, shown on hover, took one
+    // out, and a skill whose folder is gone opens here to its error)
+    const removeIt = () => button(t("Remove from the library"), "danger lib-skillrm", () => confirmRemoveSkill(s));
     const swap = async (f) => {
       if (f === cur?.file || fileDirty() && !(await confirmDiscard())) return;
       ta = null;
@@ -12489,7 +12527,7 @@ magpie.plugin("library", (ctx) => {
       const where = el("span", "note");
       where.append(pathLink(cur.path));
       keep.hidden = !noteDirty();
-      bar.replaceChildren(where, el("span", "grow"), button(t("Edit"), "", edit), button(t("Close"), "", closeLibModal), keep);
+      bar.replaceChildren(removeIt(), where, el("span", "grow"), button(t("Edit"), "", edit), button(t("Close"), "", closeLibModal), keep);
     };
     const edit = () => {
       ta = el("textarea", "lib-text lib-skilltext");

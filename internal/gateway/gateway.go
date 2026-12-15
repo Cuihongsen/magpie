@@ -2233,6 +2233,20 @@ func videomakerObjects(r *http.Request) []map[string]any {
 	return out
 }
 
+// MediaPaths is the route the gateway serves each kind of model on that
+// agents don't chat with, by the kind /v1/models?kind= names it: what
+// /v1/models' rows say as native_endpoints, and what the Gateway page shows
+// under each kind (SeraphHsing on X). An image model that takes images is
+// asked on /v1/images/edits too.
+var MediaPaths = map[string]string{
+	provider.KindImage:          "/v1/images/generations",
+	provider.KindVideo:          "/v1/videos",
+	catalog.ServesEmbedding:     "/v1/embeddings",
+	catalog.ServesRerank:        "/v1/rerank",
+	catalog.ServesTranscription: "/v1/audio/transcriptions",
+	catalog.ServesSpeech:        "/v1/audio/speech",
+}
+
 // retrievalObjects are the models of kind's API other than chat, images
 // and video that magpie serves: embedding or rerank models on
 // /v1/embeddings or /v1/rerank (RetrievalModels), text-to-speech or
@@ -2252,14 +2266,12 @@ func videomakerObjects(r *http.Request) []map[string]any {
 // alone, as its chat list is (#2579).
 func retrievalObjects(r *http.Request, kind string) []map[string]any {
 	named := mediaNamer(r)
-	path, ends := "/v1/embeddings", []string{"embeddings"}
+	path, ends := MediaPaths[kind], []string{"embeddings"}
 	switch kind {
 	case catalog.ServesRerank:
-		path, ends = "/v1/rerank", []string{"jina-rerank"}
-	case catalog.ServesSpeech:
-		path, ends = "/v1/audio/speech", nil
-	case catalog.ServesTranscription:
-		path, ends = "/v1/audio/transcriptions", nil
+		ends = []string{"jina-rerank"}
+	case catalog.ServesSpeech, catalog.ServesTranscription:
+		ends = nil
 	}
 	var out []map[string]any
 	for _, l := range retrievalListed(r, kind) {
@@ -8463,12 +8475,21 @@ func (s *Server) forward(ctx context.Context, p provider.Provider, to provider.P
 	// each learned once, and the thinking blocks Claude says were signed
 	// for another conversation or account (thinking_bound.go)
 	for range 3 {
-		if err != nil || to != provider.Anthropic || res.StatusCode != http.StatusBadRequest && res.StatusCode != http.StatusUnprocessableEntity {
+		if err != nil || to != provider.Anthropic {
+			return res, err
+		}
+		// a bridge to Gemini may refuse a system block that isn't text
+		// with a 500 (anthropic_shapes.go): read in those words alone
+		bridged := res.StatusCode == http.StatusInternalServerError
+		if res.StatusCode != http.StatusBadRequest && res.StatusCode != http.StatusUnprocessableEntity && !bridged {
 			return res, err
 		}
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 		res.Body.Close()
 		res.Body = io.NopCloser(bytes.NewReader(b))
+		if bridged && !systemTextOnly.Match(b) {
+			return res, nil
+		}
 		sent := s.withoutRefusedShapes(p, body)
 		betas := len(s.refuseBetas(p, b)) > 0
 		shapes := s.refuseShapes(p, b, body)

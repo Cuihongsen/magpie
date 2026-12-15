@@ -3475,10 +3475,9 @@ async function openAgentModels(a, anchor, ev) {
   // magpie's (DeepSeek Harness's), which ownHidden leaves out (#1642)
   // joins: shown only its picks, it takes in the models ticked in a
   // provider's editor too (eiyuuzaki2333 on X)
-  // left: providers it leaves out, serving only through routing groups,
-  // which it names (agentleft.js; Sec_211 on X)
-  let models, ordered = false, only = false, own = false, ownHidden = false, tierRows = false, tierRowsHidden = false, joins = false, left;
-  try { [{ models, ordered, only = false, own = false, ownHidden = false, tierRows = false, tierRowsHidden = false, joins = false, left = [] }] = await Promise.all([api("agent-models/" + encodeURIComponent(a.id)), import("./agentjoin.js").catch(() => {}), import("./modelorder.js").catch(() => {}), import("./agentleft.js").catch(() => {})]); }
+  // left: providers it leaves out and why (agentleft.js)
+  let models, ordered = false, only = false, own = false, ownHidden = false, tierRows = false, tierRowsHidden = false, joins = false, left, disabledRules;
+  try { [{ models, ordered, only = false, own = false, ownHidden = false, tierRows = false, tierRowsHidden = false, joins = false, left = [], disabledRules }] = await Promise.all([api("agent-models/" + encodeURIComponent(a.id)), import("./agentjoin.js").catch(() => {}), import("./modelorder.js").catch(() => {}), import("./agentleft.js").catch(() => {})]); }
   catch (e) {
     if (agentModelsLoading === loading) { loading.drop(); statusErr(e); }
     return;
@@ -3575,7 +3574,7 @@ async function openAgentModels(a, anchor, ev) {
   // its models alone, so a long list is one click away rather than a
   // scroll down past the others (蓝猫 on Discord); a search looks in all
   let railed = false, pick = "";
-  const to = (n) => { pick = n; q.value = ""; list.scrollTop = 0; draw(); }, lo = self.amLeft?.(left, a.name, to);
+  const to = (n) => { pick = n; q.value = ""; list.scrollTop = 0; draw(); }, lo = self.amLeft?.(left, a.name, to, disabledRules);
   const rail = el("div", "am-rail"), body = el("div", "am-body");
   const lay = () => {
     railed = groups.length + left.length > 2 && innerWidth >= 600;
@@ -3687,6 +3686,7 @@ async function openAgentModels(a, anchor, ev) {
     onlySw.classList.toggle("on", only);
     onlySw.setAttribute("aria-checked", String(only));
     joinBox.hidden = !only;
+    stand();
     me.changed = true;
     // the models shown stay as they are, so the list drawn needs nothing
     // new; what comes back is the same, but for one added meanwhile
@@ -3699,6 +3699,7 @@ async function openAgentModels(a, anchor, ev) {
         onlySw.classList.toggle("on", only);
         onlySw.setAttribute("aria-checked", String(only));
         joinBox.hidden = !only;
+        if (box.isConnected) stand();
       });
   };
   ownSw.onclick = (e) => {
@@ -3840,7 +3841,9 @@ async function openAgentModels(a, anchor, ev) {
           if (route && !m.icons?.length) lg.append(svg(FAN, 14, 1.5));
           lg.classList.add("lg");
           // by maker, a row says whose it is: its provider's logo and name
-          r.append(lg, n, ...(g.label ? [el("span", "x am-pv", m.group)] : []), el("span", "x", ctxShort(m.context)), ck);
+          r.append(lg, n, ...(g.label ? [el("span", "x am-pv", m.group)] : []), el("span", "x", ctxShort(m.context)));
+          if (m.kept && !m.inUse) lo?.kept(r);
+          r.append(ck);
           if (m.inUse) r.setAttribute("aria-disabled", "true");
           else r.onclick = () => {
             m.hidden = !m.hidden;
@@ -3896,6 +3899,7 @@ async function openAgentModels(a, anchor, ev) {
     place();
     list.scrollTop = 0;
     draw();
+    stand();
   };
   const mark = () => { byP.classList.toggle("on", !byMaker); byM.classList.toggle("on", byMaker); };
   mark();
@@ -3963,12 +3967,22 @@ async function openAgentModels(a, anchor, ev) {
     box.style.setProperty("--ox", Math.max(18, Math.min(w - 18, r.left + Math.min(r.width, 60) / 2 - x)) + "px");
   }
   place();
-  // under the line, or over it where there's no room; the list scrolls.
-  // Again as a phone's keyboard comes and goes.
+  // Measure with the whole window available, including after the phone's
+  // keyboard goes away. Keep a short list by Pick. If neither side fits
+  // the controls and about five rows, let the list span Pick (#10185).
   const stand = () => {
-    const r = me.anchor.getBoundingClientRect(), below = innerHeight - r.bottom - 8 - pad, above = r.top - 8 - popTop(pad), up = Math.min(560, box.scrollHeight) > below && above > below;
+    const r = me.anchor.getBoundingClientRect(), top = popTop(pad);
+    const below = innerHeight - r.bottom - 8 - pad, above = r.top - 8 - top;
+    const room = Math.max(0, innerHeight - pad - top), max = Math.min(560, room);
+    box.style.maxHeight = max + "px";
+    const height = box.offsetHeight;
+    const across = Math.max(above, below) < height - Math.max(0, list.offsetHeight - 150);
+    const up = !across && height > below && above > below;
     box.classList.toggle("up", up);
-    Object.assign(box.style, { top: up ? "" : r.bottom + 8 + "px", bottom: up ? innerHeight - r.top + 8 + "px" : "", maxHeight: Math.min(560, up ? above : below) + "px" });
+    box.classList.toggle("across", across);
+    box.style.bottom = up ? innerHeight - r.top + 8 + "px" : "";
+    box.style.top = up ? "" : (across ? top + (room - max) / 2 : r.bottom + 8) + "px";
+    if (!across) box.style.maxHeight = Math.min(max, up ? above : below) + "px";
   };
   stand();
   anchor.classList.add("open");
@@ -9987,8 +10001,7 @@ function drawEditor(p, presetID) {
       ed.append(...field(t("Account"), acct, t("{agent}'s sign-in, read from its own files. Sign out there and this provider goes away.", { agent: a.agentName })));
     }
     ed.append(...field(t("Models"), renderModels(p), pluginFilterNote(subOf(a.agent))));
-    if (p.drawIds?.length) ed.append(...renderDrawers(p));
-    if (p.filmIds?.length) ed.append(...renderVideomakers(p));
+    ed.append(...self.mediaRows?.(p) || []);
     ed.append(...retrievalRows(p));
     // the subscription's own warm-up, check-in and resets first
     // and Advanced opened when one is on, as for Routing: the user who set
@@ -10564,8 +10577,7 @@ function drawEditor(p, presetID) {
   if (p) ed.append(...field(t("Models"), renderModels(p), ""));
   // Azure's models are its deployments, listed with the key (#1995)
   else if (pr?.id === "azure") ed.append(...field(t("Models"), el("div", "hint azure-models", t("No need to type them: once added, magpie lists the deployments this key can call. Type a deployment's name as a model id only if that list can't be fetched.")), ""));
-  if (p?.drawIds?.length) ed.append(...renderDrawers(p));
-  if (p?.filmIds?.length) ed.append(...renderVideomakers(p));
+  ed.append(...self.mediaRows?.(p) || []);
   ed.append(...retrievalRows(p));
   {
     // the window agents are told a model has, over what the vendor or
@@ -12389,6 +12401,9 @@ function renderModels(p) {
   // it on that model (modelActs), a Save held by a half price on the one
   // it holds (priceTypedError)
   editorModels.open = (b, id) => import("./modelsheet.js").then(() => sheetOpen(b, drawNames, p.id, id));
+  // an image, embedding or rerank model's own right-click test, off saying
+  // why as a chat model's is (mediaChips; JonahFu on X)
+  Object.assign(editorModels, { of: p.id, test: (id) => testOne(id), noTest });
   rename.onclick = () => editorModels.open(rename).catch(statusErr);
   foot.append(add, addOne, refresh);
   if (noTest) { testAll.disabled = true; testAll.title = testAll.dataset.tip = noTest; }
@@ -12437,17 +12452,6 @@ function renderModels(p) {
   box.append(why, lost, hid);
   draw();
   return box;
-}
-
-// renderDrawers: its image models, ticked to be offered, drawn by
-// mediaChips (modelorder.js, in before an editor draws)
-function renderDrawers(p) {
-  return field(t("Image models"), self.mediaChips?.("mchips drawers", p.drawIds, "hiddenDrawers", p, p.drawNames) || el("div"), p.drawPicks ? t("ChatGPT's image backend picks the GPT Image version itself and doesn't say which; to choose one, use an OpenAI API key") : t("Settings › Models › Images lists the ticked ones. Agents don't chat with these, so they aren't among its models."));
-}
-
-// renderVideomakers: its video models, ticked to be offered (axelburks on Discord)
-function renderVideomakers(p) {
-  return field(t("Video models"), self.mediaChips?.("mchips videomakers", p.filmIds, "hiddenVideomakers", p) || el("div"), t("Only the ticked ones are offered when making a video. Agents don't chat with these, so they aren't among its models."));
 }
 
 // retrievalRows: its embedding, rerank and audio models, which aren't
@@ -20210,8 +20214,12 @@ function renderSettings() {
     const notes = el("button", "text", t("Open"));
     notes.onclick = () => openWhatsNew(notes);
     row(t("What's new"), t("The release notes since the last update"), "", notes).classList.add("whatsnew-row");
-    // off, they wait here rather than open by themselves (Alex on Discord)
-    row(t("Show what's new after updates"), "", "", segsOO(!s.noWhatsNew, (v) => savePrefs({ ...keep, noWhatsNew: !v }))).classList.add("whatsnew-auto-row");
+    // when they open by themselves (humorce on Discord), drawn by
+    // whatsnew.js so it weighs nothing on the core
+    const pick = el("button", "sess-pick pref-pick");
+    menuOpener(pick);
+    row(t("When to show what's new"), "", "", pick).classList.add("whatsnew-auto-row");
+    modDraw("wnWhenPick", notesJS, () => pick.isConnected && wnWhenPick(pick, s, keep), statusErr);
   }
   // the header's Update pill, kept away for good or for one version; the
   // version row above still says what is out and offers it
@@ -21961,7 +21969,7 @@ function prefsKeep(s) {
     claudeWarmup: s.claudeWarmup || "", codexWarmAt: s.codexWarmAt || "", claudeWarmAt: s.claudeWarmAt || "",
     codexWarmAts: warmTimes(s.codexWarmAts, s.codexWarmAt), claudeWarmAts: warmTimes(s.claudeWarmAts, s.claudeWarmAt), workbuddyCheckin: !!s.workbuddyCheckin, traeCheckin: !!s.traeCheckin, minimaxCheckin: !!s.minimaxCheckin, qoderCheckin: !!s.qoderCheckin, checkinAt: s.checkinAt || "", noStats: !!s.noStats, noUsageStats: !!s.noUsageStats, signInLinkOnly: !!s.signInLinkOnly,
     replyModel: s.replyModel || "", noLoopGuard: !!s.noLoopGuard, claudeLeanPrompt: !!s.claudeLeanPrompt, claudeNoExtraUsage: !!s.claudeNoExtraUsage, claudeRegionHold: !!s.claudeRegionHold, claudeWaysOut: s.claudeWaysOut || [], claudePrintMode: !!s.claudePrintMode, refusalRetries: s.refusalRetries ?? null, retryAfterCap: s.retryAfterCap ?? null, keepHeldAfter: s.keepHeldAfter ?? null,
-    noUpdatePill: !!s.noUpdatePill, noWhatsNew: !!s.noWhatsNew, noAutoUpdate: !!s.noAutoUpdate, updateEvery: s.updateEvery || 360, autoRestart: !!s.autoRestart, noAutoDownload: !!s.noAutoDownload, updateChannel: s.updateChannel || "",
+    noUpdatePill: !!s.noUpdatePill, whatsNew: s.whatsNew || "", noWhatsNew: !!s.noWhatsNew, noAutoUpdate: !!s.noAutoUpdate, updateEvery: s.updateEvery || 360, autoRestart: !!s.autoRestart, noAutoDownload: !!s.noAutoDownload, updateChannel: s.updateChannel || "",
     trayUsage: s.trayUsage || "", trayUsageEvery: s.trayUsageEvery || 3, trayNoLogos: !!s.trayNoLogos, trayAnthropicMark: !!s.trayAnthropicMark, trayNoBird: !!s.trayNoBird, trayNoNumber: !!s.trayNoNumber, trayPace: !!s.trayPace, trayNoCost: !!s.trayNoCost, trayWindows: s.trayWindows || {}, vision: s.vision || "", visionEffort: s.visionEffort || "", searcherEffort: s.searcherEffort || "", imageGen: s.imageGen || "", videoGen: s.videoGen || "", speechToText: s.speechToText || "", textToSpeech: s.textToSpeech || "", imageTimeout: s.imageTimeout || 0, classifyTimeout: s.classifyTimeout || 0, searcher: s.searcher || "", searchFirst: s.searchFirst || "", currency: s.currency || "usd", totalCurrency: s.totalCurrency || "", trayCurrency: s.trayCurrency || "",
     chineseUnits: !!s.chineseUnits, inUncached: !!s.inUncached, cardHide: s.cardHide || [], dayStart: s.dayStart || 0, usageAlert: s.usageAlert || 0, balanceAlert: s.balanceAlert || 0, resetReminder: s.resetReminder || 0,
     turnDoneAlert: s.turnDoneAlert || 0, maskAlert: !!s.maskAlert };

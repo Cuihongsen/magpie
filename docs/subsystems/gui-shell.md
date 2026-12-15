@@ -176,6 +176,25 @@ at once. Later openings reuse the settings and controls already loaded.
 modules, then checks the final animation frame against the natural height in
 both engines and five languages.
 
+### Room for the agent's model list
+
+`openAgentModels` in [`app.js`](../../internal/gui/assets/app.js) measures
+the list with its current switches and provider rail. When neither side of
+Pick fits the controls and about five rows, the list can span the button
+within the window, below its title bar. `agent-models-only-picked.test.cjs`
+checks both widths with the extra switch visible (#10185).
+
+### Why an agent's model list is missing a provider
+
+`GET /api/agent-models/{id}` also lists providers switched off or used only
+for Usage in `left`, with `reason` set to `off` or `usage`. `agentLeftOut`
+reads those flags without fetching their models. The list links to each
+provider's editor. At the top of All, `disabledRules` counts the rules in
+Settings › Models, since a wildcard can cover several models. A row excluded
+by `magpie visible` carries *Outside scope* until a pick widens that scope
+(`#10181`, `TestAgentModelsExplainMissingProviders`, `agent-models-left.test.cjs`,
+`desktop-model-kept.test.cjs`).
+
 ### Allowance card refreshes
 
 The card grid fits four columns beside the sidebar in a 1280-pixel window.
@@ -2400,13 +2419,27 @@ See `TestWhatsNewSinceLastUpdateSurvivesRestart`,
 `TestWhatsNewUnreadableRangeMarkerKeepsFiles` and
 `TestWhatsNewRangeWriteFailureKeepsLastVersion`.
 
-Settings' Show what's new after updates, under the What's new row, turned
-off (`noWhatsNew`) keeps the notes from opening by themselves after an
-update (Alex on Discord). `whatsNew.get` answers the start's ask with
-`show` false, so the window and magpie web's page both stay quiet, and
-asks with `all` (the What's new row) still have the notes. Settings that
-can't be read count as off. A save that doesn't send the switch keeps it
-(`settingsapi.Merge`). See `TestWhatsNewSwitchOffKeepsItShut` and
+Settings' When to show what's new (`whatsNew`), under the What's new row,
+is a menu of Off, Before updating and After updating (humorce on Discord).
+`Settings.WhatsNewWhen` reads it; not chosen, the old switch `noWhatsNew`
+on reads as Off (Alex on Discord), and anything else as Before updating,
+the default. Before updating puts the notes in the ask before a restart to
+update (`confirmUpdate` in whatsnew.js, which reads the same rule as
+`wnWhen` and restarts at once on the other two; the menu is its
+`wnWhenPick`); that
+restart's `updated-in-app` marker keeps `whatsNew.get`'s `show` false on
+the new version's first start, while an update put in outside magpie
+still shows them then. After updating restarts at once and shows them on
+that first start, marker or not. Off does neither. The window and magpie
+web's page both follow `show`, and asks with `all` (the What's new row's
+Open) have the notes whatever the setting. Settings that can't be read
+count as Off. `settingsapi.Merge` keeps the two keys in step: a save that
+changes `whatsNew` sets `noWhatsNew` to whether it is Off, so a magpie
+from before reads Off as off, and a save from such a magpie that turns
+`noWhatsNew` on sets Off, off again clears Off. A save that sends neither
+keeps both. See `TestWhatsNewSwitchOffKeepsItShut`,
+`TestWhatsNewWhenAfterARestartToUpdate`,
+`TestWhatsNewAndTheOldSwitchFollowEachOther` and
 `whats-new-switch.test.cjs`.
 
 While an update waits (ready, available, downloading or found), the same
