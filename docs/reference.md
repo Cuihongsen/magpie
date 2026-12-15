@@ -156,7 +156,7 @@ line; agents connected to magpie lose it when it quits.
 | Cline (CLI)  | `~/.cline/data/settings/providers.json` (`$CLINE_DIR`) | model, effort (magpie takes its openai-compatible provider) |
 | Qoder (CLI)  | `~/.qoder/settings.json` (`$QODER_CONFIG_DIR`) | model, effort (a `magpie` custom provider; needs a Qoder plan with BYOK) |
 | Qoder CN (CLI) | `~/.qoder-cn/settings.json` (`$QODERCN_CONFIG_DIR`) | model, effort (as Qoder; its own accounts, a Qoder CN plan with BYOK) |
-| Grok Build   | `~/.grok/config.toml` (`$GROK_HOME`) | model, effort |
+| Grok Build CLI | `~/.grok/config.toml` (`$GROK_HOME`) | model, effort |
 | Kigi         | `~/.kigi/config.toml` (`$KIGI_SHARE_DIR`) | model, effort (Grok Build's tables; Kigi is its fork) |
 | Grok App     | `agent-home/config.toml` in its data folder (`$GROK_APP_HOME`, else `~/Library/Application Support/com.grokapp.grok-app`, `%APPDATA%\grokapp\grok-app\data`, `$XDG_DATA_HOME/grok-app`, or `~/.grok-app`) | model (a `[model.magpie]` custom provider under Accounts, with magpie's models and their effort levels in `app_models`; the route, `[models] default`, stays until the user presses Use on magpie there (one of the App's own routes picked in magpie is written as the route, and magpie's channel goes); a route an older magpie set to `magpie` is put back once; Disconnect drops the channel and puts the route back only if it is still `magpie`, else the one it was on before Connect if none is left; a model or default effort picked in the App kept; instructions, MCP and skills are the Library's Grok App row on agent-home; RTK has no hook for it or for Grok Build) |
 | ZCode        | `~/.zcode/v2/provider_config.json` and `config.json`, under the data folder moved in ZCode's settings (`dataBaseDir`); `~` is `$HOME` when set, on Windows too, as ZCode reads it before `%USERPROFILE%` | provider (magpie's models in ZCode's picker) |
@@ -672,7 +672,8 @@ at a URL on the gateway kept for an hour (the same key reads it), a video at
 `--model`). Left out, the one in Settings is used. One that isn't listed, or
 that a gateway key may not use, is refused with the models that may be used.
 
-WorkBuddy (China)'s daily check-in (签到) is pressed from the app's Usage card
+WorkBuddy's daily check-in (签到), in WorkBuddy (China) and, since its 5.12.5
+(plugin 0.2.71), WorkBuddy AI, is pressed from the app's Usage card
 (*Check in now*), `magpie accounts checkin`, or `c` on the TUI's Usage page,
 which checks in every account signed in on this computer at once; its
 WorkBuddy lines say how today's went. A shared magpie's accounts are checked
@@ -1312,6 +1313,16 @@ the `ark-beta-systemone-api: true` header magpie adds on Ark's host, and its
 one decision model `doubao-seed-2-1-lite-260915`. The Coding and Agent
 Plans' paths don't serve it, so it bills as pay as you go.
 
+Perplexity's deciders are `perplexity-decision`: a Perplexity API key (made
+at console.perplexity.ai), asked at `https://api.perplexity.ai/v1/decisions`
+with `pplx-decider-v1.3` or `pplx-decider-flash-v1.3`. `/v1/systemone` sends
+them the state, the questions and `images` (as image parts of the state).
+An NVIDIA NIM provider (`integrate.api.nvidia.com`) decides with
+`perplexity-ai/pplx-decider-v1.3` on its own key with nothing to set; it
+takes text only, so an object state goes as its JSON text. A System One URL
+you give ending in `/systemone` or `/decisions` is asked as it is; any other
+has `/systemone` added.
+
 A Google Gemini provider with an AI Studio key (the `google` preset) decides
 with `google/gemini-decision-1` on Google's Decisions API, on the same keys.
 `/v1/systemone` sends it the state, the questions, and `images` and `audio`,
@@ -1464,6 +1475,9 @@ model isn't a Clef, a tool call or its output, another field such as
 `reasoning`) is refused with a 400 that names it, and nothing is sent. The
 other way, `/v1/systemone` with a model only the Decisions API serves
 (`openai/gpt-6-luna`) is asked there and answered as System One answers.
+A body in System One's shape (`state` and a map of `questions`, as
+Perplexity's SDK sends) is taken at `/v1/decisions` too, and answered as
+`/v1/systemone` answers it.
 
 ```sh
 curl localhost:3425/v1/decisions -H "Authorization: Bearer $MAGPIE_KEY" \
