@@ -122,6 +122,13 @@ type Settings struct {
 	// /api/settings/group-tokens only; a save of the Settings page never
 	// changes it. Off means shown, as magpie opens.
 	NoGroupTokens bool `json:"noGroupTokens,omitempty"`
+	// ProvidersFootAdd brings back the Add provider button at the foot of
+	// Providers' list, which unrolls the add sheet there, under the list,
+	// beside the one at the page's head (chen on Discord, 12-16, who added
+	// in place at the list's end). Set by /api/settings/providers-foot-add
+	// only, Settings › General › Advanced; a save of the Settings page never
+	// changes it. Off, as magpie opens, has the head's button alone.
+	ProvidersFootAdd bool `json:"providersFootAdd,omitempty"`
 	// Contrast is Increase contrast, as the system's: darker text, edges
 	// that read at 3:1 and plainer selection, for low vision
 	// (usrname1833 on Discord). "" follows the system's
@@ -2226,7 +2233,7 @@ func (s Settings) TrayCostIn() string {
 // Themes and Langs are the accepted values, in the order the UI offers them.
 var (
 	Themes     = []string{"system", "light", "dark"}
-	Langs      = []string{"system", "en", "zh", "zh-TW", "ja", "de"}
+	Langs      = []string{"system", "en", "zh", "zh-TW", "ja", "de", "ko"}
 	Trays      = []string{"panel", "window"}
 	Currencies = []string{"usd", "cny", CurrencyByProvider}
 	// TotalCurrencies are TotalCurrency's values, "" being usd.

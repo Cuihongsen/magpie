@@ -3300,7 +3300,7 @@ func (s *Server) handle(from provider.Protocol) http.HandlerFunc {
 			}
 			// Claude Code's own, from another magpie too
 			seen.Set("User-Agent", agentUA(r.Context(), r.Header))
-			provider.SawClient(provider.ClientClaudeCode, seen)
+			provider.SawClient(provider.ClientClaudeCode, seen, nil)
 		}
 		// Codex with magpie as its provider asks for a thread's title
 		// here (#743)
@@ -4818,6 +4818,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		streams = strings.Contains(r.URL.Path, "streamGenerateContent")
 	}
 	gaveWay := map[string]bool{} // keys and accounts that gave way, full, to one free (laneMate, waitMate)
+	// a full member gives way to another member of the group with room,
+	// unless the group waits for it (Group.WaitFull, Goodwu on Discord):
+	// then only another key or account of its own provider takes it, as
+	// for a provider asked by itself
+	spill := isGroup && !g.WaitFull
 	// the slot a request waiting in a full lane took of the key or account
 	// it went to instead (waitMate), for that one's try; given back if it
 	// isn't the one tried next, or when serve ends with it unused
@@ -5093,7 +5098,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			cands = slices.Insert(slices.Delete(slices.Clone(cands), busyAt, busyAt+1), i, m)
 			i--
 			continue
-		} else if j := s.laneMate(cands, i, isGroup, gaveWay); j > i {
+		} else if j := s.laneMate(cands, i, spill, gaveWay); j > i {
 			// its key or account is full, and another of its provider's,
 			// or of its group, has a slot free: that one is asked first,
 			// this one keeps its place after it (#892)
@@ -6007,7 +6012,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				var move func() (bool, time.Time)
 				if !staysWithin(aff, c) && !busyHere {
 					move = func() (bool, time.Time) {
-						m, rel, next, ok := s.waitMate(cands, i, isGroup, gaveWay, all)
+						// in a group that waits for a full member, one
+						// that rests meanwhile (failed, out of quota) is no
+						// longer only full: the request may go to any
+						// member with room, as in any group
+						spills := spill
+						if isGroup && !spills {
+							_, spills = restedUntil(c)
+						}
+						m, rel, next, ok := s.waitMate(cands, i, spills, gaveWay, all)
 						if !ok {
 							return false, next
 						}
@@ -7332,8 +7345,21 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			i--
 			continue
 		}
-		if hw.failed() && !hw.passing && len(unlisted) > 0 && unservedTry(c, hw.code(), hw.errBody()) {
-			unservedBy[c.p.ID+"/"+c.model] = true
+		if hw.failed() && !hw.passing && unservedTry(c, hw.code(), hw.errBody()) {
+			// it doesn't serve the model: remembered, for it to go behind
+			// those that may (lacking)
+			noteLacks(c, time.Now())
+			if len(unlisted) > 0 {
+				unservedBy[c.p.ID+"/"+c.model] = true
+			}
+			if last && len(strictLeft) > 0 && hw.mayAskAgain() {
+				// the one a strict conversation is kept on doesn't serve
+				// the model at all: what it cached is no use to a model it
+				// can't answer, and the others Strict left out are asked,
+				// as for a refusal, rather than the agent told its 404
+				cands, strictLeft = append(slices.Clip(cands), strictLeft...), nil
+				last = false
+			}
 		}
 		if key := c.p.ID + "/" + c.model; unservedBy[key] && hw.failed() && !hw.passing && !hw.turnedAway && !hw.refused && !outgrew &&
 			!slices.ContainsFunc(cands[i+1:], func(x candidate) bool { return x.p.ID+"/"+x.model == key }) {
@@ -7672,6 +7698,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			if wait := time.Until(heldBack); wait > 0 {
 				w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
 			}
+		}
+		if last && !hw.passing && hw.failed() && (hw.code() == http.StatusNotFound || unservedTry(c, hw.code(), hw.errBody())) {
+			// a 404 the agent is told, with the reason no one else was
+			// asked (DD on Discord: two, and nothing in app.log said why)
+			log.Printf("gateway: %s answered %s %d, and it went to the agent: %s", c.label(), cmp.Or(c.model, "(no model)"), hw.code(), notPassedOn(cands[:i+1], all, strictLeft, len(pl.left), time.Now()))
 		}
 		if hw.refused && !hw.passing && from == provider.Anthropic && hw.handBack() {
 			// nobody is left, and the agent speaks Anthropic's Messages:
@@ -8847,8 +8878,17 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 			req.Header.Set("User-Agent", ua)
 			seen.Set("User-Agent", ua)
 		}
-		if codexNamed(in) {
-			provider.SawClient(provider.ClientCodex, seen)
+		if codexNamed(in) && in.Get("X-Openai-Subagent") == "" {
+			// a turn of the conversation, not a call Codex makes for
+			// itself (callKind), and the client_metadata of its body,
+			// which a relay that serves Codex alone can ask for too
+			var meta []byte
+			if to == provider.Responses {
+				if v, found, ok := topMember(body, "client_metadata"); found && ok {
+					meta = v
+				}
+			}
+			provider.SawClient(provider.ClientCodex, seen, meta)
 		}
 	}
 	if p.IsRemoteMagpie() && codexTurnHeaders(in) {

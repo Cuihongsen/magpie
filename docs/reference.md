@@ -1708,9 +1708,9 @@ OpenCode ignores:
 - **Sign-in words in other languages**: beside OpenCode's English, a
   method's `labels`, a prompt's `messages`, and a select option's `labels`
   and `hints`, each an object of language code to text (`{"zh": "…",
-  "zh-TW": "…", "ja": "…", "de": "…"}`), as a page's `titles` are. The app
-  shows the window's language, then its first part (`zh` for `zh-TW`), else
-  the English; `magpie plugin login` stays English.
+  "zh-TW": "…", "ja": "…", "de": "…", "ko": "…"}`), as a page's `titles`
+  are. The app shows the window's language, then its first part (`zh` for
+  `zh-TW`), else the English; `magpie plugin login` stays English.
 
 ```js
 export const LemonPlugin = async () => ({
@@ -5480,7 +5480,8 @@ The gateway and usage:
 - `usage-alerts.json` — the usage alerts already shown, so a restart
   doesn't show them again
 - `client-shapes.json` — the headers the gateway last let through for each
-  client, for a test from the CLI
+  client, and the `client_metadata` of Codex's last Responses body, for a
+  test asked as that client (from the CLI too)
 - `gateway-sessions-hidden.json` — gateway sessions you deleted
 - `kept-calls/` — what the calls of sessions you deleted, or whose files
   went, spent, numbers only, so Usage still counts them
