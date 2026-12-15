@@ -498,4 +498,16 @@ function viewWheelPoint(view) {
   });
 }
 
-module.exports = { openPage, openRequest, closeRequest, provPrefsProviders, openProvPrefs, inEditor, settled, scrollStill, inView, reach, wheelTo, click, openPart, openLibTab, watchSettingsReads, settingsDrawn, agentRow, openAgentSettings, pickItem, recordNavigationErrors, openUsageTab, openFirstRoutingDay, watchViewScroll, viewWheelPoint };
+async function saidWhole(page, id) {
+  await page.waitForFunction(() => document.querySelector("#status")?.textContent.trim());
+  const line = await page.evaluate(() => [...document.querySelector("#status").childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim());
+  const more = page.locator("#status .status-act");
+  if (!(await more.count())) return line;
+  await more.click();
+  const note = page.locator(`.row.agent[data-id="${id}"] .ag-said p`);
+  await note.first().waitFor();
+  return line + " " + (await note.allTextContents()).join(" ");
+}
+
+
+module.exports = { openPage, openRequest, closeRequest, provPrefsProviders, openProvPrefs, inEditor, settled, scrollStill, inView, reach, wheelTo, click, openPart, openLibTab, watchSettingsReads, settingsDrawn, agentRow, openAgentSettings, pickItem, recordNavigationErrors, saidWhole, openUsageTab, openFirstRoutingDay, watchViewScroll, viewWheelPoint };

@@ -14,7 +14,7 @@ import "testing"
 // X, 12-13) moved it again: the sums that skipped a call of no tokens are
 // in these files, and media_billing.go joins the read. The key is computed
 // over this tree's rowSource embed list as it stands here.
-const rowSourceKey = "source 88c519875bc176075dd82b636d50db23a8762c39e15feac00109bc61d36265b4"
+const rowSourceKey = "source 867287df5d93bdc4a1c60c5414205b8ff38b7093c318df0e6ea33306a72fc302"
 
 // When this is red, the change touched a file in rowSource's go:embed.
 // Move the change out of it if it can live elsewhere (log_index.go and
