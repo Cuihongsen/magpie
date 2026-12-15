@@ -2912,6 +2912,9 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 	proxyRoutes(mux)
 	mux.HandleFunc("POST /api/pipelines/check", handlePipelineCheck)
 	mux.HandleFunc("POST /api/relay-check", handleRelayCheck)
+	// the model each account was answered by (servedcheck.go)
+	mux.HandleFunc("POST /api/served/stats", handleServedStats)
+	mux.HandleFunc("POST /api/served/check", handleServedCheck)
 	mux.HandleFunc("POST /api/settings/codex-titles", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct{ Model string }
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
@@ -2974,6 +2977,28 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 			}
 		}
 		if err := provider.SetCodexAutoReview(v); err != nil {
+			fail(rw, err)
+			return
+		}
+		writeJSON(rw, settingsState())
+	})
+	// where Codex's own image tool draws (kaitalinq on Discord): "" on
+	// the ChatGPT accounts, "session" on the conversation's provider, or
+	// one of the image models Settings › Models › Images offers
+	mux.HandleFunc("POST /api/settings/codex-images", func(rw http.ResponseWriter, r *http.Request) {
+		var in struct{ Model string }
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			fail(rw, err)
+			return
+		}
+		v := strings.TrimSpace(in.Model)
+		if v != "" && v != settings.CodexImagesSession {
+			if !slices.ContainsFunc(settingsState().ImageGenModels, func(m modelRef) bool { return m.ID == v }) {
+				fail(rw, fmt.Errorf("no image model %s for Codex's image generation", v))
+				return
+			}
+		}
+		if err := provider.SetCodexImages(v); err != nil {
 			fail(rw, err)
 			return
 		}

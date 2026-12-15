@@ -2229,8 +2229,9 @@ func restOf(id string) (Rest, bool) {
 
 // quotaWords are how vendors say "out of quota" or "slow down" when their
 // status code doesn't: some answer 400 or 403 with it. AStudio's spent
-// points (pointsSpent) too.
-var quotaWords = lazyre.New(`(?i)quota|insufficient|balance|credit|billing|` + pointsSpent + `|out of budget|budget (exceeded|exhausted)|exceeded|rate.?limit|usage.?limit|limit.?reached|(?:hit|reached) your .*limit|limit.{0,24}resets|too many requests|overloaded|余额|额度|欠费|限流|频率|频繁|速率|套餐|用量|上限`)
+// points (pointsSpent) too. provider.QuotaWords owns them: a model test
+// doesn't read a refusal that says them as the key's lack of the model.
+var quotaWords = provider.QuotaWords
 
 // quotaSaid is whether an error's words, with no status to go by, say
 // out of quota or slow down: quotaWords, unless they say the conversation
@@ -2375,6 +2376,25 @@ func imageSizeLimitRefused(status int, body []byte) bool {
 		return false
 	}
 	return imageSizeLimitWords.MatchString(provider.VendorWords(body))
+}
+
+// imageCountLimitWords are a member's per-request image-count cap (e.g.
+// FreePi's "at most 16 new images and 64 in total per request", #10284),
+// not a generic invalid-request, image-format, or context-overflow refusal.
+var imageCountLimitWords = lazyre.New(`(?i)\btoo many\s+(?:new\s+|total\s+)?(?:images?|pictures?|photos?)\b|\b(?:at most|up to|no more than|more than|over|exceed(?:s|ed)?|max(?:imum)?(?:\s+of)?)\s+\d+\s+(?:[a-z]+\s+){0,3}(?:images?|pictures?|photos?)\b|\b(?:maximum|max)\s+(?:number of\s+)?(?:images?|pictures?|photos?)\s+(?:per\s+(?:request|message|turn|prompt)|count|limit|is|allowed|supported)\b|\b(?:images?|pictures?|photos?)\b[^.!?\r\n]{0,30}\b(?:count|number)\b[^.!?\r\n]{0,25}\b(?:limit|max(?:imum)?|exceed(?:s|ed)?|over)\b|\b(?:images?|pictures?|photos?)\b[^.!?\r\n]{0,30}\b(?:exceed(?:s|ed)?|over)\b[^.!?\r\n]{0,25}\b(?:maximum|max)\b[^.!?\r\n]{0,20}\b(?:count|number|limit)\b|\b(?:number|count)\s+of\s+(?:images?|pictures?|photos?)\b[^.!?\r\n]{0,30}\b(?:exceed(?:s|ed)?|over|limit|max(?:imum)?|too (?:high|large|many))\b|图片(?:数量|个数|张数)[^。！？.!?\r\n]{0,20}(?:超过|超出|过多|最多|上限|限制)|最多[^。！？.!?\r\n]{0,12}\d+\s*张?图片`)
+
+// imageCountLimitRefused identifies an upstream per-request image-count cap
+// that a sibling provider with a higher cap may accept (#10284).
+func imageCountLimitRefused(status int, body []byte) bool {
+	if status != http.StatusBadRequest && status != http.StatusRequestEntityTooLarge && status != http.StatusUnprocessableEntity || tooLong(status, string(wordsOf(body))) {
+		return false
+	}
+	return imageCountLimitWords.MatchString(provider.VendorWords(body))
+}
+
+// imageLimitRefused reports a member-specific image-size or image-count cap.
+func imageLimitRefused(status int, body []byte) bool {
+	return imageSizeLimitRefused(status, body) || imageCountLimitRefused(status, body)
 }
 
 // promptRefused says a vendor answered with that refusal: the agent's
@@ -2700,9 +2720,10 @@ func retryable(status int, body []byte) bool {
 		// (#7774); riskRefused keeps sibling accounts of the same
 		// provider out
 		return true
-	case imageSizeLimitRefused(status, body):
-		// An upstream image-size cap is specific to this member: a sibling
-		// may accept the same image without resting this one.
+	case imageLimitRefused(status, body):
+		// An upstream image-size or image-count cap is specific to this
+		// member (#7870, #10284): a sibling may accept the same images
+		// without resting this one.
 		return true
 	case status >= 400 && status < 500 && failure(status, raw) == failCredit:
 		// out of credit, as failure reads it, whatever the status: another

@@ -8120,6 +8120,14 @@ function routingPage(part) {
   const [gMore, gMoreList] = advFold({ cls: "rt-gmore", inner: "list rt-gset" });
   gMore.dataset.feature = "groups";
   gMoreList.append(gOne);
+  // the page shown is marked for its width at once. The observer's mark
+  // (byWidth, below) comes a frame later, and that frame was drawn in the
+  // layout the page had when last seen, or the wide one if never seen: a
+  // narrow window entering it from another page had its buttons and the
+  // saved card's sum past its edge (hh0592821 on Discord). Made before the
+  // saved card's own observer (saved.js), which measures it as it draws
+  const gMarks = { max520: (w) => w <= 520, max720: (w) => w <= 720 };
+  if (gView()) new MutationObserver(() => { if (!gView().hidden && gHome()) markNow(gHome(), gMarks); }).observe(gView(), { attributes: true, attributeFilter: ["hidden"] });
   // what the groups saved, over them in large type (saved.js)
   const savedHero = window.routingSavedHero?.();
   gsec.append(gHead, ...(savedHero ? [savedHero] : []), gList, gOff, sHead, gSet, gMore, pHead, pList);
@@ -8135,7 +8143,7 @@ function routingPage(part) {
     if (to && gsec.parentElement !== to) to.append(gsec);
   };
   window.routingGroupsHome();
-  if (gHome()) byWidth(gHome(), { max520: (w) => w <= 520, max720: (w) => w <= 720 });
+  if (gHome()) byWidth(gHome(), gMarks);
   // the toolbar's buttons once the page has scrolled them away (chen on
   // Discord): beside the sidebar they show in the title bar, between the
   // page's name and its icons, as the Add sheet's tools do (addfloat.js);
@@ -8562,9 +8570,42 @@ function routingPage(part) {
       return new RegExp("^" + p.split("*").map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$", "i");
     } catch { return null; }
   }
+  // cleanPattern is a pattern as provider.CleanPattern keeps it: trimmed,
+  // a "magpie/" an agent lists the id under taken off
+  const cleanPattern = (p) => {
+    p = p.trim().replace(/^magpie\//, "");
+    return p.startsWith("free:") ? "free:" + p.slice(5).trim().replace(/^magpie\//, "") : p;
+  };
+  // what the gateway makes of a pattern (groups/patterns): its form as
+  // kept, refused ("id" or "regexp"), or the models it matches now. JS's
+  // RegExp reads some of Go's syntax otherwise ((?P<n>…), a (?i) past the
+  // start, [[:alpha:]], \pL, \A…\z), so its word stands over this file's
+  // own reading, which is only a first answer until it comes. Asked again
+  // over a new model list, the last word standing meanwhile.
+  const patSaid = new Map();
+  const patternSaid = (p) => patSaid.get(p);
+  // true when the gateway said something new
+  async function askPatterns(ps) {
+    const over = groups, want = [...new Set(ps)].filter((p) => p && patSaid.get(p)?.over !== over);
+    if (!want.length) return false;
+    let res;
+    try { res = await api("groups/patterns", { patterns: want }); } catch { return false; }
+    let got = false;
+    for (const a of Array.isArray(res?.patterns) ? res.patterns : []) {
+      if (!a || typeof a.pattern !== "string" || !want.includes(a.pattern) || !a.refused && typeof a.clean !== "string") continue;
+      const said = { refused: a.refused || "", clean: a.clean || "", models: new Set(Array.isArray(a.models) ? a.models : []), meant: typeof a.meant === "string" ? a.meant : "", meantModels: new Set(Array.isArray(a.meantModels) ? a.meantModels : []), over };
+      patSaid.set(a.pattern, said);
+      if (said.clean) patSaid.set(said.clean, said);
+      if (said.meant) patSaid.set(said.meant, { refused: "", clean: said.meant, models: said.meantModels, meant: "", meantModels: new Set(), over });
+      got = true;
+    }
+    return got;
+  }
   // patternTest is the models a pattern takes, as provider.compileRule
   // reads it; null when it is one magpie can't read
   function patternTest(p) {
+    const said = patternSaid(p);
+    if (said) return said.refused ? null : (m) => said.models.has(m.id);
     const free = p.startsWith("free:"), scope = free ? p.slice(5).trim() : p;
     if (free && (!scope || scope.startsWith("free:"))) return null;
     const r = patternRe(scope);
@@ -13070,14 +13111,15 @@ function routingPage(part) {
           groupArranging = dragRows(e, row, row, list, rows, (to) => moveMember(i, to), () => {}, arranged);
         };
         // what the model is, in the same chips the Gateway page's list says it
-        // in (modelInfo): its reasoning levels, whether it sees images and the
-        // window it holds. A group mixing members that see images with ones
-        // that don't had nothing here to tell one from another, and which
-        // member a picture would reach was only found out by sending one.
+        // in (modelInfo): its reasoning levels, whether it sees images, video
+        // and audio, and the window it holds. A group mixing members that see
+        // images with ones that don't had nothing here to tell one from
+        // another, and which member a picture would reach was only found out
+        // by sending one.
         // A member whose list says nothing of images is marked unknown rather
         // than text-only: magpie counts it text-only for a describer
         // (gateway.blindTo), which is not the same as its list saying so.
-        if (chips) row.append(modelInfo({ ...chips, group: !!s, follows: s && (s.context === -1 ? "smallest" : s.context > 0 ? "own" : ""), images: info?.images ?? chips.images, imagesUnknown: info?.imagesUnknown ?? chips.imagesUnknown }));
+        if (chips) row.append(modelInfo({ ...chips, group: !!s, follows: s && (s.context === -1 ? "smallest" : s.context > 0 ? "own" : ""), images: info?.images ?? chips.images, imagesUnknown: info?.imagesUnknown ?? chips.imagesUnknown, inputs: info?.inputs ?? chips.inputs }));
         // the reasoning the model is sent at in this group: the group's
         // (blank), or one of its own whatever the agent asks. A group in
         // it reasons as it says.
@@ -13470,25 +13512,66 @@ function routingPage(part) {
         if (!n) row.classList.add("none");
         const rm = el("button", "text", t("Remove"));
         rm.onclick = () => { d.match = d.match.filter((x) => x !== p); rematch(); drawPats(); draw(); drawRules(); };
-        row.append(c, el("span", "grow"), rm);
+        row.append(c, el("span", "grow"));
+        // one that matches nothing: the one its writer most likely meant
+        // (provider.PatternMeant), in its place at a click
+        const meant = !n && patternSaid(p)?.meant;
+        if (meant) {
+          const use = el("button", "text", t("Use {value}", { value: meant }));
+          use.onclick = () => { d.match = [...new Set(d.match.map((x) => x === p ? meant : x))]; redrawPats(); };
+          row.append(use);
+        }
+        row.append(rm);
         return row;
       }));
     };
+    const meantWords = (typed, kept) => t("Patterns match the whole provider/model id, so {typed} matched nothing; added as {kept}", { typed, kept });
+    const refusal = (p, why) => why === "id" ? t("A pattern has a * in it, or starts with re:") : t("{pattern} is not a regular expression magpie can read", { pattern: p });
+    const redrawPats = () => { rematch(); drawPats(); draw(); drawRules(); };
     // what was typed, as a pattern the group keeps; "" when it was taken
-    // or there was none, an error said where it is seen otherwise
-    const addPattern = () => {
-      const p = pin.value.trim();
-      if (!p) return "";
-      if (!isPattern(p)) return status(t("A pattern has a * in it, or starts with re:"), "warn"), null;
-      if (!patternTest(p)) return status(t("{pattern} is not a regular expression magpie can read", { pattern: p }), "warn"), null;
-      if (!d.match.includes(p)) d.match.push(p);
+    // or there was none, an error said where it is seen otherwise. The
+    // gateway's word on it (askPatterns) decides: one this file reads is
+    // taken at once and set right when it comes, one it can't waits for
+    // it (null meanwhile), and then runs after, once it is taken.
+    const addPattern = (after) => {
+      const typed = pin.value.trim();
+      if (!typed) return "";
+      const said = patternSaid(typed);
+      if (said?.refused) return status(refusal(cleanPattern(typed), said.refused), "warn"), null;
+      if (said?.meant) status(meantWords(said.clean, said.meant), "ok", 6000);
+      const p = said ? said.meant || said.clean : cleanPattern(typed);
+      if (!said) {
+        const local = !isPattern(p) ? "id" : !patternTest(p) ? "regexp" : "";
+        askPatterns([typed]).then(() => {
+          if (gEdit?.draft !== d) return;
+          const s = patternSaid(typed);
+          if (!local) { // taken as p: the gateway's models, its form or its refusal
+            if (!s || !d.match.includes(p)) return;
+            d.match = s.refused ? d.match.filter((x) => x !== p) : [...new Set(d.match.map((x) => x === p ? s.meant || s.clean : x))];
+            if (s.meant) status(meantWords(s.clean, s.meant), "ok", 6000);
+            if (s.refused) {
+              status(refusal(p, s.refused), "warn");
+              if (!pin.value.trim()) pin.value = typed, gEdit.patDraft = typed; // back in the box, to be set right
+            }
+            return redrawPats();
+          }
+          if (pin.value.trim() !== typed) return;
+          if (!s) return status(refusal(p, local), "warn"); // no word from it: this file's stands
+          if (addPattern() === "") after?.();
+        });
+        if (local) return null;
+      }
+      if (p && !d.match.includes(p)) d.match.push(p);
       if (gEdit) gEdit.patDraft = "";
       pin.value = "";
-      rematch(); drawPats(); draw(); drawRules();
+      redrawPats();
       return "";
     };
     pAdd.onclick = () => { addPattern(); };
     pin.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") addPattern(); else if (e.key === "Escape") cancelGroup(); };
+    // the patterns it has, as the gateway reads them: a count and models
+    // this file's RegExp reads otherwise are set right
+    askPatterns(d.match).then((got) => { if (got && gEdit?.draft === d) redrawPats(); });
     const padd = el("div", "rt-patadd");
     padd.append(pin, pAdd);
     pbox.append(plist, padd);
@@ -14716,7 +14799,7 @@ function routingPage(part) {
     cancel.onclick = cancelGroup;
     const saveBtn = el("button", "text primary", t(g ? "Save" : "Add"));
     const save = () => {
-      if (addPattern() === null) return adv.open = true, pin.focus({ preventScroll: true }); // typed, not added: it is meant
+      if (addPattern(save) === null) return adv.open = true, pin.focus({ preventScroll: true }); // typed, not added: it is meant
       // a box under Advanced that doesn't read keeps its last good value: never saved as if it did
       const bad = [[firstErr, firstIn], [ctxErr, ctxIn], [cmpErr, cmpIn], [outErr, outIn]].find(([e]) => e);
       if (bad) { adv.open = true; bad[1].focus({ preventScroll: true }); return status(bad[0], "warn"); }

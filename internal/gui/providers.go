@@ -471,6 +471,11 @@ type providerJSON struct {
 	// offers a test on one of them, an account off tested before it is
 	// turned on
 	TestPicks []provider.TestPick `json:"testPicks,omitempty"`
+	// ServedCheck is set when its accounts can be set beside each other
+	// for the model that answered them, two or more signed-in accounts
+	// that are on (servedCheckable; gateway.ServedStats, gateway.CheckServed): the account rows
+	// say which the backend moved, and a chip's right-click checks each
+	ServedCheck bool `json:"servedCheck,omitempty"`
 	// DecideTest is set when its decision models can each be sent a
 	// System One question (provider.AsksDecideModels): a mixed
 	// provider's Jev too, beside its conversation models
@@ -1361,6 +1366,7 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 	if out.CrazyRetryCount == 0 {
 		out.CrazyRetryCount = provider.DefaultCrazyRetryCount
 	}
+	out.ServedCheck = servedCheckable(p.Account != nil, out.TestPicks)
 	if p.Account != nil && p.Account.Agent == p.ID {
 		out.SignInMoves = provider.SignInMovesOf(p.ID)
 	}
@@ -2615,6 +2621,9 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			// default six; left out, it is kept
 			RateReadHours json.RawMessage `json:"rateReadHours"`
 			AccountOrder  []string        `json:"accountOrder"`
+			// First: the arrange is the user's Make first, which routes
+			// a provider under Smart In order (provider.MadeFirst)
+			First bool `json:"first"`
 			// New is set by the editor's Add: the provider is one more, never
 			// one replacing the provider that has its id or name
 			New bool `json:"new"`
@@ -3734,8 +3743,18 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 							q.Fetch(ctx)
 						}
 					}
-				} else if askHub {
-					provider.AskRemoteHub(ctx, in.ID)
+				} else {
+					if askHub {
+						provider.AskRemoteHub(ctx, in.ID)
+					}
+					if old.Contexts["*"] != p.Contexts["*"] && p.ListHoldsWindow() {
+						// a window set for all its models over a list
+						// that gives one of them less may be over a list
+						// older than the vendor's word: asked again now,
+						// so the page and the agents have the window on
+						// this save (list_holds_window.go; qzcn2 on X)
+						p.Fetch(ctx)
+					}
 				}
 				wg.Wait()
 				cancel()
@@ -3817,7 +3836,13 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			// Promoting the first row is the same account switch as Make first:
 			// keep the agents' catalogs in sync with the new primary sign-in.
 			var err error
-			moved, err = agent.Reseat(func() error { return provider.SetAccountOrder(in.ID, req.AccountOrder) })
+			moved, err = agent.Reseat(func() error {
+				if err := provider.SetAccountOrder(in.ID, req.AccountOrder); err != nil || !req.First {
+					return err
+				}
+				_, err := provider.MadeFirst(in.ID)
+				return err
+			})
 			if err != nil {
 				fail(rw, err)
 				return
@@ -4448,6 +4473,9 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			// Hours is how long an account turned off stays off, 0 for
 			// until it is turned on again (infiniter on Discord)
 			Hours float64
+			// First: the switch is the user's Make first, which routes
+			// a provider under Smart In order (provider.MadeFirst)
+			First bool
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			fail(rw, err)
@@ -4463,6 +4491,9 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 				agyPick = pick
 				if err == nil && (pick == nil || !pick.Waiting) {
 					provider.NoteReordered(in.Agent)
+					if in.First {
+						_, err = provider.MadeFirst(in.Agent)
+					}
 				}
 				return err
 			}

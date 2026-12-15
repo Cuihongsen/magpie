@@ -2731,8 +2731,12 @@ finds for a model two providers serve don't need it. Turned off, the gateway
 doesn't list or serve a group of your own, and the Routing groups page has no New
 group button; `magpie groups` still lists them.
 
-**Make first** sets the accounts' order. How much that order counts
-depends on the routing:
+**Make first** sets the accounts' order. Under Quota first, the default,
+it also sets the routing to In order, so the account made first takes the
+next request: Quota first would keep the requests on the account whose
+quota renews soonest, and a newly added account's windows, not started
+yet, renew last. A routing you picked yourself is kept. How much the order
+counts depends on the routing:
 
 | Routing | What the order decides |
 | --- | --- |
@@ -4336,7 +4340,9 @@ The release targets and `make app` pack the UI's files into one zip first
 (`make assets-pack`, `build/assetpack`; embedded by `-tags packedassets`),
 which takes about 6 MB off each binary, and gzip the JSON snapshots the
 library's market and Codex's catalog ship with (`build/datapack`), about
-0.9 MB more. `make build`, `make cli` and the tests embed the tree as it is.
+0.9 MB more. The chat page's zip goes in with its text as Zstandard and
+without the KaTeX .woff and .ttf fonts no browser loads beside their .woff2
+(`build/chatpack`), about 0.6 MB more. `make build`, `make cli` and the tests embed the tree as it is.
 
 Linux needs `libgtk-3-dev` and `libwebkit2gtk-4.1-dev` for the app build
 (the Makefile adds the `gtk3` tag; with plain `go build`, pass `-tags gtk3`);

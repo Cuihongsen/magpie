@@ -7185,11 +7185,15 @@ function highlight(code, lang) {
 }
 
 // What agents are told of a model on the Gateway list (ARNO on Discord:
-// 支持显示模型或者模型组更多的信息): its reasoning levels, whether it takes
-// images and the context it holds, as small chips at the row's end, and in
-// full in their tooltip; a group's are what its members all have, and the
-// tooltip names its models.
+// 支持显示模型或者模型组更多的信息) and on a routing group's members: its
+// reasoning levels, whether it takes images, video and audio, and the
+// context it holds, as small chips at the row's end, and in full in their
+// tooltip; a group's are what its members all have (its images, video and
+// audio any one of its models'), and the tooltip names its models. Video
+// and audio are said when its source listed them (`inputs`, pingqipai3 and
+// ZtqLoXBN9yuE on X).
 const IMAGE_GLYPH = "M2.5 3.5h11v9h-11zM2.5 10.5l3.25-3.25 3 3 2-2 2.75 2.75M10.25 6.75a.75.75 0 1 0 0-.01";
+const MEDIA_GLYPH = { video: "M2 4.5h8.5v7H2zM10.5 7l3.5-2v6l-3.5-2", audio: "M3 6.5v3M5.5 4.5v7M8 2.5v11M10.5 4.5v7M13 6.5v3" };
 function effortSpan(levels) {
   const say = levels.map((l) => t(l));
   return say.length > 2 ? `${say[0]}–${say[say.length - 1]}` : say.join(" / ");
@@ -7219,6 +7223,12 @@ function modelInfo(m) {
     box.append(c);
   }
   lines.push(t(imgUnknown ? "Images: not known" : m.images ? (m.group ? "Accepts images (one of its models does)" : "Accepts images") : "Text only"));
+  for (const k of ["video", "audio"]) if (m.inputs?.includes(k)) {
+    const c = el("span", "badge mi-media mi-" + k);
+    c.append(svg(MEDIA_GLYPH[k], 11, 1.4));
+    box.append(c);
+    lines.push(t(k === "video" ? (m.group ? "Accepts video (one of its models does)" : "Accepts video") : m.group ? "Accepts audio (one of its models does)" : "Accepts audio"));
+  }
   if (m.context) {
     box.append(el("span", "badge mi-ctx", ctxShort(m.context)));
     // a group's is its largest model's unless it follows its smallest
@@ -11647,6 +11657,8 @@ function renderModels(p) {
         } });
         // each account's answer at once (accttests.js; CNYellowMaster on X)
         if (p.testPicks) acts.push({ name: "Test on every account", icon: PLAY_ICON, tip: t("One small request to each account, three at a time, to find the ones that don't answer"), run: () => modDraw("testEveryAccount", () => import("./accttests.js"), () => testEveryAccount(p, id, c, draw), statusErr) });
+        // which model answered each, right or not, how fast (servedcheck.js; 蛋仔 on Discord)
+        if (p.servedCheck) acts.push({ name: "Check each account's model", icon: PLAY_ICON, run: () => modDraw("checkServed", () => import("./servedcheck.js"), () => checkServed(p, id, c), statusErr) });
       }
       // its id as agents and the gateway name it, to paste where a model is
       // typed (ARNO, Discord: 右击菜单除了测试模型外，还能添加拷贝模型id的功能)
@@ -12309,6 +12321,8 @@ function renderModels(p) {
     workOn.disabled = !bad;
     workOn.title = bad ? t("Unpick the models whose last test failed; those that answered, and those not tested, stay picked")
       : t("Every picked model that was tested answered");
+    // and each key's own models from a test of every key (keytests.js)
+    window.keyFit?.(p, workOn);
   };
   if (!decideOnly(p)) { box.append(serves); queueMicrotask(drawServes); }
   if (q || p.models.length > 1) {
@@ -12366,11 +12380,8 @@ function renderModels(p) {
     draw();
     try {
       const r = await provTest(p.id, { ...asTyped(), test: ids, every: !!byKey });
-      if (r.keys) {
-        await import("./keytests.js");
-        status(...keyTestsSaid(p, ids, r.keys, got));
-        return draw();
-      }
+      // keytests.js says how each key did
+      if (r.keys) return await import("./keytests.js"), keyTestsSaid(p, ids, r.keys, got), draw();
       r.results.forEach((x, i) => { got[ids[i]] = x; });
       const i = r.results.findIndex((x) => !x.ok), x = r.results[i], bad = r.results.filter((x) => !x.ok).length;
       // a queued model didn't answer, though it isn't a failure either
@@ -13615,20 +13626,26 @@ function firstLogin(a, p) {
   return keptLogin(p) ? ls.find((l) => (l.active || l.on) && !l.paused && !l.lapsed)?.user : ls.find((l) => l.active)?.user;
 }
 
+// a routing the user picked that goes by quota, where the order only
+// settles ties; Smart's Make first routes it In order (provider.MadeFirst)
 function byQuotaOf(p, r = p?.routing || "") {
-  return p?.account && ["", "usage", "pace", "pace-drain"].includes(r) ? ROUTINGS.find(([id]) => id === r)?.[1] : "";
+  return p?.account && ["usage", "pace", "pace-drain"].includes(r) ? ROUTINGS.find(([id]) => id === r)?.[1] : "";
 }
 function firstNoteOf(p, user) {
   return t("{user} is first in the order; {routing} still goes by each account's quota, so the order only settles ties. In order uses the first first.", { user: shownText(p, user), routing: t(byQuotaOf(p)) });
 }
 
 function putFirst(a, p, l) {
-  const sub = subOf(a.agent), byQuota = byQuotaOf(p), on = !l.paused && (l.active || l.on);
+  const own = subOf(a.agent)?.own, user = shownText(p, l.user), on = !l.paused && (l.active || l.on), gw = t("The gateway now uses {user} first", { user }), as = t("{agent} is now signed in as {user}", { agent: a.agentName, user });
+  // under Smart a new account renews last, so it waited for the others to
+  // run low while it read First (dugujie62 on Discord): first: true
+  // routes it In order
+  const note = p?.account && !p.routing ? t("Routing is now In order: requests go to {user} first", { user }) : byQuotaOf(p) && firstNoteOf(p, l.user);
   if (keptLogin(p)) {
     const ls = loginsInOrder(a, p);
-    return accountAction("provider/arrange", { id: p.id, accountOrder: [l.user, ...ls.filter((x) => x !== l).map((x) => x.user)] }, byQuota ? firstNoteOf(p, l.user) : t("The gateway now uses {user} first", { user: shownText(p, l.user) }));
+    return accountAction("provider/arrange", { id: p.id, accountOrder: [l.user, ...ls.filter((x) => x !== l).map((x) => x.user)], first: true }, note || gw);
   }
-  return accountAction("login/switch", { agent: a.agent, user: l.user }, on && byQuota ? (sub?.own ? "" : t("{agent} is now signed in as {user}", { agent: a.agentName, user: shownText(p, l.user) }) + " ") + firstNoteOf(p, l.user) : sub?.own ? t("The gateway now uses {user} first", { user: shownText(p, l.user) }) : t("{agent} is now signed in as {user}", { agent: a.agentName, user: shownText(p, l.user) }));
+  return accountAction("login/switch", { agent: a.agent, user: l.user, first: true }, on && note ? (own ? "" : as + " ") + note : own ? gw : as);
 }
 
 function renderAccounts(a, p) {
@@ -13886,9 +13903,14 @@ function renderAccounts(a, p) {
   const ends = p && window.accountPoolEnds?.(p, ls, isOn);
   if (ends) list.append(ends);
   const pv = a.agent === "codex" ? providers || {} : {};
-  if (pv.codexDaemon) list.append(renderCodexDaemon(pv.codexDaemon));
-  if (pv.codexApp) list.append(renderCodexApp(pv.codexApp));
+  // a Codex app or app-server still on the account before a switch (codexswitched.js)
+  if (pv.codexDaemon || pv.codexApp) {
+    const at = el("div");
+    list.append(at), import("./codexswitched.js").then(() => at.isConnected && at.replaceWith(...codexSwitched(pv)), () => at.remove());
+  }
   if (pv.codexProjects) import("./codexprojects.js").then(() => list.append(codexProjectsNote(codexNote, accountAction)), () => {});
+  // the accounts the backend said another model answered (servedcheck.js)
+  if (p?.servedCheck) import("./servedcheck.js").then(() => servedMarks(list, p), () => {});
   if (signing?.agent === a.agent) list.append(renderSigning(sub));
   else {
     list.append(addRow(t(sub.single && sub.plugin ? "Sign in again" : sub.single ? "Sign in to another {name} account" : sub.plugin?.keys ? "Add another key" : "Add another {name} account", { name: sub.name }), () => startSignIn(a.agent, 0, 0, { where: 1 })));
@@ -13919,37 +13941,6 @@ function claudeModeRow() {
       .finally(() => { claudeModeRead = null; });
     claudeModeRead.then(draw, () => box.remove());
   }
-  return box;
-}
-
-// renderCodexDaemon: Codex's background app-server, on the account before a
-// switch (user); a restart ends its sessions, so only on a press
-function renderCodexDaemon(user) {
-  const box = codexNote("", t("Codex's background service is still signed in as {user}", { user: agentShown("codex", user) }),
-    t("Restart it to use the new account. Running Codex sessions will be interrupted."));
-  const later = el("button", "text", t("Later"));
-  later.onclick = () => accountAction("codex/daemon/dismiss", {});
-  const go = el("button", "text primary", t("Restart"));
-  go.title = "codex app-server daemon restart";
-  go.onclick = () => { go.classList.add("busy"); accountAction("codex/daemon/restart", {}, t("Codex's background service restarted")); };
-  box.append(later, go);
-  return box;
-}
-
-// renderCodexApp: the Codex app, on the account before a switch (user) till
-// its app-server restarts; Restart does it now, asked first (nb5p_hQ on X)
-function renderCodexApp(user) {
-  const box = codexNote("", t("The Codex app is still signed in as {user}", { user: agentShown("codex", user) }),
-    t("It shows that account's usage limits until it is quit and opened again. Quit it and open it again to use the new account."));
-  const ok = el("button", "text", t("Got it"));
-  ok.onclick = () => accountAction("codex/daemon/dismiss-app", {});
-  const go = el("button", "text primary", t("Restart"));
-  go.onclick = async () => {
-    if (!(await confirmRestart(t("The Codex app"), t("Its app-server restarts and signs in to the new account; its window stays. A running turn stops.")))) return;
-    go.classList.add("busy");
-    accountAction("codex/daemon/restart-app", {}, t("Codex app-server restarted"), true, tNotice);
-  };
-  box.append(ok, go);
   return box;
 }
 
@@ -20950,7 +20941,7 @@ function notifyWarn(s) {
 
 // AGENT_PREFS: an agent's own settings rows, by its id (openAgentPrefs)
 const AGENT_PREFS = {
-  codex: ["codexAgentsV1Row", "codexOpenRow", "codexSubagentModelRow", "codexServiceTierRow", "codexClientRow", "fullContextRow", "codexAsyncRow", "codexTitlesRow", "codexDescriptionsRow", "codexPredictionsRow", "codexSuggestionsRow", "codexAutoReviewRow", "codexMemoriesRow"],
+  codex: ["codexAgentsV1Row", "codexOpenRow", "codexSubagentModelRow", "codexServiceTierRow", "codexClientRow", "fullContextRow", "codexAsyncRow", "codexTitlesRow", "codexDescriptionsRow", "codexPredictionsRow", "codexSuggestionsRow", "codexAutoReviewRow", "codexMemoriesRow", "codexImagesRow"],
   claude: ["fullContextRow"],
   grok: ["fullContextRow"],
 };
@@ -21090,7 +21081,8 @@ function renderAgentPrefs() {
   // said under it (agentcompact.js: Claude Code kept 272K in Docker)
   if (Object.keys(s.agentCompacts || {}).length) modDraw("compactOwnLines", () => import("./agentcompact.js"), () => compactOwnLines(hb, s));
   $("#fullContextSegs").replaceChildren(hb);
-  // Codex's background compaction (#2490), drawn by agentcompact.js
+  // Codex's background compaction (#2490) and where its own image tool
+  // draws, drawn by agentcompact.js
   modDraw("drawCodexAsync", () => import("./agentcompact.js"), () => drawCodexAsync(s));
   renderCodexServiceTier(s);
   renderCodexClient(s);
@@ -21182,9 +21174,9 @@ function condButton(aria) {
 
 // codexPick is the picker for the model one of Codex's side requests goes
 // on: the first options (as Codex sends it, off, the session's) or a model
-// of magpie's, posted to settings/<path>
-function codexPick(s, key, aria, path, first) {
-  const models = s.titleModels || [];
+// of magpie's (models, the chat ones unless named), posted to
+// settings/<path>
+function codexPick(s, key, aria, path, first, models = s.titleModels || []) {
   const v = s[key] || "";
   const o = first.find((x) => x.value === v);
   const b = condButton(aria);
