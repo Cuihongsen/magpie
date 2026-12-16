@@ -1,0 +1,8 @@
+{
+  "menuMax": 200,
+  "pin": [
+    "group/deepseek-v4-flash",
+    "group/deepseek-primary-pool",
+    "group/free-final-fallback"
+  ]
+}

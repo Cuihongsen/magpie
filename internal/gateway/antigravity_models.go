@@ -37,8 +37,10 @@ const AntigravityFormat = "antigravity"
 // app sends the id of the one picked, which the gateway asks for that
 // level as it does any model asked at an effort (askedAt).
 //
-// The app takes no more than AntigravityMenuMax of a gateway's entries,
-// so the levels are listed only as far as they fit (antigravityFit).
+// The app takes no more than AntigravityMenuMax of a gateway's entries
+// (antigravity-menu.json's menuMax may list more, for a build of the app
+// that takes them), so the levels are listed only as far as they fit
+// (antigravityFit), and the user's pinned models come first.
 func antigravityModels(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"list": antigravityList(r)})
 }
@@ -49,7 +51,7 @@ func antigravityList(r *http.Request) []map[string]any {
 	shown := catalogFor(r)
 	labels := provider.LabelsFor(agentOf(r), shown)
 	start := antigravityStartFor(r)
-	list := make([]map[string]any, 0, AntigravityMenuMax)
+	list := make([]map[string]any, 0, antigravityMenuCap())
 	for _, p := range antigravityFit(shown, start) {
 		e := shown[p.i]
 		if len(p.levels) == 0 {
@@ -101,14 +103,27 @@ const AntigravityMenuMax = 32
 func antigravityFit(shown []provider.Entry, start string) []antigravityPick {
 	s, own := antigravityOwn(shown, start)
 	extra := max(len(own)-1, 0)
-	picks := make([]antigravityPick, min(len(shown), AntigravityMenuMax-extra))
-	for k := range picks {
-		picks[k].i = k
+	max := antigravityMenuCap()
+	picks := make([]antigravityPick, min(len(shown), max-extra))
+	// The catalog's order stands unless the user pinned models first in
+	// antigravity-menu.json. The start model is kept in its place (and
+	// given its levels) even when it is past the cap.
+	order := make([]int, 0, len(shown))
+	for _, i := range antigravityPin(shown) {
+		order = append(order, i)
 	}
-	if s >= len(picks) {
+	for i := range shown {
+		if !slices.Contains(order, i) {
+			order = append(order, i)
+		}
+	}
+	for k := range picks {
+		picks[k].i = order[k]
+	}
+	if s >= len(picks) && s >= 0 && len(picks) > 0 {
 		picks[len(picks)-1].i = s
 	}
-	room := AntigravityMenuMax - len(picks) - extra
+	room := max - len(picks) - extra
 	for k := range picks {
 		if picks[k].i == s {
 			picks[k].levels = own
@@ -139,7 +154,7 @@ func antigravityOwn(shown []provider.Entry, start string) (int, []string) {
 func AntigravityMenuModels() int {
 	shown, _ := provider.CatalogFor("antigravity")
 	_, own := antigravityOwn(shown, antigravityStartNow())
-	return AntigravityMenuMax - max(len(own)-1, 0)
+	return antigravityMenuCap() - max(len(own)-1, 0)
 }
 
 // AntigravityUnleveled are the models the app's menu lists once by their
