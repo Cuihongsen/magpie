@@ -4547,7 +4547,6 @@ async function load(again) {
   load.at = performance.now(); // when the agents were last read (show)
   renderUpdateBadge();
   cliBehindOnce();
-  if (state?.privacyNotice) import("./pnote.js");
   if (state?.configBlocked && !configBlockedAsked && $("#modal").hidden) configBlockedAsk(state.configBlocked);
   whatsNewOnce();
   recoveredOnce();
