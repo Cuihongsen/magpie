@@ -120,10 +120,17 @@ func antigravityFit(shown []provider.Entry, start string) []antigravityPick {
 	for k := range picks {
 		picks[k].i = order[k]
 	}
-	if s >= len(picks) && s >= 0 && len(picks) > 0 {
+	// The model the app starts on is listed wherever it is: pinned,
+	// in place, or in the last pick's place when the cap leaves it out.
+	if s >= 0 && len(picks) > 0 && !slices.ContainsFunc(picks, func(p antigravityPick) bool { return p.i == s }) {
 		picks[len(picks)-1].i = s
 	}
-	room := max - len(picks) - extra
+	// Levels are budgeted against the app's own cap, not a larger
+	// menuMax: the app keeps only AntigravityMenuMax entries, so a level
+	// that takes a slot there costs a model its place, and the models are
+	// worth more than the level menus (one model listed once still asks
+	// at the agent's effort: provider.AgentEffort).
+	room := min(max, AntigravityMenuMax) - len(picks) - extra
 	for k := range picks {
 		if picks[k].i == s {
 			picks[k].levels = own
@@ -154,7 +161,7 @@ func antigravityOwn(shown []provider.Entry, start string) (int, []string) {
 func AntigravityMenuModels() int {
 	shown, _ := provider.CatalogFor("antigravity")
 	_, own := antigravityOwn(shown, antigravityStartNow())
-	return antigravityMenuCap() - max(len(own)-1, 0)
+	return min(antigravityMenuCap(), AntigravityMenuMax) - max(len(own)-1, 0)
 }
 
 // AntigravityUnleveled are the models the app's menu lists once by their
