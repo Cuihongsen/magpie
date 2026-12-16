@@ -351,6 +351,9 @@ type providerJSON struct {
 	// the models each account or key the user narrowed serves alone, by
 	// its name in lower case or its key's id (#474); the others serve all
 	AccountModels map[string][]string `json:"accountModels,omitempty"`
+	// the model ids each account or key was given beyond the provider's
+	// list, by the same keys (provider.AccountAdded)
+	AccountAdded map[string][]string `json:"accountAdded,omitempty"`
 	// the usage cap each account the user capped is held at, in percent
 	// of its windows, one decimal place at most, by its name in lower case
 	// (provider.AccountCaps, Provider.CapShares)
@@ -1358,7 +1361,7 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		ID: p.ID, Name: p.Name, Icon: p.Icon, IconFrom: p.IconFrom, Preset: p.Preset, Host: p.Host(),
 		Chat: p.Chat, Responses: p.Responses, Anthropic: p.Anthropic, Gemini: p.Gemini, Decide: p.Decide, BaseAPI: p.BaseAPI, ModelTest: p.ModelTest(), TestsAs: p.TestClients(), TestPicks: p.TestPicks(), DecideTest: p.AsksDecideModels(), MarksKinds: p.MarksKinds(),
 		Catalog: p.Catalog, Website: p.Website, KeysURL: p.KeysURL,
-		Proxy: p.Proxy, AccountProxies: p.AccountProxies, AccountModels: p.AccountModels, AccountCaps: accountCaps, AccountWindowCaps: windowCaps, AccountWindowAmounts: p.AccountWindowAmounts, AccountNames: p.AccountNames, Headers: p.Headers, ExtraBody: p.ExtraBody, ReplyHeaders: p.ReplyHeaders, PassHeaders: p.PassHeaders, Searches: p.Searches, Cline: p.ClinePinnable(), PinUpstream: p.PinUpstream, Unredacted: p.Unredacted, CountFree: p.CountFree, Billing: p.Billing, BillingKind: p.BillingKind(), InsecureTLS: p.InsecureTLS, TakesInsecureTLS: p.TakesInsecureTLS(), HTTP1: p.HTTP1, TakesHTTP1: p.TakesHTTP1(), ClientCert: tilde(p.ClientCert), ClientKey: tilde(p.ClientKey), ServerCA: tilde(p.ServerCA), TakesClientCert: p.TakesClientCert(), ServerPin: p.ServerPin, TakesServerPin: p.TakesServerPin(), Resolve: p.Resolve, TakesResolve: p.TakesResolve(), Addresses: p.Addresses, TakesAddresses: p.TakesAddresses(), Socket: p.Socket, TakesSocket: p.TakesSocket(), LimitRestOff: p.LimitRestOff, TakesLimitRestOff: p.TakesLimitRestOff(), LimitRestCap: p.LimitRestCap, RetryInPlaceOff: p.RetryInPlaceOff, UpstreamProviders: p.UpstreamProviders, ImageFilesOff: p.ImageFilesOff, TakesImageFiles: p.TakesImageFiles(), NativeFetch: p.NativeFetch, TakesNativeFetch: p.TakesNativeFetch(), Flex: p.Flex, TakesFlex: p.TakesFlex(), TakesCheckin: provider.RelayCheckinTakes(p), NativeCompaction: p.NativeCompaction, CarriesCompaction: p.CarriesCompaction(), PassUserAgent: !p.MagpieUserAgent, OwnClient: p.OwnClient(), PassErrors: p.PassErrors, TakesPassErrors: p.TakesPassErrors(), StreamOff: p.StreamOff, AuthHeader: p.AuthHeader, BothAuth: p.BothAuth(), BalanceURL: p.BalanceURL, BalancePath: p.BalancePath, BalanceMethod: p.BalanceMethod, QuotaGroups: p.QuotaGroups, NoBalanceProbe: p.NoBalanceProbe, ModelsURL: p.ModelsURL, MediaURL: p.MediaURL, MediaAPI: p.MediaAPI, ListOff: p.ListsOff(), TakesListOff: p.Account == nil && !p.IsPlugin() && !p.DecideOnly(), TakesModelHeaders: p.Account == nil, PicksUpstream: p.PicksUpstream(), DecideAPIKind: p.DecideAPIKind(),
+		Proxy: p.Proxy, AccountProxies: p.AccountProxies, AccountModels: p.AccountModels, AccountAdded: p.AccountAdded, AccountCaps: accountCaps, AccountWindowCaps: windowCaps, AccountWindowAmounts: p.AccountWindowAmounts, AccountNames: p.AccountNames, Headers: p.Headers, ExtraBody: p.ExtraBody, ReplyHeaders: p.ReplyHeaders, PassHeaders: p.PassHeaders, Searches: p.Searches, Cline: p.ClinePinnable(), PinUpstream: p.PinUpstream, Unredacted: p.Unredacted, CountFree: p.CountFree, Billing: p.Billing, BillingKind: p.BillingKind(), InsecureTLS: p.InsecureTLS, TakesInsecureTLS: p.TakesInsecureTLS(), HTTP1: p.HTTP1, TakesHTTP1: p.TakesHTTP1(), ClientCert: tilde(p.ClientCert), ClientKey: tilde(p.ClientKey), ServerCA: tilde(p.ServerCA), TakesClientCert: p.TakesClientCert(), ServerPin: p.ServerPin, TakesServerPin: p.TakesServerPin(), Resolve: p.Resolve, TakesResolve: p.TakesResolve(), Addresses: p.Addresses, TakesAddresses: p.TakesAddresses(), Socket: p.Socket, TakesSocket: p.TakesSocket(), LimitRestOff: p.LimitRestOff, TakesLimitRestOff: p.TakesLimitRestOff(), LimitRestCap: p.LimitRestCap, RetryInPlaceOff: p.RetryInPlaceOff, UpstreamProviders: p.UpstreamProviders, ImageFilesOff: p.ImageFilesOff, TakesImageFiles: p.TakesImageFiles(), NativeFetch: p.NativeFetch, TakesNativeFetch: p.TakesNativeFetch(), Flex: p.Flex, TakesFlex: p.TakesFlex(), TakesCheckin: provider.RelayCheckinTakes(p), NativeCompaction: p.NativeCompaction, CarriesCompaction: p.CarriesCompaction(), PassUserAgent: !p.MagpieUserAgent, OwnClient: p.OwnClient(), PassErrors: p.PassErrors, TakesPassErrors: p.TakesPassErrors(), StreamOff: p.StreamOff, AuthHeader: p.AuthHeader, BothAuth: p.BothAuth(), BalanceURL: p.BalanceURL, BalancePath: p.BalancePath, BalanceMethod: p.BalanceMethod, QuotaGroups: p.QuotaGroups, NoBalanceProbe: p.NoBalanceProbe, ModelsURL: p.ModelsURL, MediaURL: p.MediaURL, MediaAPI: p.MediaAPI, ListOff: p.ListsOff(), TakesListOff: p.Account == nil && !p.IsPlugin() && !p.DecideOnly(), TakesModelHeaders: p.Account == nil, PicksUpstream: p.PicksUpstream(), DecideAPIKind: p.DecideAPIKind(),
 		Ready: p.Ready(), Chosen: p.PicksOf(avail), Agents: make([]providerAgent, 0, len(agents)),
 		CrazyRetry: p.CrazyRetry, CrazyRetryCount: p.CrazyRetryCount,
 		ErrorCooldownSeconds: p.ErrorCooldownSeconds,
@@ -3489,6 +3492,7 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 				// accountmodels
 				if old != nil {
 					in.AccountModels, in.AccountModelsAll, in.AccountModelsSeen = old.AccountModels, old.AccountModelsAll, old.AccountModelsSeen
+					in.AccountAdded = old.AccountAdded
 				}
 				// and their usage caps, with accountcap and windowcap, their
 				// limits on requests at once, with accountconcurrency, and
@@ -3873,6 +3877,13 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			agent.SyncCatalogSoon()
 		case "accountmodels":
 			if err := provider.SetAccountModels(in.ID, req.Account, req.Allow, req.Offered...); err != nil {
+				fail(rw, err)
+				return
+			}
+		case "accountadded":
+			// the model ids the account or key serves beyond the
+			// provider's list, in Allow; none takes them off
+			if err := provider.SetAccountAdded(in.ID, req.Account, req.Allow); err != nil {
 				fail(rw, err)
 				return
 			}

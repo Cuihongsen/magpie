@@ -1301,10 +1301,16 @@ provider's editor is given the Alibaba Cloud account's AccessKey ID and Secret
 Chat Completions at `/compatible-mode/v1` and Anthropic Messages at
 `/apps/anthropic`, and carry the plans' documented text models for when the
 host lists none. Bailian's also answers its decision model,
-`decision-model-preview`, on System One at `/compatible-mode/v1/systemone`
+`decision-model`, on System One at `/compatible-mode/v1/systemone`
 with the same key, so a routing group can pick it as its classifier. The
 same model on the Qwen AI platform's pay as you go is `qwen-decision`
-(`maas.qianwenaiapi.com`), and on a Bailian workspace `bailian-decision`.
+(`maas.qianwenaiapi.com`), and on a Bailian workspace `bailian-decision`,
+at `https://<workspace id>.<region>.maas.aliyuncs.com/compatible-mode/v1`
+for each region Bailian's decision API doc lists (Beijing, Singapore,
+Virginia, Frankfurt, Tokyo, Hong Kong). Its preview id,
+`decision-model-preview`, which magpie asked until 2026-12-15 and the doc
+no longer names (a Test of it answered 404), is read as `decision-model` where it is still saved (a
+provider's picked models, its fetched list, a group's classifier).
 Neither plan has an API for its credits: the console's subscription page
 shows them, so magpie shows no plan usage for these keys.
 
@@ -1465,7 +1471,7 @@ magpie. Any other provider is refused with a 400 that says so. Only input
 tokens are counted, cached ones apart.
 
 A decision model that answers System One instead (Qwen's
-`decision-model-preview`, Ark's, a Jev, a Clef, a plugin's, or a decision
+`decision-model`, Ark's, a Jev, a Clef, a plugin's, or a decision
 group) is asked there: a predicate goes as a `noul` question, a choice's
 values as its criteria, a score's levels as its criteria least first, and
 `input` as the state (a string as it is, messages as
@@ -2452,7 +2458,7 @@ a whole provider for groups, use its **Only through routing groups** switch
 instead.
 
 A group can also be of decision models alone (Jev and the like: TypeSafe's,
-Bailian's `decision-model-preview`, a plugin's marked models) — never mixed
+Bailian's `decision-model`, a plugin's marked models) — never mixed
 with models that hold a conversation. It is not offered to agents; it is asked
 at `POST /v1/systemone` with `"model":"group/<id>"` (or its id or name), and a
 chat group can take it as its classifier. Each of its models' keys and
@@ -2462,7 +2468,7 @@ key) rests and the next is asked, and the Routing page's Requests list shows
 every try. It takes no patterns, rules, classifier, effort or fast mode.
 
 ```sh
-magpie group add Jevs models=typesafe/jev-latest,bailian-token-plan/decision-model-preview routing=order
+magpie group add Jevs models=typesafe/jev-latest,bailian-token-plan/decision-model routing=order
 curl -s localhost:3425/v1/systemone -H 'Authorization: Bearer magpie' \
   -d '{"model":"group/jevs","state":{"message":"fix the login bug"},"questions":{"intent":{"type":"choice","choices":["bug","feature"]}}}'
 ```
@@ -3619,6 +3625,26 @@ answers `rows`, `deleted`, `next_cursor` and `has_more`; read again with
 moment with no rows, to take only what comes after. Without `cursor` the
 offset and `limit` read above are unchanged.
 
+To be told each change as it happens instead of polling, ask for the
+same read as a stream: `Accept: text/event-stream` (or `stream=1`), with
+`cursor=<next_cursor>` (no cursor is `cursor=now`). Each `event: rows` is
+one read, the same JSON as above, and its `id` is its `next_cursor`, so a
+client that reconnects with `Last-Event-ID` goes on from there. A row is
+sent once it is in the ledger, a request magpie turned away itself (a 404
+for a model it doesn't know, which no route event tells) included; rows
+read from the agents' session files come within 15 seconds, when an idle
+stream is sent `event: heartbeat`. A cursor the feed refuses is answered
+with the same 400 or 410 before the stream starts, and as `event: reset`
+with that error after it, which ends the stream. It is told and ended as
+the route events are: this machine, another only with a gateway key while
+magpie is shared, a held key its own rows alone, and the stream ends when
+its key is turned off or magpie stops being shared.
+
+```sh
+curl -N 'http://127.0.0.1:3425/v1/magpie/usage/requests?cursor=now' \
+  -H 'Accept: text/event-stream'
+```
+
 - **Rows** are upserts by `id`. The `id` (`u_…`) is made of what the record
   itself says (when, whose, the ids below), never a token count, status,
   model name or price, so it is the same on every read and after a restart
@@ -3662,6 +3688,27 @@ offset and `limit` read above are unchanged.
 - A key held to a budget, models or accounts gets its own rows and its own
   deleted ids, and a cursor given to another key is refused. `client_ip`
   is left out, as in the offset mode.
+
+A row of a call the gateway served may tell four more things, in both
+modes and in `usage.jsonl` (LoneFireBlossom on Discord, #6060). Each is
+left out when it has nothing to say, and rows written before they came
+have none of them:
+
+- `usage_unknown: true`: the vendor answered (a status under 400) and its
+  reply said no usage (a vendor that sends none, a stream cut before its
+  usage event). Its `in`, `out` and cache figures are 0 because nobody
+  counted them, not because the call was free; the Requests page shows
+  them as a dash.
+- `asked_effort`: the reasoning effort the request's body asked for, in its
+  API's words (`reasoning_effort`, `reasoning.effort`, Anthropic's
+  `output_config` effort or thinking budget as the nearest level), before a
+  routing group or the model's own levels changed it. `effort` is still
+  the one the model took.
+- `upstream_status`: the HTTP status of the vendor's reply to the
+  request's last try, which may differ from `status`, what magpie
+  answered its client (a fallback after a 500, a reply magpie rewrote).
+- `request_type`: `stream` or `sync`, whether the client asked for a
+  streamed reply.
 
 What is in flight now, for a status bar such as SketchyBar (#2132):
 `GET /v1/magpie/concurrency` answers `requests`, every agent request the
@@ -3715,6 +3762,12 @@ curl -s http://127.0.0.1:3425/v1/magpie/usage/requests \
   required. `in`, `out`, `cache_read`, `cache_write`, `cache_write_1h`,
   `reasoning`, `ms`, `ttft_ms`, `first_text_ms`, `flow_ms`, `status`,
   `cost` (USD), `effort`, `session` and `err` may be left out.
+- **Account and key, as labels:** `providerAccount` (the account the app's
+  call went out as) and `providerKeyName` (the name of the vendor key it
+  went on) may be given, so the Usage page's Account filter and the rows'
+  names find the call beside the gateway's own. They are labels only: a
+  reported row spends from no account's windows, no provider budget and no
+  gateway key. A key id is not taken.
 - **Asked and answered:** `req` is the model the app asked for (an alias
   or a group of its own) and `served` the one its vendor's reply said
   answered (#3534); the Requests page shows them as the requested and
