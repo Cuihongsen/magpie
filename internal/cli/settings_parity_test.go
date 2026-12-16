@@ -318,6 +318,7 @@ var notYet = map[string]string{
 	"POST /api/agents/telemetry/{id}":            A,  // api.go
 	"POST /api/cli":                              A,  // api.go
 	"POST /api/cli-behind/quiet":                 W,  // api.go
+	"POST /api/settings/privacy-notice":          W,  // privacynotice.go: the window's one-time card; its switches are `magpie settings set noStats|noUsageStats`
 	"POST /api/gateway/held/reveal":              W,  // api.go
 	"POST /api/profile/{action}":                 A,  // api.go
 	"POST /api/proxy/check":                      S2, // api.go
@@ -394,6 +395,7 @@ var notYet = map[string]string{
 	"POST /api/settings/open-window":             S2, // api.go: whether a plain open of magpie shows its window, General's Advanced
 	"POST /api/settings/group-tokens":            S2, // api.go: every routing group's Tokens row, hidden by its right-click Hide this line
 	"POST /api/settings/providers-foot-add":      S2, // api.go: General's Advanced Add button under the provider list
+	"POST /api/settings/name-links":              S2, // api.go: whether Routing's names open their settings, General's Advanced
 	"POST /api/settings/savings":                 S2, // api.go: what the routing groups saved, its small cards alone, turned off by their ×, and the Routing groups page's panel alone, by its Hide
 	"POST /api/settings/search-all":              S2, // api.go
 	"POST /api/settings/search-fetch":            S2, // api.go

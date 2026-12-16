@@ -354,6 +354,9 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	// nor whether Providers' list has an Add provider at its foot, set by
 	// its row in General's Advanced alone
 	in.ProvidersFootAdd = cur.ProvidersFootAdd
+	// nor whether Routing's names open their settings, set by its row in
+	// General's Advanced alone
+	in.NoNameLinks = cur.NoNameLinks
 	// nor whether a plain open of magpie shows its window, set by its row
 	// in General's Advanced alone
 	in.OpenInTray = cur.OpenInTray
@@ -485,6 +488,7 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.RedactAllow = cur.RedactAllow                   // set on its own (redact-allow)
 	in.DisabledModels = cur.DisabledModels             // set on their own (disabled-models, #1867)
 	in.AgentTelemetryOff = cur.AgentTelemetryOff       // set on its own (agent-telemetry), which writes the agents' files
+	in.PrivacyNoticeSeen = cur.PrivacyNoticeSeen       // set on its own (privacy-notice), the window's card dismissed
 	// the request archive on this computer: the archive's switch while no
 	// S3 bucket or Azure Blob container, and its size in settings.json only
 	in.RequestArchiveLocal, in.RequestArchiveLocalMB = cur.RequestArchiveLocal, cur.RequestArchiveLocalMB

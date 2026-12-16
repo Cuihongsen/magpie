@@ -11792,6 +11792,10 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 		res.Body.Close()
 		res.Body = io.NopCloser(bytes.NewReader(b))
+		if inCompaction(ctx) && summaryTurnLimited(res.StatusCode, b) {
+			// Let codexCompact summarize locally before changing the request shape.
+			return res, to, nil
+		}
 		if filledOutput && outputFieldRefused(res.StatusCode, b) {
 			// the model's own limit, filled in, turned away (a list or
 			// models.dev saying more than the vendor takes): asked again
@@ -12860,6 +12864,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 	if from == provider.Chat || from == provider.Anthropic || from == provider.Gemini {
 		r = r.WithContext(context.WithValue(r.Context(), translatedSocketInputKey{}, true))
 	}
+	r = r.WithContext(context.WithValue(r.Context(), rebuiltSocketInputKey{}, true))
 	if from == provider.Responses && hasUnportableCurrentImage(body) {
 		msg := "input_image without image_url cannot be translated; send an image_url or use a native Responses route"
 		return writeError(w, from, 400, msg), msg

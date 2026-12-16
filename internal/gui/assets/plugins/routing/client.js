@@ -3973,29 +3973,54 @@ function routingPage(part) {
     row.classList.add("rt-found");
     row.querySelector(".segs .opt.on")?.focus({ preventScroll: true });
   }
+  // Settings › General › Advanced › Names open their settings Off (chen
+  // on Discord, 12-15; settings.NoNameLinks, the root marked by saved.js):
+  // every name opens marks is plain words, no underline, no hover, and a
+  // click on it does what a click on the words around it does. Each keeps
+  // where it leads (data-to, data-to-title) for when it is On again.
+  const linksOff = () => document.documentElement.dataset.nameLinks === "off";
+  // dress: a name a way to its settings (.rt-open, a button with its
+  // title) while it leads somewhere and the names are links; plain words
+  // otherwise
+  function dress(e) {
+    const on = !!e.dataset.to && !linksOff();
+    e.classList.toggle("rt-open", on);
+    if (on) {
+      e.tabIndex = 0;
+      e.setAttribute("role", "button");
+      e.title = e.dataset.toTitle || "";
+    } else {
+      e.removeAttribute("tabindex");
+      e.removeAttribute("role");
+      e.removeAttribute("title");
+    }
+  }
   // opens makes a name a way to its settings (openNamed): a group's
   // editor, a provider's, or a model lit among its provider's
   function opens(e, kind, id, title, model = "") {
-    e.classList.add("rt-open");
     e.dataset.to = kind + "\u0000" + id;
+    e.dataset.toTitle = title;
     if (model) e.dataset.model = model;
-    e.tabIndex = 0;
-    e.setAttribute("role", "button");
-    e.title = title;
+    dress(e);
   }
   // leads keeps a name on the stage a way to its settings while id is
   // known, and plain words when it isn't (its provider not in the list):
   // written only when it changes, as the stage is told again each second
   function leads(e, kind, id, title) {
     const to = id ? kind + "\u0000" + id : "";
-    if ((e.dataset.to || "") === to && (!to || e.title === title)) return;
+    if ((e.dataset.to || "") === to && (!to || e.dataset.toTitle === title) && e.classList.contains("rt-open") === (!!to && !linksOff())) return;
     if (to) return opens(e, kind, id, title);
-    e.classList.remove("rt-open");
     delete e.dataset.to;
-    e.removeAttribute("tabindex");
-    e.removeAttribute("role");
-    e.removeAttribute("title");
+    delete e.dataset.toTitle;
+    dress(e);
   }
+  // routingNameLinks: every name dressed again once the root's mark
+  // changed (saved.js's sync), those on the pages and the provider
+  // headings kept to be drawn again (provHeads)
+  window.routingNameLinks = () => {
+    for (const e of document.querySelectorAll("[data-to-title]")) dress(e);
+    for (const { h } of provHeads.values()) h.querySelectorAll("[data-to-title]").forEach(dress);
+  };
   // ownOf: the provider a seat's settings are under; Codex's own sign-in
   // (relayed as Codex sent it) is the codex provider's, as signInAgain has
   function ownOf(w) { return w.provider === "openai" && w.agent === "codex" ? "codex" : w.provider; }
@@ -4311,11 +4336,13 @@ function routingPage(part) {
         row.wn.dataset.sig = sig;
         row.wn.replaceChildren(...wp.map((p) => {
           const e = el("span", "", "");
-          e.append(el("span", "k", p.k), " ", el("b", "", p.v), ...(p.r ? [" ", el("span", "r", p.r)] : []));
+          e.append(el("span", "k", p.k), " ", ...(quotaNoShare(p.x) ? [] : [winBar(p.x), " "]), el("b", "", p.v), ...(p.r ? [" ", el("span", "r", p.r)] : []));
           e.title = p.tip;
           return e;
         }));
       }
+      // each window's tick where its time has got to, moved in place
+      for (const [i, e] of [...row.wn.children].entries()) { const b = e.querySelector(":scope > .wb"); if (b) paceAt(b, wp[i]?.x, 0.5); }
       // one held at the usage cap set on it keeps its bar, of what its
       // plan has left (v), its words saying it is held (chen on Discord:
       // at 90% the bar went, with 8.4% of the credits still there). One
@@ -4332,6 +4359,11 @@ function routingPage(part) {
       const bar = blank || empty || (w.known || (w.capped > 0 && w.used != null)) && !w.free && w.balance == null;
       row.li.classList.toggle("nobar", !bar);
       row.bi.style.width = !bar || blank ? "0" : empty ? fill({ used: 100 }) : fill(v);
+      // and the tick of how much of its window's time has gone by: the
+      // window its bar is (planSeat), of its card, as the Providers page
+      // marks it (LongC24 on Discord)
+      const cws = bar && !blank && !empty && card ? familyWindows(stopping(card).windows) || [] : [];
+      paceAt(row.bi.parentNode, v.usedWindow ? cws.find((x) => x.name === v.usedWindow) : cws.length === 1 ? cws[0] : null, 0.1);
       // on: the row answers or answered the request shown; flying: a
       // request is with it now. Only that moves (the dot's pulse, the
       // wire's flow): an answer that is over stays lit, still, or a
@@ -4383,7 +4415,7 @@ function routingPage(part) {
           f.wn.dataset.sig = sig;
           f.wn.replaceChildren(...ws.map((p) => {
             const e = el("span", "", "");
-            if (p.k) e.append(el("span", "k", p.k), " ", el("b", "", p.v), ...(p.r ? [" ", el("span", "r", p.r)] : []));
+            if (p.k) e.append(el("span", "k", p.k), " ", ...(p.x && !quotaNoShare(p.x) ? [winBar(p.x), " "] : []), el("b", "", p.v), ...(p.r ? [" ", el("span", "r", p.r)] : []));
             else e.append(p.r);
             if (p.tip) e.title = p.tip;
             return e;
@@ -6539,7 +6571,7 @@ function routingPage(part) {
     const part = (w) => {
       const at = Date.parse(w.firstReset || w.resetsAt || ""), up = usedUp(w), v = up ? t("used up") : quotaText(w);
       const r = !(at > now()) ? "" : up ? t("back in {d}", { d: dur(at - now()) }) : resetInText(new Date(at));
-      return { k: winShort(w), v, r, tip: tipLines(winName(w) + " " + v + (r ? " · " + r : ""), w.accounts > 1 && t(w.how === "p" ? "The mean of {n} accounts on one plan" : w.how === "u" ? "Unlimited on each of {n} accounts" : "Added up over {n} accounts", { n: w.accounts }),
+      return { x: w, k: winShort(w), v, r, tip: tipLines(winName(w) + " " + v + (r ? " · " + r : ""), w.accounts > 1 && t(w.how === "p" ? "The mean of {n} accounts on one plan" : w.how === "u" ? "Unlimited on each of {n} accounts" : "Added up over {n} accounts", { n: w.accounts }),
         w.without && t("{n} more have no data for it: left out", { n: w.without })) };
     };
     const wins = [...gone, ...more, ...others.filter((w) => !gone.includes(w))].sort((x, y) => windowHours(x) - windowHours(y)).map(part);
@@ -6582,6 +6614,31 @@ function routingPage(part) {
   // next its week). q: the card, cardOf(w) unless a seat's (seatCard)
   function winParts(w, q = cardOf(w)) {
     return q ? (familyWindows(q.windows) || []).map((x) => ({ ...winLine(x), q })) : [];
+  }
+  // paceAt: the Usage and Providers pages' tick of how much of a window's
+  // time has gone by (app.js elapsedMark, fysly on X) on one of the
+  // page's bars, so what is used reads against an even pace (LongC24 on
+  // Discord). Kept to a step of the bar: the list is drawn again each
+  // second and a row the same as before is kept (patch), and a stage
+  // bar is set in place; a tick moved by a hair would draw them anew.
+  // None for a window whose start isn't known, as there
+  function paceAt(track, w, step) {
+    const g = w ? quotaElapsed(w) : null;
+    let m = track.querySelector(":scope > .q-elapsed");
+    if (g == null) { m?.remove(); track.classList.remove("elapsed"); return; }
+    if (!m) { elapsedMark(track, w); m = track.querySelector(":scope > .q-elapsed"); }
+    const e = String(+(Math.round((quotaLeft ? 100 - g : g) / step) * step).toFixed(1));
+    if (m && m.style.getPropertyValue("--e") !== e) m.style.setProperty("--e", e);
+  }
+  // winBar: a window's own short bar on a line of windows, as the
+  // accounts list's (.wq .b): with two or more, each has one, not only
+  // the window the row's bar is (LongC24 on Discord: a ChatGPT Plus
+  // seat's week had a bar, its 5 hours only words)
+  function winBar(x) {
+    const b = el("span", "wb quota-track" + (to100(x.used) >= 90 ? " full" : "")), fi = el("i");
+    fi.style.width = quotaFill(x) + "%";
+    b.append(fi);
+    return b;
   }
 
   // remoteWinsOf: the windows of the accounts signed in on another
@@ -6929,6 +6986,8 @@ function routingPage(part) {
             const fi = el("i");
             fi.style.width = quotaFill(p.x) + "%";
             bar.append(fi);
+            // how much of its time has gone by, as on Providers (LongC24)
+            paceAt(bar, p.x, 1);
           }
           line.append(el("span", "k", p.k), bar, el("span", "v", p.v), el("span", "r", p.r));
           box.append(line);
@@ -8003,7 +8062,8 @@ function routingPage(part) {
     const who = mine && by?.serves
       ? t("{serves} (pid {pid}) is routing", { serves: by.serves, pid: by.pid }) + " · "
       : "";
-    setText(hubSub, who + ((g?.url || "").replace(/^https?:\/\//, "") || t("gateway")));
+    // the address the page's browser reaches it at (gwShown), as Gateway shows it
+    setText(hubSub, who + ((g?.url && self.gwShown?.(g) || g?.url || "").replace(/^https?:\/\//, "") || t("gateway")));
     setAttr(hubSub, "title", who ? hubSub.textContent : ""); // whole, where the node cuts it short
   }
 
@@ -9091,16 +9151,16 @@ function routingPage(part) {
   // savingLine: what the group's calls of the last 7 days cost, and how
   // much less than the same calls on its priciest member alone
   // (/api/groups/savings: list prices, a plan's calls too), so routing's
-  // worth is seen where it is set (Ramp's router.com shows the same sum);
-  // none when it saved nothing
-  // savingsAway: what routing saved is put away on this page, by
-  // Settings › General's Routing savings Off (noSavings) or the page's
-  // panel's Hide (noSavingsPanel), and each group's line with it (chen in
-  // #help: "没必要"), or the lines alone by their own Hide this line
-  // (noGroupSavings, below; chen, 12-07, who kept the panel); routing.css
+  // worth is seen where it is set (Ramp's router.com shows the same sum)
+  // savingsAway: each group's line is put away by its own switch,
+  // Settings › General › Advanced's Savings on group cards (noGroupSavings,
+  // its line's Hide this line; chen, 12-07), or by Routing savings Off
+  // (noSavings), which hides all of it. Not by the page's panel's Hide
+  // (noSavingsPanel): since the lines have their own switch, a hidden panel
+  // left them hidden under a switch that said On (chen, 12-16); routing.css
   // hides a line drawn before, at once
-  const savingsAway = () => { const d = document.documentElement.dataset; return d.savings === "off" || d.savingsPanel === "off" || d.groupSavings === "off"; };
-  new MutationObserver(() => { if (!savingsAway()) askSavings(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-savings", "data-savings-panel", "data-group-savings"] });
+  const savingsAway = () => { const d = document.documentElement.dataset; return d.savings === "off" || d.groupSavings === "off"; };
+  new MutationObserver(() => { if (!savingsAway()) askSavings(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-savings", "data-group-savings"] });
   // hideSavingLines: a line's right-click menu, Hide this line, puts every
   // group's line away (settings.NoGroupSavings), the panel and the small
   // cards kept; the status line says where it comes back. Not the card's
@@ -9127,13 +9187,26 @@ function routingPage(part) {
     window.routingSavedShown?.();
     status(t("Line hidden; Savings on group cards in Settings › General › Advanced brings it back"), "ok", 6000);
   }
+  // Once the week is read, every group that could route between two or
+  // more members has a line, while the switch says On: one that saved
+  // nothing says so, $0 (chen, 12-16: the switch was On and no card had a
+  // line). A group the answer leaves out, or with no call, says $0 saved
+  // and why on hover: no call of a known price this week, or fewer than
+  // two members of a known price. No line while the week is unknown
+  // (gSavings null: not read, or the read failed)
   function savingLine(g) {
-    const s = gSavings?.[g.id];
-    if (!s || !(s.calls > 0) || !(s.alone - s.cost >= 0.01)) return null;
-    const model = s.member ? memberLabel(g, s.member) : "";
-    const line = el("div", "mem rt-gsave", t("{cost} in 7 days, {saved} less than on {model} alone", { cost: usd(s.cost), saved: usd(s.alone - s.cost), model }));
-    line.title = t("What the group's calls of the last 7 days cost at list prices, a plan's calls too, against {alone} for the same calls on {model}, its priciest member.", { alone: usd(s.alone), model })
-      + (s.unpriced > 0 ? " " + t(s.unpriced === 1 ? "{n} call had no known price and is not counted" : "{n} calls had no known price and are not counted", { n: s.unpriced }) + "." : "");
+    if (!gSavings || shownMembers(g).length < 2) return null;
+    const s = gSavings[g.id], nil = (costInYuan() ? "¥" : "$") + "0";
+    const unpriced = s?.unpriced > 0 ? " " + t(s.unpriced === 1 ? "{n} call had no known price and is not counted" : "{n} calls had no known price and are not counted", { n: s.unpriced }) + "." : "";
+    let line;
+    if (s && s.calls > 0 && s.member) {
+      const model = memberLabel(g, s.member), saved = s.alone - s.cost;
+      line = el("div", "mem rt-gsave", t("{cost} in 7 days, {saved} less than on {model} alone", { cost: usd(s.cost), saved: saved >= 0.01 ? usd(saved) : nil, model }));
+      line.title = t("What the group's calls of the last 7 days cost at list prices, a plan's calls too, against {alone} for the same calls on {model}, its priciest member.", { alone: usd(s.alone), model }) + unpriced;
+    } else {
+      line = el("div", "mem rt-gsave", t("{saved} saved in 7 days", { saved: nil }));
+      line.title = t("Saved against the group's priciest member, from its calls of the last 7 days at list prices: none yet with a known price, or fewer than two members with a known price.") + unpriced;
+    }
     line.oncontextmenu = savingLineMenu;
     return line;
   }
@@ -9594,7 +9667,7 @@ function routingPage(part) {
     gSavingsAt = Date.now();
     let got;
     try { got = await api("groups/savings"); } catch { return; }
-    const said = JSON.stringify(got || {});
+    const said = JSON.stringify(got ?? null);
     if (said === gSavingsSaid) return;
     gSavingsSaid = said;
     gSavings = got && typeof got === "object" ? got : null;
@@ -9770,8 +9843,7 @@ function routingPage(part) {
     gList.classList.toggle("rt-noplans", gPlansHid);
     const was = filterOnly ? null : slotsOf();
     replaceKeeping(gList, rows);
-    logoCell();
-    fitGroupLogos();
+    logoCell(all);
     if (!filterOnly) { morphSlots(was); renderPools(); }
   }
   let groupLogoFrame = 0, groupInk;
@@ -9804,12 +9876,16 @@ function routingPage(part) {
   // logoCell: the rows' logo cell as wide as the widest stack in the list,
   // not the widest there could be: one logo a row leaves no blank before
   // the names (the owner, 12-04: 这里的空白是什么意思？). A disc is 20px,
-  // each next one 16px on, a lone logo 16px.
-  function logoCell() {
+  // each next one 16px on, a lone logo 16px; stackIcon draws three discs
+  // at most and a "+N" one. Counted over every group listed, the ones the
+  // Found by magpie fold or the filter leave out too, so no name moves
+  // sideways as the fold opens or closes or the filter narrows (chen,
+  // 12-16: the names jumped as the fold was clicked)
+  function logoCell(list) {
     let w = 16;
-    for (const c of gList.querySelectorAll(".rt-group > .ics")) {
-      const n = c.querySelectorAll(":scope > .ic-stack > .disc").length;
-      if (n > 1) w = Math.max(w, 20 + 16 * (n - 1));
+    for (const g of list) {
+      const k = groupIcons(g).length;
+      if (k > 1) w = Math.max(w, 20 + 16 * (Math.min(k, 3) + (k > 3) - 1));
     }
     gList.style.setProperty("--rt-glogos", w + "px");
   }

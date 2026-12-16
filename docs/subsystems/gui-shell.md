@@ -557,6 +557,22 @@ provider, not the group, and with the editor's changes unsaved it asks
 first, as leaving the page does. See `group-provider-names.test.cjs`
 and `group-editor-provider-names.test.cjs`.
 
+Settings › General › Advanced › Names open their settings (chen on
+Discord, 12-15) turns every one of these names back into plain words:
+Off saves `noNameLinks` in settings.json through
+`POST /api/settings/name-links` `{"on":false}` (a save of the Settings
+page keeps it, `settingsapi.Merge`), and boot.js and each settings read
+mark the root `data-name-links="off"` (`plugins/routing/saved.js`).
+`opens` keeps where a name leads in `data-to` and `data-to-title`, and
+`dress` gives it `.rt-open`, its tabindex, role and title only while the
+root isn't marked; `routingNameLinks` dresses every name again when the
+mark changes, the provider headings kept off the page (`provHeads`)
+too. With no `.rt-open`, no underline, pointer or hover is drawn and the
+click handlers above don't match it, so a click on the name does what a
+click beside it does (a heading folds, a group's card opens the group).
+The mode chips (`.rt-go`) stay. See `routing-name-links-off.test.cjs`
+and `TestSettingsNoNameLinks`.
+
 ### Routing group editor's member logos
 
 A group's editor (`.rt-gedit` in
@@ -568,9 +584,13 @@ member's slot is the widest stack's 68px, so the names start in one column,
 as on the groups' cards (#4549). A list of single logos keeps them at their
 own width. See `group-member-stack-width.test.cjs`. The groups' cards
 do the same (`logoCell`): their logo cell is as wide as the widest stack
-in the list, so a list whose groups each have one logo leaves no blank
-before the names (the owner, 12-04; `routing-saved.test.cjs`,
-`routing-group-row-align.test.cjs`). At a phone's width a card is a grid
+of every group listed, so a list whose groups each have one logo leaves
+no blank before the names (the owner, 12-04; `routing-saved.test.cjs`,
+`routing-group-row-align.test.cjs`). It counts from the data
+(`groupIcons`), the groups the Found by magpie fold or the filter leave
+out included, not from the rows drawn: sized by the rows drawn, every
+name moved sideways as the fold opened and closed (chen, 12-16;
+`routing-found-fold-shift.test.cjs`). At a phone's width a card is a grid
 whose first column also holds a user's group's switch (32px) beside its
 tags, so that column is `max(--rt-glogos, 32px)` on every row, not
 `auto`, or a group with a switch starts its names further right than a
@@ -958,12 +978,20 @@ The page asks for it as it draws the groups, at most once a minute
 as new quotas are, no group's editor is open and no field of the section
 is in use: an answer that comes in then waits for the next draw, so
 nothing moves under the field being typed in. The tray panel draws no
-cards and never asks. `savingLine` draws nothing for a group with no priced call or less
-than a cent saved. The line is put away with the page's savings panel:
-its Hide (`noSavingsPanel`) or Settings › General's Routing savings Off
-(`noSavings`) hides every group's line too (routing.css, at once), and
-`askSavings` doesn't ask while either is set (`savingsAway`), asking
-again as soon as the root's mark is cleared (chen, 12-06: "没必要").
+cards and never asks. Once the answer is read, `savingLine` draws a line
+on every group of two or more members (none while the answer is unknown:
+not read yet, or the read failed): a group that saved less than a cent
+says $0 less, and one with no priced call, or left out of the answer,
+says $0 saved and, on hover, why (chen, 12-16: the switch said On and no
+card had a line, since a line was drawn only for a saving). Settings ›
+General's Routing savings Off (`noSavings`) hides every group's line too
+(routing.css, at once), and `askSavings` doesn't ask while it or the
+lines' own mark is set (`savingsAway`), asking again as soon as the
+root's mark is cleared (chen, 12-06: "没必要"); while it is Off,
+Savings on group cards leaves Settings › General › Advanced, so that row
+never says On over lines Off hides. The page's panel's Hide
+(`noSavingsPanel`) took the lines too from 12-06 until 12-16; since
+they have their own switch, it no longer does.
 The lines also go on their own, the panel and the small cards kept
 (chen, 12-07): a right-click on a line opens the app's menu
 (`openRowMenu`, not the card's) with Hide this line alone, which saves
@@ -1232,7 +1260,7 @@ the tray panel's line, and keeps the Routing groups page's panel (chen,
 The page's card has a Hide of its own, a text button before its chevron
 while the card is open (folded, the row is the sum and the chevron; Hide
 fades in and out with the periods and Share, chen, 12-06): it hides that
-card and each group's saving line, the small cards kept, and the status line says where it
+card alone, the small cards and each group's saving line kept, and the status line says where it
 comes back (chen, 12-06; `noSavingsPanel`,
 through `{"panel":false}`, on the root from boot.js as
 `data-savings-panel`, so it is gone from the first paint).
@@ -2493,6 +2521,24 @@ heading, and a line naming none stays. With nothing used, or the lists
 not had within 1.5 s, the notes are drawn as before. The dialog after an
 update, Settings' and the update's ask all do it. See
 `whats-new-focus.test.cjs`.
+
+### What magpie sends, told once
+
+The window shows every user, new or upgraded, one quiet card of what magpie
+sends (coldin04, Lovislexus and niyezaimenglima on X), with Settings ›
+Privacy's Count me as a user (`noStats`) and Share the agents, providers,
+models and plugins I use (`noUsageStats`) in it. It changes nothing that is
+sent. `/api/state`'s `privacyNotice` is set by `privacyNotice` in
+[`privacynotice.go`](../../internal/gui/privacynotice.go): not dismissed
+(`Settings.PrivacyNoticeSeen`) and `stats.Sends(Version)`, so a build from
+source, `DO_NOT_TRACK`, `MAGPIE_NO_STATS` or Count me as a user off never
+shows it, and the GUI tests' faked state, without the field, never does.
+`load()` in app.js then imports `pnote.js`, in the window only.
+Its switches and Got it post `/api/settings/privacy-notice`, which changes
+only the fields sent, under `settings.Edit`; `settingsapi.Merge` keeps
+`privacyNoticeSeen` through every other save. Got it and Privacy settings
+dismiss it for good. See `TestPrivacyNoticeOnceWhereSomethingIsSent` and
+`privacy-notice.test.cjs`.
 
 ### When an update downloads
 

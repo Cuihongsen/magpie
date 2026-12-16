@@ -21,7 +21,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { openFirstRoutingDay, reach } = require("./reader.cjs");
+const { recordNavigationErrors } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const own = [{ value: "gpt-5.5", label: "GPT-5.5", ref: "openai/gpt-5.5" }];
@@ -168,12 +168,7 @@ for (const engine of engines) {
         page.setDefaultTimeout(5000);
         page.setDefaultNavigationTimeout(60000);
         const errors = [], sets = [];
-        const choose = async (item) => {
-          const revision = sets.length + 1;
-          await item.click();
-          await page.waitForFunction((revision) => state.savedRevision === revision, revision);
-        };
-        page.on("pageerror", (e) => errors.push(e.message));
+        recordNavigationErrors(page, engine, errors);
         await page.route("**/*", server(lang, sets));
         t.after(async () => {
           if (process.env.ARTIFACT_DIR) {
