@@ -1089,10 +1089,30 @@ body.window .row.agent.conn .who .ag-cli.in-desktop { flex: 1 1 0; }
 .ag-install-plugins .puzzle { flex: none; width: 18px; height: 18px; display: grid; place-items: center; }
 .ag-install-pnames { flex: 1 1 auto; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: var(--line-clip, hidden); text-overflow: ellipsis; }
 .ag-install-plugins > .chev { flex: none; display: inline-flex; opacity: .7; }
+.ag-install-row.has-about { flex-wrap: wrap; row-gap: 0; cursor: pointer; }
+.ag-install-row.has-about > .ag-install-cmds { flex: 1 1 0; }
+.ag-install-row.has-about > .ag-link { flex: none; margin-left: auto; align-self: flex-start; }
+.ag-install-row.has-about > .ag-exp { flex: 0 0 calc(100% + 28px); margin: 10px -14px -12px; padding: 4px 16px 14px 40px; border-radius: 0 0 9px 9px; }
+.ag-catalog { margin-top: 8px; }
+.ag-catalog-body { margin-top: 6px; display: flex; flex-direction: column; gap: 8px; }
+.ag-catalog-filter { width: 100%; max-width: 320px; }
+.ag-catalog-empty { padding: 10px 2px; font-size: 12px; color: var(--muted); }
+.row.ag-cat-row { flex-wrap: wrap; align-content: flex-start; row-gap: 0; cursor: pointer; }
+.row.ag-cat-row > .ic { flex: none; opacity: .85; }
+.row.ag-cat-row > .who { flex: 1 1 0; min-height: 34px; }
+.row.ag-cat-row > .ag-link { margin-left: auto; align-self: center; }
+.row.ag-cat-row > .ag-exp { flex: 0 0 calc(100% + 26px); margin: 7px -12px -7px -14px; padding: 4px 16px 14px 48px; }
 @media (max-width: 600px) {
   .ag-install-row { flex-direction: column; gap: 6px; }
   .ag-install-plugins { flex-direction: row; }
   .ag-install-who { flex: none; }
+  .ag-install-cmds { width: 100%; }
+  .ag-install-row.has-about { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .ag-install-row.has-about > .ag-install-who { flex: 1 1 140px; padding-top: 0; }
+  .ag-install-row.has-about > .ag-install-cmds { order: 1; flex: 1 1 100%; width: 100%; }
+  .ag-install-row.has-about > .ag-link { margin-left: auto; align-self: center; }
+  .ag-install-row.has-about > .ag-exp { order: 2; flex: 0 0 calc(100% + 28px); margin: 6px -14px -12px; padding: 4px 14px 12px; }
+  .row.ag-cat-row > .ag-exp { padding-left: 16px; }
 }
 /* the panel's name column has no room for it: there it is a badge on the
    agent's logo, the name and the columns left as every other row's */
@@ -4293,6 +4313,7 @@ body.panel .row.provider.pv-added::before { border-radius: 10px; }
 .acc-line > .quota-refresh { width: 14px; margin: 0 0 0 -5px; opacity: 1; }
 .acc .aq-w { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; max-width: 100%; white-space: nowrap; }
 .acc .aq-until { white-space: nowrap; }
+.acc .aq > .aq-again { flex: none; margin: -2px 0 -2px -10px; padding: 1px 6px; font-size: 10.5px; color: var(--accent); }
 /* an account's own Check in now, at its usage line's end (xwoffice_91592) */
 .acc .aq > .ci-acct { flex: none; margin: -2px 0 -2px auto; padding: 1px 7px; font-size: 10.5px; }
 .acc .aq-track { width: 54px; height: var(--px4); border-radius: 2px; background: var(--pill); overflow: hidden; }
@@ -6552,7 +6573,13 @@ body.window .row + .row.agent.conn > .who { min-height: 41px; } /* the line abov
 .row.agent.conn > .fields + .ag-link { margin-left: 0; }
 .row.agent.conn > .ag-conn { margin-left: 4px; align-self: center; cursor: pointer; }
 .row.agent.conn > .ag-link + .ag-conn { margin-left: 4px; }
+.row.agent.conn > .ag-link + .ag-add, .row.agent.conn > .ag-link + .ag-cant { margin-left: 8px; }
 .row.agent.conn > .who + .ag-conn, .row.agent.conn > .who + .ag-add, .row.agent.conn > .who + .ag-cant { margin-left: auto; }
+body.window .row.agent.has-about { flex-wrap: wrap; align-content: flex-start; row-gap: 0; }
+body.window .row.agent.has-about:not(.conn) > .who { min-height: 34px; }
+body.window .row.agent.has-about > .ag-link { margin-left: auto; align-self: center; }
+body.window .row.agent.has-about > .ag-link + .ag-conn,
+body.window .row.agent.has-about > .ag-link + .fields { margin-left: 8px; }
 .row.agent.conn > .who + span[hidden] + .ag-conn { margin-left: auto; }
 .row.agent.conn > .ag-twin { margin-left: 8px; align-self: center; }
 .row.agent.conn > .ag-twin + .ag-conn { margin-left: 10px; }
@@ -6587,6 +6614,10 @@ body.window .row + .row.agent.conn > .who { min-height: 41px; } /* the line abov
 .ag-v { min-width: 0; padding: 11px 0; border-top: 1px solid var(--line-2); font-size: 12.5px; color: var(--fg-2); display: grid; gap: 4px; }
 .ag-kv:first-child > .ag-k, .ag-kv:first-child > .ag-v { border-top: 0; }
 .ag-vl { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-height: 24px; }
+.ag-about-desc { margin: 0; padding-top: 2px; line-height: 1.55; color: var(--fg-2); overflow-wrap: anywhere; }
+a.link.ag-site { display: inline-flex; align-items: center; margin-left: -4px; text-decoration: none; cursor: pointer; white-space: normal; overflow-wrap: anywhere; }
+a.link.ag-site:hover { text-decoration: underline; text-underline-offset: 2px; }
+a.link.ag-site:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
 .ag-vl > .fields { margin-left: 0; }
 /* the opened row has the whole width under the name to lay its settings out
    in, so they are a line of pills that wraps rather than the shut row's two
@@ -6711,9 +6742,11 @@ details.adv-fold { display: block; }
 .uninstall-ask .un-err { margin: 0 0 6px; font-size: 12px; color: var(--red); }
 .uninstall-ask .un-out { max-height: min(34vh, 260px); overflow: auto; margin: 0 0 10px; padding: 8px; border-radius: 6px; background: var(--pill); font-family: var(--code-font, var(--code)); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 @media (max-width: 600px) {
-  body.window .row.agent.conn { display: flex; }
+  body.window .row.agent.conn, body.window .row.agent.has-about { display: flex; }
   /* the name beside its logo; the link and the switch wrap under it when short of room */
-  body.window .row.agent.conn > .who { width: auto; flex: 1 1 160px; min-width: 0; }
+  body.window .row.agent.conn > .who, body.window .row.agent.has-about > .who { width: auto; flex: 1 1 160px; min-width: 0; }
+  .row.agent.has-about > .fields { order: 1; flex: 1 1 100%; margin: 6px 0 0 34px; }
+  .row.agent.has-about > .ag-exp { order: 2; }
   .ag-exp { padding-left: 16px; }
   .ag-settings { display: block; }
   .ag-kv { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 11px 0; border-top: 1px solid var(--line-2); }
@@ -6890,14 +6923,14 @@ body .row.agent .ag-prefs .row.pref .who { display: block; }
 /* a Remote magpie's Update row (remotemagpie.js) */
 .push-update { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
 .push-update .push-go.busy { pointer-events: none; opacity: .6; }
-/* WebKitGTK draws without accelerated compositing (webkit_linux.go), so a
-   backdrop blur is redone by the CPU for its whole box on every frame: a
-   full-window modal took 25ms a frame where the same page took 16ms with none
-   (lagging scroll, Lsheng2012 on X, KDE). Each of these grounds is 92% opaque
-   or a dim, so the blur is barely seen; the Linux app draws without it. */
-body.linux .modal, body.linux .pop, body.linux.panel .profiles.open,
-body.linux:not(.side-nav) #view-settings .set-head::before,
-body.linux .action-confirm::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* WebKitGTK draws without accelerated compositing (webkit_linux.go), or on
+   integrated GPUs where every backdrop blur repaints its whole box on every
+   frame (Lsheng2012 on X, KDE; xiy1591077 on X, Linux iGPU): a full-window
+   modal took 25ms a frame against 16ms with none, and sticky headers, tooltips
+   (.set-hint), scroll capsules (.view-ends) and plugin bars (.lib-savebar,
+   .msk-onebar) all paid the same blur cost. Every ground is already 86-92%
+   opaque or a dim, so the Linux desktop app disables backdrop-filter globally. */
+body.linux *, body.linux *::before, body.linux *::after, body.linux ::backdrop { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 /* what syncs (#6428): the keys' tick under Providers; a preview's items */
 .editor.sync-form .sync-sub-tick { padding-left: 22px; }
 .editor.sync-form .sync-except { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }

@@ -3781,3 +3781,35 @@ its editor to close before flashing, editing an existing provider does not
 flash, and system or Settings Reduce motion keeps a static outline with no
 animation. In English (1100px) and Chinese (420px) on Chromium and WebKit;
 `MAGPIE_ASSETS` selects older assets to see it fail.
+
+`plugin-check.test.cjs` checks the skill check on the Plugins page (gandli
+on X). On Installed, a plugin whose package warns has the check's tag on
+its row and the reminder over the list once, a clean one has neither, and
+the tag opens the plugin's sheet with the findings. Install of a new
+plugin that warns is held: the page opens its sheet with what was found
+and says nothing was installed, and Install there sends the warnings seen.
+Every language at 520px on Chromium and WebKit; `BROWSER` narrows a run.
+
+`library-plugin-check.test.cjs` checks the skill check on the Library's
+Claude Code plugins (gandli on X): the tag on a row that warns and the
+reminder once, its dialog's findings, none on a clean one, and the tag
+and reminder on Find plugins' picks, in Chromium and WebKit, every
+language, 420 wide.
+
+`library-pi-check.test.cjs` checks the plugin check on the Library's Pi
+packages tab (gandli on X): the tag beside a package's tags, the reminder
+once, the findings opened under its row and closed, none on a clean one,
+in Chromium and WebKit, every language, at 380 and 980px.
+
+`library-prompt-check.test.cjs` checks the skill check's text rules on
+the Library's subagents and slash commands (gandli on X): the tag on a
+row that warns and the reminder once, the findings in its editor, none
+in a clean one's, and the tag and reminder on the picks found in a
+folder or in the agents, in Chromium and WebKit, every language, 420
+wide.
+
+`library-market-check.test.cjs` checks the skill check on the Rules and
+Instructions markets (gandli on X): a card's Import whose text warns opens
+its sheet with the findings and imports nothing, Import there takes it, a
+clean card's sheet has none and its Import goes on as before, in Chromium
+and WebKit, every language, 420 wide.

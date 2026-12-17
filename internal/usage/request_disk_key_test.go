@@ -8,13 +8,12 @@ import "testing"
 // start reads every call shard again: on a long history ~14 s of CPU and
 // ~2.6 GB of allocations. e8e3a3eb2 (11-27), a610e77382 (12-06) and
 // 570cf7fa7c (12-08) each did it for a small saving, and none of their
-// bodies said so. 12-09 did it for the agents' index (usage.go and the
-// passes that count rows), and its body says so: the index saves more than
-// the one re-read costs. Media calls priced by what they made (tmr11235 on
-// X, 12-13) moved it again: the sums that skipped a call of no tokens are
-// in these files, and media_billing.go joins the read. The key is computed
-// over this tree's rowSource embed list as it stands here.
-const rowSourceKey = "source 867287df5d93bdc4a1c60c5414205b8ff38b7093c318df0e6ea33306a72fc302"
+// bodies said so. Media calls priced by what they made (tmr11235 on X,
+// 12-13) moved it on purpose: the sums that skipped a call of no tokens
+// are in these files, and media_billing.go joins the read. The statement
+// and session changes of 12-17 (served.go, usage.go) moved it again; the
+// key here is over this tree's rowSource files as they stand.
+const rowSourceKey = "source 90d70e6760ea0aca5ac19c09fe098fa66c87c12cf12a7060dab27522b983fee7"
 
 // When this is red, the change touched a file in rowSource's go:embed.
 // Move the change out of it if it can live elsewhere (log_index.go and
