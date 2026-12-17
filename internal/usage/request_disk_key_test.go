@@ -10,8 +10,8 @@ import "testing"
 // 570cf7fa7c (12-08) each did it for a small saving, and none of their
 // bodies said so. Media calls priced by what they made (tmr11235 on X,
 // 12-13) moved it on purpose: the sums that skipped a call of no tokens
-// are in these files, and media_billing.go joins the read. The statement
-// and session changes of 12-17 (served.go, usage.go) moved it again; the
+// are in these files, and media_billing.go joins the read. The upstream
+// changes of 12-17 (served.go and the session files) moved it again; the
 // key here is over this tree's rowSource files as they stand.
 const rowSourceKey = "source 90d70e6760ea0aca5ac19c09fe098fa66c87c12cf12a7060dab27522b983fee7"
 
