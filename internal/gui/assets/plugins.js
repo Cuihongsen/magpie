@@ -327,8 +327,10 @@
     askGit(true);
   };
   // the sidebar's dot, followed: Plugins opens on Installed, where the
-  // plugins with an update are named at the top
-  window.pluginTabTo = (id) => { tab = id; };
+  // plugins with an update are named at the top; all: Installed's kind
+  // and origin picks let go, so a row looked for is drawn
+  // (pluginpagemenu.js)
+  window.pluginTabTo = (id, all) => { tab = id; if (all) inst.kind = inst.src = ""; };
   // opened from another page (app.js show): on Installed when an update
   // waits, and the opening counted for its partners (provider.CountPage)
   window.pmOpen = (up) => { if (up) tab = "installed"; api("page", { page: "plugins" }).catch(() => {}); };
@@ -1413,10 +1415,18 @@
     return (listings || []).find((x) => x.package === pkg)?.name || e.ownName || (isGit(e.spec) && e.package) || label(e.spec);
   }
 
+  // Remove: a plugin's row asks, and so does its page's tab in the
+  // sidebar (pluginpagemenu.js, chen on Discord), in the same dialog,
+  // then removes it the same way
+  const removeIt = (e, n) => act(name(e.spec), "remove", { spec: e.spec }, () => status(t("{name} removed", { name: n }), "ok"));
+  const askRemove = async (e, n, why) => { if (await confirmRemoval(n, why)) removeIt(e, n); };
+  window.pmRemove = { shownName, busy, ask: askRemove };
+
   function installedRow(e) {
     const pkg = name(e.spec);
     const l = (listings || []).find((x) => x.package === pkg);
     const r = el("div", "row pm-row" + (e.off ? " off" : ""));
+    r.dataset.spec = e.spec;
     const who = el("div", "who");
     const nm = el("div", "name");
     nm.append(el("span", "", shownName(e)));
@@ -1578,7 +1588,7 @@
     // the row
     const again = () => { if (movableOf(pkg).length) { asking = { pkg, op: "move" }; draw(); } };
     const off = () => act(pkg, "off", { spec: e.spec, off: !e.off }, e.off ? again : null);
-    const remove = () => act(pkg, "remove", { spec: e.spec }, () => status(t("{name} removed", { name: l?.name || pkg }), "ok"));
+    const remove = () => removeIt(e, l?.name || pkg);
     if (ask) {
       // asked in the row, not a dialog: the user sees which go back
       const yes = el("button", "pm-act primary", t(ask === "move" ? "Move" : ask === "remove" ? "Remove" : "Switch off"));
@@ -1615,7 +1625,7 @@
         draw();
         return;
       }
-      if (await confirmRemoval(l?.name || pkg, rm.title)) remove();
+      askRemove(e, l?.name || pkg, rm.title);
     };
     val.append(onoff, rm);
     r.append(val);

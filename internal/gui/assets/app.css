@@ -1055,6 +1055,14 @@ body.window .row.agent.conn .who .ag-cli.in-desktop { flex: 1 1 0; }
 .ag-up.busy { pointer-events: none; color: var(--muted); }
 .ag-up.busy svg > * { transform-box: view-box; transform-origin: 50% 50%; animation: spin .8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .ag-up.busy svg > * { animation: none; } }
+/* an update running (agentcli.js): after the pill, for how long and the
+   last line its command printed, cut to what the row has room for */
+.ag-log .ag-t { font-variant-numeric: tabular-nums; }
+/* it takes the room left on the line and never asks for more: sized by
+   its content, a long line pushed the CLI's part under the name */
+.ag-log { flex: 1 1 auto; width: 0; min-width: 0; max-width: 360px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: var(--line-clip, hidden); text-overflow: ellipsis; cursor: default; }
+body.window .row.agent .who .ag-cli:has(> .ag-log) { flex-grow: 1; }
+@container (max-width: 250px) { body.window .row.agent .ag-log { display: none; } }
 /* Update all (#727): a line above the list once two or more agents' CLIs
    are behind, its pill like a row's */
 .ag-updates { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 2px 10px; min-height: 22px; font-size: 12.5px; color: var(--fg-2); }
@@ -4790,9 +4798,11 @@ body:not(.side-nav) #addSheet > .row-head.stuck::before { opacity: 1; box-shadow
 .editor .pair.queue-row input.queue-limit { flex: none; }
 /* the method then the URL; where the column is narrow the URL takes a line of its own */
 .editor .pair.bal-ask, .editor .pair.media-ask { flex-wrap: wrap; }
-.editor .pair.bal-ask input, .editor .pair.media-ask input { flex: 1 1 160px; min-width: 0; }
+.editor .pair.bal-ask > input, .editor .pair.media-ask > input { flex: 1 1 160px; min-width: 0; }
 .editor .pair.bal-ask .segs, .editor .pair.media-ask .segs { flex: none; align-self: center; }
 .editor .pair.bal-ask > .tick { flex-basis: 100%; }
+/* a tick's checkbox in a row of fields keeps its own size: the rows' input rules match it too */
+.editor .pair label.tick > input { flex: none; }
 /* a custom provider's Quota groups (quotagroups.js): a card each, apart */
 .editor .qgs { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .editor .qg { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
@@ -5312,6 +5322,9 @@ body:not(.side-nav) #view-settings .set-head.stuck::before { opacity: 1; box-sha
 body.web .row.pref.find-row { flex-wrap: nowrap; }
 body.web .row.pref.find-row > .who { flex-basis: auto; min-width: 0; }
 .find-lit { animation: flash 1.2s ease-out; border-radius: 6px; }
+/* a Plugins row looked for from its page's tab (pluginpagemenu.js), its
+   ring rounded as the list is inside its border, as Settings' rows are */
+.pm-row.find-lit { border-radius: 11px; }
 /* the tray panel has Settings' button; the window's header finds */
 body.panel #find { display: none; }
 /* Plugins › Built-in: what the list is over its rows, and a row in use
