@@ -8490,13 +8490,25 @@ function routingPage(part) {
   }
   // quiet: the window focused again; the same groups aren't drawn again
   async function loadGroups(quiet) {
+    // the groups page's first draw waits a moment for what its plan lines
+    // are made of: the allowances' read that went out with it, and
+    // quotaall.js, which adds a provider's accounts up (groupQuota). So
+    // the lines and Hide plans are in that draw, not in one a moment later
+    // that moves the page down (chen on Discord); a slow read is not
+    // waited for
+    const first = !groups && view === "groups", merge = first && !window.mergeQuotas && quotaAllJS();
     let next;
     try { next = groupsFrom(await api("groups")); } catch { return; }
+    const wait = first && !groups ? [merge, quotas == null && quotasLoading].filter(Boolean) : [];
+    if (wait.length) await Promise.race([Promise.all(wait), new Promise((ok) => setTimeout(ok, 400))]);
     if (quiet === true && groups && JSON.stringify(next) === JSON.stringify(groups)) return;
     groups = next;
     galShareShow(); // after the await, so the gallery's head is made
     if (pBox) renderPanel();
     if (headOf) header(...headOf);
+    // laid out for its width in that first draw too, not a frame later
+    // (byWidth), which moved a narrow page's list up in WebKit
+    if (first && gHome()) markNow(gHome(), gMarks);
     if (!gEdit && !gsec.contains(document.activeElement)) renderGroups(); // not under someone's hands
   }
   const groupDirty = () => !!gEdit && gEdit.was !== undefined &&
@@ -9179,18 +9191,24 @@ function routingPage(part) {
     openRowMenu(e.currentTarget, [{ name: "Hide this line", icon: EYE_OFF, run: hideSavingLines }], { x: e.clientX, y: e.clientY });
   }
   async function hideSavingLines() {
-    const root = document.documentElement.dataset;
+    const root = document.documentElement.dataset, was = state.settings?.noGroupSavings;
     root.groupSavings = "off";
+    // said with the lines gone, not once the write lands (chen, 12-18),
+    // and marked in state.settings at once: a state read or saved.js's
+    // sync() while the write is out would draw them again from the old
+    // settings (app.js keeps state.settings while a write overlaps)
+    state.settings = { ...state.settings, noGroupSavings: true };
+    status(t("Line hidden; Savings on group cards in Settings › General › Advanced brings it back"), "ok", 6000);
     try {
       prefs = await writingPrefs(api("settings/savings", { groups: false }));
       state.settings = prefs;
     } catch (err) {
+      state.settings = { ...state.settings, noGroupSavings: was };
       delete root.groupSavings;
       statusTErr(err);
       return;
     }
     window.routingSavedShown?.();
-    status(t("Line hidden; Savings on group cards in Settings › General › Advanced brings it back"), "ok", 6000);
   }
   // Once the week is read, every group that could route between two or
   // more members has a line, while the switch says On: one that saved
@@ -9563,17 +9581,19 @@ function routingPage(part) {
     openRowMenu(e.currentTarget, [{ name: "Hide this line", icon: EYE_OFF, run: hideTokenLines }], { x: e.clientX, y: e.clientY });
   }
   async function hideTokenLines() {
-    const root = document.documentElement.dataset;
+    const root = document.documentElement.dataset, was = state.settings?.noGroupTokens;
     root.groupTokens = "off";
+    // said with the rows gone and marked at once, as hideSavingLines'
+    state.settings = { ...state.settings, noGroupTokens: true };
+    status(t("Tokens hidden; Tokens on group cards in Settings › General › Advanced brings them back"), "ok", 5000);
     try {
       prefs = await writingPrefs(api("settings/group-tokens", { on: false }));
       state.settings = prefs;
     } catch (err) {
+      state.settings = { ...state.settings, noGroupTokens: was };
       delete root.groupTokens;
       statusTErr(err);
-      return;
     }
-    status(t("Tokens hidden; Tokens on group cards in Settings › General › Advanced brings them back"), "ok", 5000);
   }
   // tokenChart: a group's tokens a day, a bar each, the last 7 days
   // darker than the 7 before; each day's figure on hover

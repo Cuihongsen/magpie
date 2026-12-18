@@ -9,13 +9,15 @@
 const BIN = "M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 9h6l.5-9";
 const GO = "M9 3.5h3.5V7M12.5 3.5 7 9M11 9.5v3H3.5V5h3";
 
-export async function open(b, page, ev) {
+export async function open(b, page, ev, titled) {
   const at = { x: ev.clientX, y: ev.clientY }, rm = window.pmRemove;
   closeAgentMenu();
   if (!rm) return;
   const e = ((await api("plugins")).plugins || []).find((x) => x.spec === page.spec);
   if (!e || !b.isConnected) return;
-  const n = rm.shownName(e);
+  // named as its tab is (chen on Discord: "移除 @magpie-community/page-
+  // fingerprint…" under a tab that says 模型指纹), in the dialog too
+  const n = titled(page) || rm.askName(e);
   const moved = (e.moved || []).map((id) => SUBS.find((x) => x.agent === id)?.name || id);
   const why = moved.length
     ? t("{names} stops working until the plugin is installed again. Its accounts are kept.", { names: moved.join(t(", ")) })
@@ -30,9 +32,15 @@ export async function open(b, page, ev) {
 // Plugins › Installed with the plugin's row in sight and lit, as Settings'
 // links light theirs (the flash). The list is drawn again as the plugins
 // are read, so each row drawn for it in the next 3 seconds is lit, and the
-// first one scrolled to: the reader's click asked for that scroll.
+// first one scrolled to: the reader's click asked for that scroll. A
+// second View in Plugins ends the first's watch and puts its light out,
+// so only the plugin asked for last is lit (chen on Discord: two rows lit
+// at once when going on to another plugin).
+let quit = null;
 function view(spec, c) {
+  quit?.();
   const go = scrollOnPurpose(c, 3000), v = $("#view-plugins");
+  v.querySelectorAll(".pm-row.find-lit").forEach((x) => x.classList.remove("find-lit"));
   const lit = new WeakSet();
   let seen = false;
   const light = () => {
@@ -47,7 +55,8 @@ function view(spec, c) {
   };
   const o = new MutationObserver(light);
   o.observe(v, { childList: true, subtree: true });
-  setTimeout(() => o.disconnect(), 3000);
+  const end = setTimeout(() => o.disconnect(), 3000);
+  quit = () => { o.disconnect(); clearTimeout(end); };
   jumpFrom("plugins");
   window.pluginTabTo?.("installed", true);
   show("plugins").then(light);
