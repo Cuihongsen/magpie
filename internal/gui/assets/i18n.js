@@ -12,7 +12,7 @@ const I18N = {
     "Off by default. Retries within a request run every 100ms, ignoring longer Retry-After. Count: 1–100; 0 or empty uses 50.": "默认关闭。单个请求内每次疯狂重试固定间隔 100ms，忽略更长的 Retry-After。次数为 1–100；0 或留空表示 50 次。",
     "Retry count: a whole number from 0 to 100; 0 uses 50": "重试次数：请输入 0 到 100 的整数；0 表示 50 次",
     // what the user does with magpie (usefor.js)
-    "Your data is yours, not tied to an agent": "资料归你，不绑定 agent",
+    "Your data is yours, not tied to an agent": "数据归你，不绑定 agent",
     "Memory, conversations, instructions, MCP and Skills stay with you. A preference you told Claude Code is still known in Codex.": "记忆、对话记录、指令、MCP、Skills 都在你手里。在 Claude Code 里说过的偏好，换 Codex 也记得。",
     "Use the subscriptions you already pay for": "用上已付费的订阅",
     "Claude, ChatGPT and Copilot plans, for any agent": "Claude、ChatGPT、Copilot 的套餐给任何 agent 用",
