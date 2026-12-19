@@ -1746,6 +1746,18 @@ once. In all five languages at 1180px and 420px on Chromium and WebKit;
 `MAGPIE_ASSETS` selects older assets to see it fail, `LANGS` and `WIDTHS`
 narrow a run, and `ARTIFACT_DIR` keeps a screenshot of each tab.
 
+`usage-recap.test.cjs` checks the year in review (0x0717_ on X asked for
+a 2026 recap): Usage › Overview's "{year} in review" opens a sheet of the
+year's calls, tokens, cost and days used with the busiest day, where its
+calls begin and end, and the models, agents and providers with the most
+tokens, lined up as the Overview's lists and under their names when
+narrow. The year before is a switch away and, with no priced call, shows
+no cost tile; Escape and Close close it; a year with no call says so; the
+page asks nothing of another address. In all six languages at 1180px and
+420px on Chromium and WebKit; `MAGPIE_ASSETS` selects older assets to see
+it fail, `BROWSER`, `LANGS` and `WIDTHS` narrow a run, and `ARTIFACT_DIR`
+keeps a screenshot of each.
+
 `usage-cards-steady.test.cjs` opens Usage › Overview with eight allowance
 cards, most still being read (`X-Magpie-Reading`), wheels down and back up
 to a card in the middle, then lets the reads and the curves' history in
@@ -2467,7 +2479,7 @@ with a click, with no left-border accent. The copy button beside it
 says it was copied. Open again is still there, and nothing scrolls. The
 checks run in English and Chinese, in Chromium and WebKit.
 
-`signin-link-only.test.cjs` checks Settings › Privacy › Sign-in pages (max2020
+`signin-link-only.test.cjs` checks Settings › Privacy & Security › Sign-in pages (max2020
 on Discord, who signs in from a separate fingerprint browser). "Open sign-in
 pages in the browser" is On by default, and Off saves signInLinkOnly without
 moving the page or scrolling sideways, at 900px and 360px. A sign-in the
@@ -2475,6 +2487,18 @@ server kept to its link (linkOnly) opens no tab. It says so, shows the link
 with Copy link, and offers Open where it would say Open again. A sign-in
 without linkOnly opens its page once, as before. Every language, in Chromium
 and WebKit; the API is faked.
+
+`skill-check-switch.test.cjs` checks the skill check's switch (gandli on
+X). The page's tab reads Privacy & Security (隐私与安全), and "Check
+plugins and skills before use" sits under its one Advanced, On and folded
+by default. Off saves skillCheckOff with the page's other settings kept,
+On saves it back, and neither click moves the page; a page drawn with it
+off opens Advanced on it. A market skill's report made with the check off
+draws nothing where a clean one says "Nothing of note found in its
+files", and the switch has the skills list read its check again. Every
+language at 900px and 360px, in Chromium and WebKit; the API is faked,
+`MAGPIE_ASSETS` selects older assets to see it fail, `BROWSER` and
+`LANGS` narrow a run, and `ARTIFACT_DIR` keeps a screenshot of each.
 
 `copy-command.test.cjs` copies from a tab with no clipboard API, as
 `magpie web` on a NAS is when opened from another computer over http:
@@ -2921,7 +2945,7 @@ table's row of the provider's accounts is their mean alone. In all five language
 and the Usage page at 1200px and 560px, on Chromium and WebKit, the API
 faked; `MAGPIE_ASSETS` selects older assets to see it fail.
 
-`segs-contrast.test.cjs` reads every Off / On control on Settings › Privacy
+`segs-contrast.test.cjs` reads every Off / On control on Settings › Privacy & Security
 (big_yooooo on X: in the dark theme the chosen side couldn't be told from
 the other). In dark the chosen option's thumb is lighter than its track by
 1.5:1 or more (it was darker, 1.14:1), in light it stands off by its edge,
@@ -3309,7 +3333,7 @@ node --test internal/gui/tests/omp-profile-connect.test.cjs
 hides the accounts on screen too (inaction on Discord): until Hide accounts is
 chosen on a computer it follows the setting, so Usage's email address is
 blurred and its button pressed; an address shown on purpose with the button
-stays shown; on Settings › Privacy, turning Mask personal data on turns Hide
+stays shown; on Settings › Privacy & Security, turning Mask personal data on turns Hide
 accounts on, and Privacy's own Hide accounts row says so and turns it off,
 without scrolling. English and Chinese, Chromium and WebKit.
 

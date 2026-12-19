@@ -1602,10 +1602,15 @@ function connectLine(a, kind) {
     return line;
   }
   // its ChatGPT account used up, kept signed in to it: said, never
-  // switched (AGI_on_the_way on X)
+  // switched (AGI_on_the_way on X). The takeover is the sign-in ChatGPT,
+  // magpie at the limit, offered here on the default sign-in alone: since
+  // it stopped being the default nothing told those who had it before
+  // (yijinyexingkk on X)
   if (a.usedUp) {
     const o = a.usedUp;
     say(o.until ? t("ChatGPT allowance used up until {when}", { when: resetClock(new Date(o.until)) }) : t("ChatGPT allowance used up until the reset"), "wait");
+    // in the words, so they wrap with them in a narrow window (ag-stale-copy)
+    if (!a.fields.find((f) => f.key === "login")?.value) line.classList.add("why"), words.classList.add("ag-stale-copy"), words.append(loginButton(a, t("ChatGPT, magpie at the limit"), "switch"));
     return line;
   }
   if (staleNow(a)) {
@@ -6800,10 +6805,10 @@ function renderMovable() {
   box.append(depLine("", ps.length > 1 ? t("These built-in subscriptions are deprecated: {names}", { names }) : t("{name}'s built-in subscription is deprecated", { name: names }), [t(DEPRECATED_WHY), t("Moving keeps your accounts, models and agents as they are.")].join(locale === "zh" || locale === "zh-TW" || locale === "ja" ? "" : " "), hide, review));
 }
 
-// discoveryOffLine: subscription accounts are off in Settings › Privacy,
+// discoveryOffLine: subscription accounts are off in Settings › Privacy & Security,
 // so none of them works; said here, with the way to the switch
 function discoveryOffLine() {
-  const go = el("button", "text action", t("Settings › Privacy"));
+  const go = el("button", "text action", t("Settings › Privacy & Security"));
   go.onclick = (e) => openSettingsAt(e, "privacy", "#discoveryList .row");
   return depLine("discovery-off", t("Subscription accounts are off"), prefs?.noAccountsEnv ? t("Off for this run: MAGPIE_NO_ACCOUNTS is set") : t("magpie reads none of your agents' sign-ins, so no subscription works. API-key providers work as before."), go);
 }
@@ -8006,8 +8011,8 @@ function crazyRetryOfDraft(ed) {
 // the account or key each agent uses (nb5p on Discord), in agentaccounts.js
 // Keep accounts apart from Claude Code (#9811) and Download Claude Code
 // automatically (Alex on Discord), in claudeapart.js
-const apartRow = (p, at = el("span")) => p?.account?.agent === "claude" ? (import("./claudeapart.js").then(() => claudeRows(p, at), () => {}), [at]) : [];
-const agentAccountsRow = (p, at = el("span")) => p?.id && p.agentChoices?.length > 1 ? (import("./agentaccounts.js").then(() => at.isConnected && at.replaceWith(...agentAccountsField(p)), () => {}), [at]) : [];
+const apartRow = (p, at = new Comment()) => p?.account?.agent === "claude" ? (import("./claudeapart.js").then(() => claudeRows(p, at), () => {}), [at]) : [];
+const agentAccountsRow = (p, at = new Comment()) => p?.id && p.agentChoices?.length > 1 ? (import("./agentaccounts.js").then(() => at.isConnected && at.replaceWith(...agentAccountsField(p)), () => {}), [at]) : [];
 function gatewayKeysRow(p) {
   const b = el("button", "rt-cond on gw-keys", "…"), row = p?.id ? field(t("Gateway keys"), b) : [];
   if (p?.id) import("./providerkeys.js").then(() => gatewayKeysFill(p, b, row), () => {});
@@ -8518,14 +8523,12 @@ function accountProxiesOfDraft() {
 // a key's own price rate (@tnt12231 on X), in keyrates.js, and any other
 // part keyrates.js draws for a provider with two or more keys (f)
 // (on: two keys or more, unless said); a relay's top-up rate
-// (@YIXIE233 on X) is drawn there too
-function keyRateField(p, field = "keyPriceRateField", on = p?.keyList?.length > 1, at = el("span"), owner = draft) {
-  if (!on) return [];
-  import("./keyrates.js").then(() => {
-    if (owner && owner === draft && at.isConnected) at.replaceWith(...window[field](p));
-  }, () => {});
-  return [at];
-}
+// (@YIXIE233 on X) is drawn there too. d is the draft it was drawn for:
+// once that editor is closed (its dialog still folding away) or another is
+// open, the module in late draws nothing (key-rate-closed.test.cjs)
+const keyRateField = (p, f = "keyPriceRateField", on = p?.keyList?.length > 1, at = new Comment(), d = draft) => on ? (import("./keyrates.js").then(() => d && d === draft && at.isConnected && at.replaceWith(...window[f](p)), () => {}), [at]) : [];
+
+
 
 // headers as ordered [name, value, json?] rows that survive a redraw; headersOf folds them back
 function headerRows(obj) {
@@ -9426,11 +9429,18 @@ function openModal(content, quiet) {
   const stop = () => follow.disconnect();
   grow.finished.then(stop, stop);
 }
-// edAligned: a row across an editor starts where its fields do (--ed-at)
-const edAlign = new ResizeObserver((es) => requestAnimationFrame(() => es.forEach((e) => edAlignAt(e.target))));
+// edAligned: a row across an editor starts where its fields do (--ed-at),
+// measured again when it changes size, or one of the names beside it does:
+// a name shown later (a lazy module's, Embedding models the widest in
+// English; a provider pref's) widens the names' column, which a fold, as
+// wide as before, doesn't say; then every row set already is measured again.
+const edAlign = new ResizeObserver((es) => es.forEach(({ target: x }) => x.isConnected ? (x.localName == "label" ? x.parentElement.querySelectorAll(':scope>[style*="--ed-at"]') : [x]).forEach(edAlignAt) : edAlign.unobserve(x)));
+
+
 function edAlignAt(n) {
-  if (!n.isConnected) return edAlign.unobserve(n);
-  const cs = getComputedStyle(n.parentElement), cols = cs.gridTemplateColumns.split(" ");
+  const g = n.parentElement, cs = getComputedStyle(g), cols = cs.gridTemplateColumns.split(" "), l = g.querySelector(":scope>label:not([hidden])");
+  // once: observed again, it is told its size again, and so on each frame
+  l && (l.edSeen ||= !edAlign.observe(l));
   const lab = cols.length > 1 ? parseFloat(cols[0]) || 0 : 0;
   const at = (lab && lab + parseFloat(cs.columnGap)) + "px";
   if (n.style.getPropertyValue("--ed-lab") === lab + "px" && n.style.getPropertyValue("--ed-at") === at) return;
@@ -10340,7 +10350,7 @@ function drawEditor(p, presetID) {
   const addressOf = (k) => (draft[k] ?? (isNew && pr ? pr[k] : "")) || "";
   // another magpie masks by its own Settings (CrazyMouse_TT on X)
   const remote = (p?.preset || pr?.id) === "remote-magpie";
-  advIn.append(...unmaskRow(t(remote ? "The other magpie gets requests as written and masks them by its own Settings › Privacy. Off, they are masked here first." : "For a model running on this computer or your local network: secrets, personal data and your masked words go to it as written. Leave it off for a local relay or proxy that passes requests on to a vendor."), () => remote ? [] : ["chat", "responses", "anthropic", "gemini", "decide"].map(addressOf)));
+  advIn.append(...unmaskRow(t(remote ? "The other magpie gets requests as written and masks them by its own Settings › Privacy & Security. Off, they are masked here first." : "For a model running on this computer or your local network: secrets, personal data and your masked words go to it as written. Leave it off for a local relay or proxy that passes requests on to a vendor."), () => remote ? [] : ["chat", "responses", "anthropic", "gemini", "decide"].map(addressOf)));
 
   // a user's provider whose certificate nothing trusts (#2383, provider.TakesInsecureTLS)
   const tlsTakes = () => custom && (!p || !!p.takesInsecureTLS);
@@ -10432,14 +10442,18 @@ function drawEditor(p, presetID) {
   // them (keyReads), with nothing to sign in to but a sign-in kept from
   // before, to sign out; else only to a StepFun sign-in
   const sp = p?.stepPlan;
-  if (sp && (!sp.keyReads || sp.signedIn)) { const at = el("span"); ed.append(at); import("./qianfanplan.js").then(() => at.replaceWith(...stepPlanField(p)), () => {}); }
+  // Each in a stand-in no cell of the grid holds until its module comes: a
+  // span took one, every row after it went a column over, and Advanced
+  // lined up with that column (chen on Discord: OpenCode Go's in the middle)
+  const lazy = (on, m, f, at = new Comment()) => on && (ed.append(at), m().then(() => at.replaceWith(...window[f](p)), () => {}));
+  lazy(sp && (!sp.keyReads || sp.signedIn), () => import("./qianfanplan.js"), "stepPlanField");
   // a Baidu Qianfan Token Plan's to a console sign-in (qianfanplan.js), and
   // a Qwen AI platform plan's to a sign-in there (qianwenplan.js)
-  if (p?.qianfanPlan) { const at = el("span"); ed.append(at); import("./qianfanplan.js").then(() => at.replaceWith(...qianfanPlanField(p)), () => {}); }
-  if (p?.qianwenPlan) { const at = el("span"); ed.append(at); import("./qianwenplan.js").then(() => at.replaceWith(...qianwenPlanField(p)), () => {}); }
+  lazy(p?.qianfanPlan, () => import("./qianfanplan.js"), "qianfanPlanField");
+  lazy(p?.qianwenPlan, () => import("./qianwenplan.js"), "qianwenPlanField");
   // an OpenCode provider's free models, signed with the OpenCode account
   // (opencodeaccount.js)
-  if (p?.opencodeAccount) { const at = el("span"); ed.append(at); import("./opencodeaccount.js").then(() => at.replaceWith(...openCodeAccountField(p)), () => {}); }
+  lazy(p?.opencodeAccount, () => import("./opencodeaccount.js"), "openCodeAccountField");
 
   // a team's GLM Coding Plan windows need its org and project (#236)
   const team = p ? !!p.zhipuTeam : !!pr?.zhipuTeam;
@@ -11731,6 +11745,12 @@ function renderModels(p) {
       if (free) c.append(el("span", "badge free", t("free")));
       const rate = rateTag(m.rate, m.rateWas);
       if (rate) c.append(rate);
+      // in its peak hours now, or not (peaktag.js)
+      if (m.peakHours) {
+        const k = c.appendChild(el("span", "badge ctx peak"));
+        k.model = m;
+        import("./peaktag.js").then(() => peakTag(k), () => {});
+      }
       // before a read of loads, the tag as /api/providers had it
       const mt = modelTag(loadsSeen ? tagFor(p.id + "/" + m.id, "tagListed" in m ? m.tagListed : m.tag) : m.tag);
       if (mt) c.append(mt);
@@ -11967,8 +11987,8 @@ function renderModels(p) {
       priceBox.title = m.remoteList
         ? t("What {id} costs, in US dollars per million tokens, as the Usage page counts it; empty: what the other magpie counts it at, shown greyed. A price set here isn't multiplied by the provider's price rate", { id: m.id })
         : t("What {id} costs, in US dollars per million tokens, as the Usage page counts it; empty: its list price, shown greyed. A price set here isn't multiplied by the provider's price rate", { id: m.id });
-      if (m.list?.peak == "ollama") priceBox.title += "\n" + t("Off-peak price, the list's or one set here: the Usage page doubles it from 12:00 to 18:00 UTC, Monday to Friday");
-      else if (m.list?.peak) priceBox.title += "\n" + t("Off-peak price, the list's or one set here: the Usage page doubles it from 01:00 to 04:00 and 06:00 to 10:00 UTC, Monday to Friday{x}", { x: m.list.peak == "deepseek" ? t(", except on Chinese public holidays") : "" });
+      // when it counts double, in the user's own time (peaktag.js)
+      if (m.peakHours) import("./peaktag.js").then(() => { priceBox.title += "\n" + peakPriceWhy(m); }, () => {});
       priceBox.append(el("span", "", t("Price, $ / 1M tokens")));
       const typed = draft.priceTyped?.[id];
       const cell = (value, placeholder, k, label) => {
@@ -18585,6 +18605,7 @@ function readWhen(q, refresh = false) {
 }
 setInterval(() => {
   for (const s of document.querySelectorAll(".quota-ago[data-ago]")) s.textContent = t("Updated {when}", { when: ago(s.dataset.ago) });
+  window.peakTagsAgain?.();
 }, 30000);
 
 // quotaRefresh: a card's own refresh, shown as the card is hovered: that
@@ -19721,8 +19742,6 @@ function mountProvPrefs(slots, agent) {
     slot.hidden = off;
     for (const n of slot.fieldRow) n.hidden = off;
   }
-  // a label shown widens the labels' column, which the folds' sizes don't say
-  document.querySelectorAll(".editor details.more").forEach(edAlignAt);
   // Claude's way out, looked up as its editor opens when none is known
   // (egress.js; loaded with the rows it draws)
   if (agent === "claude") window.wayOutShown?.();
@@ -20032,6 +20051,7 @@ function renderSettings() {
   modDraw("translateFill", () => import("./translatemodel.js"), () => translateFill($("#modelsMoreList"), s, keep));
   renderRedact(s, keep);
   modDraw("renderDiscovery", () => import("./accountdiscovery.js"), () => renderDiscovery(s, keep));
+  modDraw("renderSkillCheck", () => import("./skillcheckpref.js"), () => renderSkillCheck(s, keep));
   renderSessionReads(s);
   renderGatewayKeep(s, keep);
   renderOTel(s, keep);
@@ -20806,7 +20826,7 @@ function telemetryRow(a) {
   who.append(el("div", "name", t("Telemetry")));
   who.title = t("Written in {file}: {keys}", { file: st.file, keys: (st.keys || []).join(", ") });
   if (st.error) who.append(el("div", "sub", t("{file} couldn't be read", { file: st.file })));
-  else if (st.all) who.append(el("div", "sub", st.allError || t("Off for all agents in Settings › Privacy")));
+  else if (st.all) who.append(el("div", "sub", st.allError || t("Off for all agents in Settings › Privacy & Security")));
   else if (st.off && st.own?.length) who.append(el("div", "sub", t("Turned off in your own config too: {keys}", { keys: st.own.join(", ") })));
   const again = () => {
     const now = state.agents.find((x) => x.id === a.id);
@@ -21346,21 +21366,6 @@ function renderRedact(s, keep) {
   }
 }
 
-// privacyModelRow: the local masking model (internal/pii); its controls and
-// status live in privacymodel.js, imported when Settings › Privacy draws it.
-function privacyModelRow(box, why) {
-  const r = el("div", "row pref" + (why ? " pm-wait" : ""));
-  r.id = "privacyModelRow";
-  const name = () => { const n = el("div", "name", t("Find with a local model")); n.append(el("span", "badge new", t("New"))); return n; };
-  const who = el("div", "who");
-  who.append(name(), el("div", why ? "sub say" : "sub", why || t("Names, addresses and passwords no rule can find, found by a model that runs on this computer")));
-  r.append(who);
-  box.append(r);
-  if (why) { window.pmStop?.(); return; }
-  if (window.pmFill) pmFill(r, name);
-  else import("./privacymodel.js").then(() => pmFill(r, name), () => {});
-}
-
 // ---------- what masking swapped (maskrec) ----------
 // a placeholder's value is asked only while pointed at (/api/masking/value), in memory alone
 const MASK_KINDS = {
@@ -21820,7 +21825,7 @@ function prefsKeep(s) {
     trayUsages: s.trayUsages || [],
     redact: !!s.redact, redactPersonal: !!s.redactPersonal, redactKinds: s.redactKinds || {}, redactWords: s.redactWords || [], redactWordsAnyCase: !!s.redactWordsAnyCase, redactWordsWhole: !!s.redactWordsWhole, redactShape: !!s.redactShape, redactImagesOff: !!s.redactImagesOff, redactImagesStrict: !!s.redactImagesStrict, codexWarmup: s.codexWarmup || "",
     claudeWarmup: s.claudeWarmup || "", codexWarmAt: s.codexWarmAt || "", claudeWarmAt: s.claudeWarmAt || "",
-    codexWarmAts: warmTimes(s.codexWarmAts, s.codexWarmAt), claudeWarmAts: warmTimes(s.claudeWarmAts, s.claudeWarmAt), workbuddyCheckin: !!s.workbuddyCheckin, traeCheckin: !!s.traeCheckin, minimaxCheckin: !!s.minimaxCheckin, qoderCheckin: !!s.qoderCheckin, checkinAt: s.checkinAt || "", noStats: !!s.noStats, noUsageStats: !!s.noUsageStats, signInLinkOnly: !!s.signInLinkOnly,
+    codexWarmAts: warmTimes(s.codexWarmAts, s.codexWarmAt), claudeWarmAts: warmTimes(s.claudeWarmAts, s.claudeWarmAt), workbuddyCheckin: !!s.workbuddyCheckin, traeCheckin: !!s.traeCheckin, minimaxCheckin: !!s.minimaxCheckin, qoderCheckin: !!s.qoderCheckin, checkinAt: s.checkinAt || "", noStats: !!s.noStats, noUsageStats: !!s.noUsageStats, signInLinkOnly: !!s.signInLinkOnly, skillCheckOff: !!s.skillCheckOff,
     replyModel: s.replyModel || "", noLoopGuard: !!s.noLoopGuard, claudeLeanPrompt: !!s.claudeLeanPrompt, claudeNoExtraUsage: !!s.claudeNoExtraUsage, claudeRegionHold: !!s.claudeRegionHold, claudeWaysOut: s.claudeWaysOut || [], claudePrintMode: !!s.claudePrintMode, refusalRetries: s.refusalRetries ?? null, retryAfterCap: s.retryAfterCap ?? null, keepHeldAfter: s.keepHeldAfter ?? null, retryCount: s.retryCount ?? null, retryCodes: s.retryCodes || "", passCodes: s.passCodes || "",
     noUpdatePill: !!s.noUpdatePill, whatsNew: s.whatsNew || "", noWhatsNew: !!s.noWhatsNew, noAutoUpdate: !!s.noAutoUpdate, updateEvery: s.updateEvery || 360, autoRestart: !!s.autoRestart, noAutoDownload: !!s.noAutoDownload, updateChannel: s.updateChannel || "",
     trayUsage: s.trayUsage || "", trayUsageEvery: s.trayUsageEvery || 3, trayNoLogos: !!s.trayNoLogos, trayAnthropicMark: !!s.trayAnthropicMark, trayNoBird: !!s.trayNoBird, trayNoNumber: !!s.trayNoNumber, trayPace: !!s.trayPace, trayNoCost: !!s.trayNoCost, trayWindows: s.trayWindows || {}, vision: s.vision || "", visionEffort: s.visionEffort || "", searcherEffort: s.searcherEffort || "", imageGen: s.imageGen || "", videoGen: s.videoGen || "", speechToText: s.speechToText || "", textToSpeech: s.textToSpeech || "", imageTimeout: s.imageTimeout || 0, classifyTimeout: s.classifyTimeout || 0, searcher: s.searcher || "", searchFirst: s.searchFirst || "", currency: s.currency || "usd", totalCurrency: s.totalCurrency || "", trayCurrency: s.trayCurrency || "",
