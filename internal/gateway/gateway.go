@@ -4124,6 +4124,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			ruleReq, ruleAt, words = req, ruleKey(g, r.Header, req), firstWords(req)
 			ruleReq.subagent = subOf(r.Header) != "" ||
 				(agent == "codex" || fromCodex(r.Header)) && usage.PurposeOf(call.Kind) == "kind:collab_spawn"
+			ruleReq.sessioned = sessionNamed(r.Header)
 		}
 	}
 	if ruleReq != nil && g.Ruled() {
@@ -4140,6 +4141,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			if req, err := parse(from, body); err == nil {
 				req.subagent = subOf(r.Header) != "" ||
 					(agent == "codex" || fromCodex(r.Header)) && usage.PurposeOf(call.Kind) == "kind:collab_spawn"
+				req.sessioned = sessionNamed(r.Header)
 				eg, ems := provider.EffortGroup(p, model, by)
 				ruleAt = ruleKey(eg, r.Header, req)
 				hit = ruleFor(ruleAt, eg, ems, req, agent, ask, "")
@@ -8827,6 +8829,9 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// body is as it goes out when they fill in what it lacks, and
 		// before it is signed
 		extra := p.WithExtraBody(body, conv)
+		if to == provider.Chat {
+			extra = llamaCppTemplate(ctx, p, extra)
+		}
 		if to == provider.Anthropic && !bytes.Equal(extra, body) {
 			// a thinking budget the user's fields put in is fitted to a
 			// model that thinks only adaptively as the agent's is, its

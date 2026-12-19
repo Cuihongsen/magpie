@@ -11,9 +11,10 @@ import "testing"
 // bodies said so. Media calls priced by what they made (tmr11235 on X,
 // 12-13) moved it on purpose: the sums that skipped a call of no tokens
 // are in these files, and media_billing.go joins the read. The upstream
-// changes of 12-17 (served.go and the session files) moved it again; the
-// key here is over this tree's rowSource files as they stand.
-const rowSourceKey = "source 90d70e6760ea0aca5ac19c09fe098fa66c87c12cf12a7060dab27522b983fee7"
+// changes of 12-17 (served.go and the session files) moved it again, and
+// v0.1.6760's agy=3 (callParseVersions) moved it once more; the key here is
+// over this tree's rowSource files as they stand.
+const rowSourceKey = "source ca1b24ae6e894bb7490350f3cb9c0fb1a8d68bcaef87b648989b2715c2525264"
 
 // When this is red, the change touched a file in rowSource's go:embed.
 // Move the change out of it if it can live elsewhere (log_index.go and
