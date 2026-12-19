@@ -1307,6 +1307,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		close(s.sessionsSaved)
 		provider.FlushServed()       // what answered last, kept for the next start and the CLI
 		provider.FlushQuotaHistory() // the accounts' readings since the last write
+		provider.FlushClientShapes() // the headers a test asked as Claude Code or Codex goes with
 		flushSticks()                // who answered which conversation, for the next start or the magpie handed over to
 		redact.FlushSent()           // how each text sent was masked, so the next start sends it the same
 		// the MCP servers the hub started end with the gateway
@@ -10667,6 +10668,9 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	}
 	// the stages' arrays go to the next reply's once this one is written
 	defer func() {
+		if made != nil {
+			made.buf.free()
+		}
 		if ints != nil {
 			ints.buf.free()
 		}
@@ -13811,7 +13815,7 @@ func makeEncoder(proto provider.Protocol, w *sseWriter, r *Request) streamEncode
 	case provider.Responses:
 		return &responsesEncoder{w: w, model: model, named: r.Namespaced}
 	case provider.Gemini:
-		return &geminiEncoder{w: w, model: model}
+		return &geminiEncoder{w: w, model: model, opened: time.Now()}
 	}
 	return &anthropicEncoder{w: w, model: model, req: r}
 }
