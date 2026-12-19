@@ -3232,6 +3232,11 @@ func passing(status int, header http.Header, body []byte, again int) (time.Durat
 			// the request's content, never a passing fault to retry in place
 			return 0, false
 		}
+		if historyRefused(status, body) {
+			// a signed turn the vendor won't take is refused the same on
+			// every ask (#9566)
+			return 0, false
+		}
 		if restrictedSaid(status, body) {
 			// an account its vendor restricted is out till the vendor
 			// lifts it: GitHub's refusal of a Copilot account under its
@@ -4794,7 +4799,7 @@ func (h *holdWriter) failed() bool {
 		return true
 	}
 	raw := h.errBody()
-	if retryable(h.code(), raw) || h.modelState || wbModelState(h.p, h.code(), raw) || h.listedOnly() {
+	if retryableOn(h.p, h.code(), raw) || h.modelState || wbModelState(h.p, h.code(), raw) || h.listedOnly() {
 		return true
 	}
 	if h.groupFailover && h.code() < 600 && (h.ctx == nil || h.ctx.Err() == nil) {
@@ -5566,7 +5571,9 @@ func eventOf(name string, data []byte) (kind, status int, msg string) {
 		(typ == "response.output_item.added" || typ == "response.output_item.done") && v.Item.thought(),
 		(typ == "response.reasoning_summary_part.added" || typ == "response.reasoning_summary_part.done") && v.Part.thought(),
 		typ == "response.reasoning_summary_text.delta", typ == "response.reasoning_text.delta",
-		typ == "response.reasoning_summary_text.done", typ == "response.reasoning_text.done":
+		typ == "response.reasoning_summary_text.done", typ == "response.reasoning_text.done",
+		typ == "response.reasoning.delta", typ == "response.reasoning.done",
+		typ == "response.reasoning_summary.delta", typ == "response.reasoning_summary.done":
 		return eventThinking, 0, ""
 	// what only frames a reply, before anything is said in it — held with
 	// its start, so a refusal after it can still go to another
@@ -5579,8 +5586,8 @@ func eventOf(name string, data []byte) (kind, status int, msg string) {
 		typ == "response.content_part.done" && !v.Part.said(),
 		typ == "response.reasoning_summary_part.added" && !v.Part.said(),
 		typ == "response.reasoning_summary_part.done" && !v.Part.said(),
-		(typ == "response.output_text.delta" || typ == "response.reasoning_summary_text.delta" || typ == "response.reasoning_text.delta") && string(v.Delta) == `""`,
-		(typ == "response.output_text.done" || typ == "response.reasoning_summary_text.done" || typ == "response.reasoning_text.done") && v.Text != nil && *v.Text == "":
+		(typ == "response.output_text.delta" || typ == "response.reasoning_summary_text.delta" || typ == "response.reasoning_text.delta" || typ == "response.reasoning.delta" || typ == "response.reasoning_summary.delta") && string(v.Delta) == `""`,
+		(typ == "response.output_text.done" || typ == "response.reasoning_summary_text.done" || typ == "response.reasoning_text.done" || typ == "response.reasoning.done" || typ == "response.reasoning_summary.done") && v.Text != nil && *v.Text == "":
 		return eventLead, 0, ""
 	// text that says nothing, before anything else was said: held as the
 	// frames are, for an error after it to fail the try (eventBlank)

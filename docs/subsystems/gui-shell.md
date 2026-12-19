@@ -620,6 +620,13 @@ paints over it there. The heading's own box is unchanged
 (`group-fold.test.cjs`). `gStuck` marks it `.stuck` while held, and
 only then it has a ground: a `::before` reaching up to the ring by
 `--ged-pt`/`--ged-px`, the editor's padding, square and taking clicks.
+A sticky `top` counts from the view's content edge, under its
+`--ring-room` padding, so beside the sidebar the heading's `top` takes
+`--ring-room` off and its ground starts at the view's own top edge, the
+top bar's foot; under the held toolbar it starts at the foot of the
+toolbar's frost (`::before`, 6px past the row, which is held at -2px in a
+window), with no strip of rows between (chen, 12-19,
+`group-head-flush.test.cjs`).
 Over a wallpaper that ground is whole: `.rt-gedit > .ehead.stuck` is in
 `wallOpaque`, and `--ged-bg` is declared again on it so it resolves from
 that whole `--card` (a `::before` can't be in `wallCSS`'s `:is()`;
@@ -1767,6 +1774,19 @@ shown; a folder opened for a session (the first draw, a session opened
 from elsewhere, a relocation, through `openTo`) opens every folder over
 it. A fold toggled from the keyboard keeps the focus. See
 `sessions-folder-tree.test.cjs`.
+
+The list reads in three levels without a card for each (zty012x on X: the
+levels were hard to tell apart). A project's header is a section header:
+a ground a shade toward the text, its name 14px and semibold over a
+session's 13px medium title (a folder in a folder, or under Other folders,
+keeps 13px). The line between two projects is the list's own (`--line`),
+across it; the line between two sessions of one is a `::before` that
+starts at their titles; an open project's last row has 6px under it. A
+session's subagents sit in a box on `--card-2`, their titles 12.5px,
+regular, in `--fg-2`, with 4px under the box before the next session.
+Increase contrast (`contrast.css`) goes further on the same lines and moves
+the session line's start with its wider indent. See
+`sessions-hierarchy.test.cjs` and `increase-contrast.test.cjs`.
 
 ### Routing day tallies
 

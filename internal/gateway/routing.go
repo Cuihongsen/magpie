@@ -901,6 +901,11 @@ func failureOf(c candidate, status int, body []byte) string {
 	if dashScopeRate(c.p, status, body) {
 		return failRate
 	}
+	if arkAccountOut(c.p, status, body) {
+		// Volcengine Ark's plan expired or its balance overdue: the
+		// account's money, not the model or the request (ark_subscription.go)
+		return failCredit
+	}
 	if grokBalanceOut(c.p, status, body) || copilotQuotaOut(c.p, status, body) || vercelPassOut(c.p, status, body) != "" {
 		return failQuota
 	}
@@ -2117,11 +2122,12 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 		// nowhere
 		return Rest{Why: why, Status: status, By: "off", Until: now}
 	}
-	if status == http.StatusBadRequest && signatureRefused.Match(wordsOf(body)) {
+	if status == http.StatusBadRequest && signatureRefused.Match(wordsOf(body)) || historyRefused(status, body) {
 		// Google turned a thought signature away as one it didn't give
-		// (signatureRefused): the history's doing, not the account's. A
-		// group that moved from Vertex AI to AI Studio was refused on every
-		// account alike (mimi001234); none is set aside
+		// (signatureRefused), or a relay a signed turn as not the one it
+		// signed (historyRefused, #9566): the history's doing, not the
+		// account's. A group that moved from Vertex AI to AI Studio was
+		// refused on every account alike (mimi001234); none is set aside
 		return Rest{Why: why, Status: status, By: "off", Until: now}
 	}
 	if wbModelState(c.p, status, body) {

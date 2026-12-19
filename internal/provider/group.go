@@ -1076,7 +1076,8 @@ func entryKey(e Entry, same map[string]string) string {
 // MergeName is the name the groups magpie finds merge p's model by, when
 // the user said nothing of it: its id as vendors agree on it (sameModel),
 // with the maker's name its vendor left off put back (unprefixed) or the
-// one it put in front taken off (makerGlued), for an id models.dev knows
+// one it put in front taken off (makerGlued), the release a dated or
+// unnumbered id is (catalog.Release), for an id models.dev knows
 // no model by the model its vendor's name for it is (namedAs), without a
 // context window it is offered at (mergeName). name is the vendor's name
 // for the model.
@@ -1241,11 +1242,21 @@ func unprefixedOf(pid, model string) string {
 	return catalog.Unprefixed(catalogsOfProvider(pid), model)
 }
 
+// releaseOf is the release of a model pid's model is, by a snapshot date
+// in its id or by pid's catalogs (catalog.Release), "" for none.
+func releaseOf(pid, model string) string {
+	return catalog.Release(catalogsOfProvider(pid), windowless(model))
+}
+
 // mergeKeyIn is what the groups magpie finds merge pid's model by: the
 // model the user said it is the same as (same, by "<provider>/<model>"),
 // spelt as vendors agree on it, else the model pid's catalogs (cs) say an
 // id it lists with the maker's name left off is (catalog.Unprefixed: Kimi
-// Code's k3.1-pro is kimi-k3.1-pro), else the model an id with a name put
+// Code's k3.1-pro is kimi-k3.1-pro), else the release of a model an id
+// is by its snapshot date or by what pid's catalogs say of it
+// (catalog.Release: Volcengine's deepseek-v4-1-flash-261214, OpenCode
+// Go's deepseek-v4.1-flash named DeepSeek V4.1 Flash 1214, are
+// deepseek-v4.1-flash-1214), else the model an id with a name put
 // in front is, or an id models.dev doesn't know is by the vendor's name
 // for it, name (foundAs: AutoClaw's zai_glm-5.3-flash, Qoder's gmodel
 // named GLM-5.3), else its own id so spelt.
@@ -1257,6 +1268,9 @@ func mergeKeyIn(cs []string, pid, model, name string, same map[string]string) st
 		return mergeName(v)
 	}
 	if v := catalog.Unprefixed(cs, model); v != "" {
+		return mergeName(v)
+	}
+	if v := catalog.Release(cs, windowless(model)); v != "" {
 		return mergeName(v)
 	}
 	if v := foundAs(pid, model, name); v != "" {
@@ -1379,7 +1393,7 @@ func AutoStandInFor(agent, id string) (string, bool) {
 	if !ok || !strings.HasPrefix(gid, "auto-") {
 		return "", false
 	}
-	f := load()
+	f := storedFile()
 	entries := providerEntries()
 	if _, ok := groupOf(groupsIn(entries), gid); ok {
 		return "", false
@@ -1901,6 +1915,49 @@ func GroupFinder() func(id string) (Group, []Member, bool) {
 		}
 		return Group{}, nil, false
 	}
+}
+
+// KeptGroupFinder is GroupFinder with each group's members kept across
+// requests as the groups and the catalog they are found in are
+// (heldFrom): while the catalog is the same one, a group's members are
+// the same. The Providers page found every agent's group and every
+// served group's members again on each poll, a Member over a kilobyte
+// each (~160 KB a poll with a few groups). What it gives is shared, so
+// read only.
+func KeptGroupFinder() func(id string) (Group, []Member, bool) {
+	var (
+		entries []Entry
+		all     []Group
+		find    entryOf
+		read    bool
+	)
+	return func(id string) (Group, []Member, bool) {
+		gid, ok := GroupIDOf(id)
+		if !ok {
+			return Group{}, nil, false
+		}
+		if !read {
+			entries, read = providerEntries(), true
+			all, find = sharedGroupsIn(entries), heldFrom("entries by", entries, entriesBy)
+		}
+		f := heldFrom("group found\x00"+gid, entries, func([]Entry) groupFound {
+			g, ok := routedGroupOf(all, gid)
+			if !ok || g.Disabled {
+				return groupFound{}
+			}
+			groupsFound.Add(1)
+			g = cloneGroup(g)
+			return groupFound{g, membersFound(entries, find, all, g, disabledNow(), nil), true}
+		})
+		return f.g, f.ms, f.ok
+	}
+}
+
+// groupFound is what KeptGroupFinder keeps of a group.
+type groupFound struct {
+	g  Group
+	ms []Member
+	ok bool
 }
 
 // groupsFound counts the groups GroupFinder found members for, for a test
