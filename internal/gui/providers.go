@@ -1641,7 +1641,7 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 	// was most of the Providers page's wait with many models (lml on
 	// Discord, Windows)
 	set := held
-	noAPI := p.NoAPI()
+	noAPI := p.NoAPIListed()
 	ultraModels := sync.OnceValue(provider.UltraModels)
 	// the provider's catalogs worked out once, and each model priced once
 	// for its list price and whether it is free
@@ -1740,12 +1740,13 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		if api, ok := p.ModelAPI(m.ID); ok {
 			j.API = string(api)
 		}
-		for _, a := range p.ListedAPIs(m.ID) {
+		apis := p.ListedAPIs(m.ID)
+		for _, a := range apis {
 			if slices.Contains(provider.Protocols, a) {
 				j.Auto = append(j.Auto, string(a))
 			}
 		}
-		j.NoAPI = noAPI(m.ID)
+		j.NoAPI = noAPI(m.ID, apis)
 		j.Same = sames[ref]
 		if ownID != m.ID {
 			j.Vendor = ownID
@@ -1766,7 +1767,7 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		// a value the page reads as its default isn't sent: the window and
 		// reply limit the vendor listed are the ones in use unless the user
 		// set their own, and most models merge by their own id
-		if j.Merge = provider.MergeName(p, m.ID); j.Merge == m.ID {
+		if j.Merge = provider.MergeName(p, m.ID, m.Name); j.Merge == m.ID {
 			j.Merge = ""
 		}
 		if j.Listed == j.Context {

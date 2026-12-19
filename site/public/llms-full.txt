@@ -3828,7 +3828,7 @@ A value the task needs as it is, such as a team address or a test key, goes in N
 
 - **Thinking stays as the vendor wrote it..** A thinking block with its signature, Gemini’s thoughts and Responses’ encrypted reasoning are sealed by the vendor and go back unchanged, so the signature still matches. Only values already masked elsewhere in the request are swapped in them.
 - **Ids and tool definitions go as written:.** model ids, message and call ids, UUIDs, tool names, MCP server names, and tool schemas (their descriptions are masked), so a vendor or a tool can still check them.
-- **Images and file data are sent as they are..** Text inside a screenshot is not masked.
+- **Text in images is masked on this computer..** With Text in images on (it is, while masking is on), the words in a screenshot are read on this computer, by the system’s own reader or by PP-OCRv6 under Read images with a local model, and each value found is covered by a black box with its placeholder. The image never leaves the computer to be read. An image that can’t be read is sent as it is and its request is marked; Hold back requests with unread images under Advanced holds such a request back instead. An image you ask an image model to edit, and other file data, are sent as they are.
 - **It fails closed..** If masking is on and can’t run (the Privacy masking plugin turned off by hand, or the local model you turned on can’t answer), the request gets a 503 that says nothing was sent. It is never sent unmasked instead. The model on by default that can’t answer leaves the rules to mask alone.
 - **A provider can skip it..** Send requests unmasked on a provider sends its requests as written: a model on this computer or your local network (Ollama, LM Studio), and, if you choose, any other provider, a subscription or a plugin’s provider too. Turned on for one that isn’t local, the editor says its vendor gets your requests unmasked. A request that can fall back to a provider still masked is masked. `magpie provider set ollama unmasked=yes` does the same.
 - **Or send what masking would change to one of them..** In Settings › Privacy & Security, Instead of masking, send to picks such a model. An agent’s request that masking would change then goes to it as written, so it can answer about the real names, and a request with nothing to mask goes where it was going. If that model fails, the request fails: it is never masked and sent to a vendor instead. Off by default.
@@ -4586,7 +4586,7 @@ magpie pi                             # what Pi runs on now
 
 ## What each model gets
 
-- **Its own API.** Each model is asked on its provider’s native API: GPT and ChatGPT models on Responses, Claude on Messages, the rest on Chat Completions. A Claude model that thinks only adaptively gets `forceAdaptiveThinking`.
+- **Its own API.** Each model is asked on its provider’s native API: GPT and ChatGPT models on Responses, Claude on Messages, a Copilot model Copilot serves on Google’s Interactions API on `google-interactions` (pi 1.9.0 or later, and not where Raft also reads pi’s folder), the rest on Chat Completions. A Claude model that thinks only adaptively gets `forceAdaptiveThinking`.
 - **Name, context and replies.** The name pi shows, `reasoning` for models that think, `contextWindow`, image input where the model takes images, and `maxTokens`. A `maxTokens` you typed in yourself stays.
 - **Thinking level.** The level you pick in magpie goes in `defaultThinkingLevel`, held to the levels Pi offers.
 
@@ -11354,7 +11354,7 @@ Requests go straight through when the vendor speaks your API, and are translated
 | `/v1/responses` | OpenAI Responses |
 | `/v1/messages`, `/v1/messages/count_tokens` | Anthropic Messages |
 | `/v1beta/models/{model}:generateContent` (and `:streamGenerateContent`) | Google Gemini |
-| `/v1beta/interactions` | Google Interactions (the whole conversation in `input`; `previous_interaction_id` isn’t kept) |
+| `/v1beta/interactions` (and `:createPerUserQuota`, where Pi sends it) | Google Interactions (the whole conversation in `input`; `previous_interaction_id` isn’t kept) |
 | `/v1/models` | the catalog |
 | `/api/version`, `/api/tags`, `/api/show` | the catalog as an Ollama server lists it, for a client that takes only an Ollama endpoint (Copilot in Visual Studio and VS Code: enter `http://127.0.0.1:<port>` as the Ollama URL; it chats on `/v1/chat/completions`, and `/api/chat` isn’t served) |
 
