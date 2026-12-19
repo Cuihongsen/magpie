@@ -153,13 +153,17 @@ it is no new version (`TestPinGroup`, `group-pin-found.test.cjs`).
 
 An account of a group of the user's can be put first in it (xiaoyumuxi on
 Discord: an In order group, one account to go to while it has room). A
-click on an account's row on the Routing stage, under a request to that
-group, or on a row of the editor's plan (Advanced → Routing) sends
-`POST /api/groups/first {id, first}` (`provider.FirstInGroup`), with
-`first` the row's `provider/accountId` as the trace names it, or "" to let
-the group's order go first again; a click on the one first sends "". The
-row says so with an arrow after its name (`firstMark`, aria "Used first")
-and its tooltip says what the next click does (`jumpMarks`, `planRow`).
+click on the circle at the start of an account's row on the Routing stage,
+under a request to that group, or of a row of the editor's plan (Advanced →
+Routing) pins it: it sends `POST /api/groups/first {id, first}`
+(`provider.FirstInGroup`), with `first` the row's `provider/accountId` as
+the trace names it, or "" to let the group's order go first again; a click
+on the one pinned sends "". Only the circle pins, not the rest of the row
+(chen on Discord: selecting a row's text, or a stray click, pinned it). The
+circle is a toggle button (`pinDot`, aria "Pin to use this one first",
+`aria-pressed`) with a hit area of about 20px, shows a pin in ink while
+pinned, and its tooltip says what the next click does (`jumpMarks`,
+`planRow`).
 `Group.First` (`first` in providers.json) is kept by `saveGroup`, dropped
 by a copy and a share, and no new version; setting it sets `RoutedAt`, so
 conversations under the group are routed anew at their next turn. In
@@ -1043,7 +1047,7 @@ incomplete reply. `TestVertexChatArgumentStream` and
 - A plugin's try that isn't the last candidate is sent with `x-magpie-fallback: 1` (`provider.FallbackHeader`, `withFallback`), so a plugin whose vendor queues the request (Qoder's 10605, CodeArts' `queue-status: queued`) answers a `busy` 503 with Retry-After and the queue's reason at once instead of waiting minutes in the queue, and the next is asked; the last candidate isn't told and waits as the vendor's client does ([provider-plugins](provider-plugins.md#whether-another-candidate-follows), `TestPluginToldAnotherFollows`).
 - A Claude account's refusal worded "You've reached your Fable limit" (also "hit"; `claudeFamilyLimit`) names the family whose own limit it is, found in the model's id: that model rests on the account, its others keep being served (YsiCing on X: Opus was refused with it). "usage", "session", "weekly" or no word there is the account's. `TestClaudeNamedModelLimitRestsThatModelOnly`.
 - A Claude account's plain 429 `rate_limit_error` for a model, naming no window (no 5-hour, session, weekly, usage or organization words, and no `anthropic-ratelimit-unified-representative-claim` of `five_hour` or `seven_day`), is that model's rate limit, as Anthropic counts them per model: that model rests, rate-limit ladder and sink included, and the account's other models are still asked (`claudeModelRate`, kaitokiku on X: Fable rate limited showed "限流" on Opus too; `TestClaudeModelRateRestsThatModelOnly`). A refusal of a window that counts every model rests the account as before.
-- A 402 is out of credit, unless it speaks of a usage limit (`usedUpWords`) and nothing of money (`creditWords`, `insufficient_quota`): then it is out of quota, and rests only the model when the account's windows say its pool is the one used up (`pooled`). Factory answers Standard's pool used up with 402 "You've reached your weekly standard usage limit (resets in …). Switch to Droid Core …"; read as credit, it rested the account 30 minutes and its Droid Core models with it (#1979). Both the built-in's windows and the plugin's (Standard's `notModels`, Core's `models`) are held to it. As a quota rest it lasts until the time the refusal names (`resetsAfter`: "resets in 0h 19min", "resets in 2d 3h", held to `longestWritten`), else the window's end, else `quotaRest` or the provider's own `quota-rest`, and is lifted once a reading finds the window renewed (`renewed`), which a credit rest never was (`TestFactoryStandardOutLeavesCore`, `TestPaymentRequiredReadByItsWords`, `TestResetsInWords`). A Copilot account's 402 is out of quota whatever its words (`copilotQuotaOut` in `failureOf`): GitHub's own client (vscode-copilot-chat's chatMLFetcher) reads every 402 from Copilot as its quota exceeded, never as money owed. Read as credit by its "payment required", the account rested a guessed 30 minutes and, left alone, was asked on every request, refused after 6 to 12 seconds each (AlanOpsLab, plugins#2123). It rests until GitHub's `Retry-After` or a reset, else its window's end if a reading has it full, else a rung of `copilotQuotaLadder` (15 minutes, an hour, 4, 12, then 24 hours: one up each time it is refused after a rest ended, the same rung while it still rests; `copilotBackoff`, in memory only, so a restart starts it over), and is held from its first refusal (`copilotHeld`, below). Another vendor's 402 is read as before (`TestCopilot402IsHeldAsQuota`, `TestCopilot402Climbs`, `TestCopilot402RetryAfterNamesTheTime`, `TestOther402sStayTheirOwn`, `TestCopilot402GroupSkipsIt`). An account whose windows weren't read yet (a start, or a reading that failed), or whose reading holds a window of some models only (Claude's Opus, Sonnet or Fable week) with none known full, can't tell the model's pool from the account's, so it rests whole, and (`Allowance.Scoped`; `TestClaudeFableWeekRestsFableOnly`, kaitokiku on X: Claude Code's "You've hit your limit" names no window) `narrowWhenRead` waits off the request for a reading (`AwaitAllowance`, up to `allowanceWait`) and moves the rest to the model alone (`restID`, the same end) when the reading says its pool is the one used up; no reading in time, or one that says the whole account, leaves the account's rest, as does a rest lifted or made again meanwhile (#2036; `TestFactoryStandardOutLeavesCore`'s unread case, `TestResetsInWords`). The request itself isn't held for the reading: it has failed over already, and the rest's scope only matters to later requests.
+- A 402 is out of credit, unless it speaks of a usage limit (`usedUpWords`) and nothing of money (`creditWords`, `insufficient_quota`): then it is out of quota, and rests only the model when the account's windows say its pool is the one used up (`pooled`). Factory answers Standard's pool used up with 402 "You've reached your weekly standard usage limit (resets in …). Switch to Droid Core …"; read as credit, it rested the account 30 minutes and its Droid Core models with it (#1979). Both the built-in's windows and the plugin's (Standard's `notModels`, Core's `models`) are held to it. As a quota rest it lasts until the time the refusal names (`resetsAfter`: "resets in 0h 19min", "resets in 2d 3h", held to `longestWritten`), else the window's end, else `quotaRest` or the provider's own `quota-rest`, and is lifted once a reading finds the window renewed (`renewed`), which a credit rest never was (`TestFactoryStandardOutLeavesCore`, `TestPaymentRequiredReadByItsWords`, `TestResetsInWords`). A Copilot account's 402 is out of quota whatever its words (`copilotQuotaOut` in `failureOf`): GitHub's own client (vscode-copilot-chat's chatMLFetcher) reads every 402 from Copilot as its quota exceeded, never as money owed. Read as credit by its "payment required", the account rested a guessed 30 minutes and, left alone, was asked on every request, refused after 6 to 12 seconds each (AlanOpsLab, plugins#2123). It rests until GitHub's `Retry-After` or a reset, else its window's end if a reading has it full, else a rung of `copilotQuotaLadder` (15 minutes, an hour, 4, 12, then 24 hours: one up each time it is refused after a rest ended, the same rung while it still rests; `copilotBackoff`, in memory only, so a restart starts it over), and is held from its first refusal (`copilotHeld`, below). Another vendor's 402 is read as before (`TestCopilot402IsHeldAsQuota`, `TestCopilot402Climbs`, `TestCopilot402RetryAfterNamesTheTime`, `TestOther402sStayTheirOwn`, `TestCopilot402GroupSkipsIt`). A Vercel AI Gateway key scoped to Token Pass is refused in Vercel's own words when the pass is used up (`vercelPassOut` in `failureOf`, from vercel.com/docs/ai-gateway/token-pass, Errors; justacati on X). Its 429 `rate_limit_exceeded` "Your Vercel Token Pass 5-hour limit is used up." is out of quota, not a rate: the key rests until the time its words name, else its `Retry-After`, trusted up to `vercelWindow` (5 hours) past the hour a header is held to, and its row says quota used up (no `Rate`). Its 403 `no_providers_available` "Your Vercel Token Pass credits are used up until your next billing cycle." is out of quota too, not out of credit (no top-up serves a scoped key) nor a plain 403: the key can't read the cycle's end (it is refused `/v1/credits`), so it climbs `copilotQuotaLadder` as a Copilot 402 does. Its 403 "… can only be used with Token Pass models." is the model's (`provider.ModelUnserved`), resting that model on the key alone. Another vendor's same words, an account, and the 403 for a team with no pass read as before (`TestVercelTokenPassWindowRestsTillItRenews`, `TestVercelTokenPassMonthClimbs`, `TestVercelTokenPassModelRestsAlone`, `TestVercelTokenPassWordsElsewhere`). An account whose windows weren't read yet (a start, or a reading that failed), or whose reading holds a window of some models only (Claude's Opus, Sonnet or Fable week) with none known full, can't tell the model's pool from the account's, so it rests whole, and (`Allowance.Scoped`; `TestClaudeFableWeekRestsFableOnly`, kaitokiku on X: Claude Code's "You've hit your limit" names no window) `narrowWhenRead` waits off the request for a reading (`AwaitAllowance`, up to `allowanceWait`) and moves the rest to the model alone (`restID`, the same end) when the reading says its pool is the one used up; no reading in time, or one that says the whole account, leaves the account's rest, as does a rest lifted or made again meanwhile (#2036; `TestFactoryStandardOutLeavesCore`'s unread case, `TestResetsInWords`). The request itself isn't held for the reading: it has failed over already, and the rest's scope only matters to later requests.
 - Codex offers its image tool (the `image_gen` namespace, #870) to every magpie provider. When a provider other than a ChatGPT sign-in or openai.com answers a bare 400, `attempt` asks it once more without the tool (`image_tool.go`). This happens both passed through and translated. If that works, the provider is marked unfit for the tool (`tool:image_gen`) and isn't offered it again. If it doesn't, the tool is restored and the 400 stands (#949).
 - A turn the agent stopped with its tool call still out is replayed by the client with the call and no result, and Google's APIs turn a history whose call turn goes unanswered away with 400, every later turn of the conversation with it. The Gemini build (`buildCodeAssistSent`, which serves a Google sign-in, Vertex AI and a custom provider's Gemini API alike) answers such a call with the synthetic result the chat build pairs an interrupted turn's call with (`pairToolMessages`, #1275), right after the calls (`pairFunctionTurns`, #1560): beside the answers the client sent there, or in a user turn of its own before what the user said, since a turn mixing a `functionResponse` with text is turned away too (#1533), and so is one mixing it with an image: on Vertex AI a tool's images (Codex's view_image) go in a user turn of their own after the response (`buildCodeAssistSent`, Voo_Ler on X); a Claude model on Antigravity gets it in the one tool_result turn. A call with no id counts as answered by a response of its name. A second answer to one call is left out, with the images it carried, before the turns are built (`dropSecondAnswers`, #2262): Google refuses a call turn whose `functionResponse` count differs from its `functionCall` count, and the Chat and Messages builds already keep the first answer. The Responses build (`buildResponses`) leaves it out the same way. A call made again under the same id takes an answer of its own. A Gemini client that keeps no ids answers two calls of one function by name in their order, and each answer goes to its own call (`parseGemini`), not both to the latest. `TestGeminiDropsASecondAnswer`, `TestSecondAnswerDroppedWithItsImages`, `TestGeminiClientUnnamedCallsAnsweredInOrder`.
 - A request built for a Messages upstream (`buildAnthropic`: a Chat, Responses or Gemini client translated) has its tool exchanges mended after its messages are built (`pairToolBlocks`, #1558, ggbdpq), since Anthropic answers 400 for a `tool_use` the next message doesn't answer and for a `tool_result` naming no call of the message before it. A call left unanswered gets the synthetic interrupted result, `is_error` set, first in the user message after it or in one of its own; a result that answers no call goes as a text block with what it said (its images as they came); a second answer to one call is dropped. A well-formed exchange goes as it was built. An Anthropic client's own body relayed to a Messages upstream (`passthrough`: an API key, a relay, a plugin's fetch) and sent to count_tokens is mended by the same rule when its exchange doesn't pair (`toolBlocksPaired` in [`tool_blocks_paired.go`](../../internal/gateway/tool_blocks_paired.go)), a result after other content of its message moved first too, and words an assistant message wrote after one of its calls moved before its first call (`callsLast`; `pairToolBlocks` does the same for a built message, `blocksCallsLast`), thinking left where it was and an empty text block dropped, since DeepSeek refuses a text block after a call with "messages.N.K: `tool_use` ids were found without `tool_result` blocks immediately after" even when the next message answers it (checked against api.deepseek.com/anthropic on 2026-11-19; wizcheu on X, deepseek-flash at max effort through Claude Code, `TestWordsAfterACallGoBeforeIt`, `TestCallsLast`); the messages it didn't have to change keep their bytes, and a body whose exchange pairs goes byte for byte. Before, Claude Code or Claude Desktop relayed with a reply cut after its parallel calls were told showed "400 due to tool use concurrency issues" on every later turn (miwanzi on Discord). A Claude subscription's turn goes through the bridge, which writes the history as text, so it isn't refused for this. [`anthropic_tool_pairing_test.go`](../../internal/gateway/anthropic_tool_pairing_test.go), `TestToolBlocksPairedLeavesAPairedBodyAsItCame`, `TestMessagesRelayMendsABrokenToolExchange`, `TestCountTokensMendsABrokenToolExchange`.
@@ -1804,6 +1808,37 @@ request alone. `Server.gatewayTrace` in
 [`trace_peer_test.go`](../../internal/gateway/trace_peer_test.go) and
 `TestHeldKeyToldNoAccounts` in
 [`quotas_held_key_test.go`](../../internal/gateway/quotas_held_key_test.go).
+
+`POST /v1/magpie/agents/report` (`provider.RemoteAgentReportPath`) takes
+another computer's agents for this gateway's Agents page (#8318, phase 2;
+AGI_on_the_way on X, wangtx-wtx). The other computer's magpie posts it
+from its Remote magpie, with the gateway key it was added with, while that
+remote's "List this computer's agents on this remote" is on (Advanced, off
+by default, `remote.<id>.reportAgents` in its stash, or
+`magpie provider report-agents <id> yes`): its name as its calls carry it
+(`Via`, `HostName`), the account magpie runs as, its system and version,
+and each connected agent with the model it is set to (`agent.ReportAgents`
+on the follow loop: at most every minute, sent again on a change or every
+5 minutes). It is guarded as `/v1/magpie/agent-config` is: a gateway key
+even from this computer (401), no request with `Origin` or `Sec-Fetch-*`
+(403), a loopback request under this computer's own name alone (rebinding,
+403), another machine only while magpie is shared, and no read-only key
+(`readOnlyRefused`). A key held to a budget, models or accounts may report;
+it is told nothing back. A report is kept in `remote-devices.json` (0600,
+temp-and-rename) under the hash of its key's id and a 64-hex secret the
+other computer keeps beside its providers.json (`agent-report-id`), never
+the secret itself, so two computers of one name, or with one key, stay
+two, and one can't write over or remove another's without both its key and
+its secret. A body over 64KB is 413; names are cut to plain text; 64
+computers a key, 512 in all, 30 days since each last reported. Turning the
+switch off posts `{"id", "off": true}`, which removes that computer alone. A
+file that can't be parsed is written over from the last good read in this
+process and read as unknown by the page, never as none. Nothing is told
+back and nothing on the other computer is changed from here.
+[`agent_reports.go`](../../internal/gateway/agent_reports.go),
+`TestAgentReportGuards`, `TestAgentReportsApart`, `TestAgentReportKept`,
+and the sender's `TestReportAgentsToTheRemote` in
+[`remote_report_test.go`](../../internal/agent/remote_report_test.go).
 
 `POST /v1/magpie/unrest` (`{"key", "all"}`) lifts a rest in this gateway
 (`Unrest`, or `UnrestAll` with `all`) for a magpie on the same computer that
@@ -5759,7 +5794,12 @@ included). `previousResponse` in
   (`prevRoute`), with `store` not off, the request goes as the client's
   new input with the provider's own id (`prevDelta`), so images aren't
   uploaded again. A provider that says it doesn't know that id
-  (`prevRefused`) is sent the whole conversation at once.
+  (`prevRefused`) is sent the whole conversation at once. The new input
+  is found by counting back from the end (`prevCut`), and the
+  placeholder reasoning magpie puts ahead of a DeepSeek model's step
+  with none (`withReasoningText`) is not counted, so a reply of a call
+  alone still lets the next turn go as a delta (#10684,
+  `TestRelayCallOnlyPrevGoesAsDelta`, `TestPrevCutPassesPlaceholders`).
 - A Responses relay with an API key (`prevRelay`: no account, no plugin,
   not another magpie, not Mistral's, which stores no response, not one
   of the above) is sent the delta the same
@@ -5857,7 +5897,11 @@ whole conversation every turn. Codex says `store: false`, so
   wants it back (`replaysReasoning`) this magpie copies the summary into
   a `reasoning_text` part (`withReasoningText`), so the reasoning never
   came back as the reply had it (#10640,
-  `TestRemoteTurnTakesReasoningBackAsText`).
+  `TestRemoteTurnTakesReasoningBackAsText`). The placeholder reasoning
+  this magpie puts ahead of a step with none for such a model
+  (`noReasoningItem`) is passed over where the reply's item is not
+  reasoning (`marksTaken`, `placedNoReasoning`), so a reply of a call
+  alone carries on (#10684, `TestRemoteCallOnlyReplayGoesAsDelta`).
   Arguments strings, function names, text and other content still count.
   An unreadable item never matches.
   Anything else goes whole: an edited or shortened history, another
