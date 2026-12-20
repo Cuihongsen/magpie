@@ -485,7 +485,7 @@ type providerJSON struct {
 	// TestsAs is the agents a model's test can be asked as
 	// (provider.TestAs), for a relay that serves only them: the chip's
 	// right-click offers each, and says why one can't be when it can't
-	TestsAs map[string]string `json:"testsAs,omitempty"`
+	TestsAs byKey[string] `json:"testsAs,omitempty"`
 	// TestPicks is the accounts or keys, on or off, when there are two
 	// or more or one is off (provider.TestPicks): the chip's right-click
 	// offers a test on one of them, an account off tested before it is
@@ -724,17 +724,17 @@ type providerJSON struct {
 	// Groups are the routing groups ("group/<id>") each of its models is
 	// in, by model id: what an unlisted one is still used through, and the
 	// editor names those in none
-	Groups map[string][]string `json:"groups,omitempty"`
+	Groups byKey[[]string] `json:"groups,omitempty"`
 	// KeptBy are the routing groups listing alone (Group.Unlists) that
 	// keep each of its models out of agents' lists, by model id: its own
 	// "Only through routing groups" switched off doesn't bring those back
-	KeptBy   map[string][]string `json:"keptBy,omitempty"`
-	Off      bool                `json:"off"`                // switched off: kept, but agents get none of its models
-	OffUntil *time.Time          `json:"offUntil,omitempty"` // switched off for a while: on again by itself then (provider.SetOffFor)
-	Contexts map[string]int      `json:"contexts,omitempty"` // the windows the user set, "*" for all its models
-	Outputs  map[string]int      `json:"outputs,omitempty"`  // the reply limits the user set (provider.OutputsOf)
-	Compacts map[string]int      `json:"compacts,omitempty"` // where Codex and Claude Code compact on its models (provider.CompactsOf)
-	Fetched  *time.Time          `json:"fetched,omitempty"`  // when the list came from the vendor; the page says how long ago in its language
+	KeptBy   byKey[[]string] `json:"keptBy,omitempty"`
+	Off      bool            `json:"off"`                // switched off: kept, but agents get none of its models
+	OffUntil *time.Time      `json:"offUntil,omitempty"` // switched off for a while: on again by itself then (provider.SetOffFor)
+	Contexts map[string]int  `json:"contexts,omitempty"` // the windows the user set, "*" for all its models
+	Outputs  map[string]int  `json:"outputs,omitempty"`  // the reply limits the user set (provider.OutputsOf)
+	Compacts map[string]int  `json:"compacts,omitempty"` // where Codex and Claude Code compact on its models (provider.CompactsOf)
+	Fetched  *time.Time      `json:"fetched,omitempty"`  // when the list came from the vendor; the page says how long ago in its language
 	// Recent are the models its vendor's list first had in the last week,
 	// its first fetch aside (provider.RecentIDs): those the editor marks
 	// new where it has no record yet of what the user has seen
@@ -1213,7 +1213,7 @@ type providersJSON struct {
 	ProviderUngroupedFolded bool `json:"providerUngroupedFolded,omitempty"`
 	// MovesTo is the plugin each of them goes to, for the add sheet's
 	// offer to install it before signing in
-	MovesTo map[string]string `json:"movesTo,omitempty"`
+	MovesTo byKey[string] `json:"movesTo,omitempty"`
 	// NoNew are the ones whose plugin magpie gives to nobody new
 	// (plugin.WithdrawnOf): the add sheet offers one only to a user who
 	// still has its accounts
@@ -1661,6 +1661,7 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 	// each model's provider/model ref, made once: the settings' maps and
 	// every agent's hidden list are looked up by it
 	var refs []string
+	var refsOf joiner
 	// the keys in use, whose lists say which model each has (fetchPerKey)
 	var onKeys []string
 	for _, k := range out.KeyList {
@@ -1679,16 +1680,23 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 	}
 	// the names the agents' lists show, counted once for the list (Twin)
 	// each kind of peak hours' state, worked out once for the list
-	peakKinds := map[catalog.Peak]*peakHoursJSON{}
-	peaksNow := func(k catalog.Peak) *peakHoursJSON {
-		if peakKinds[k] == nil {
-			peakKinds[k] = peakHoursAt(k, peakClock())
+	type peakKey struct {
+		k       catalog.Peak
+		credits bool
+	}
+	peakKinds := map[peakKey]*peakHoursJSON{}
+	peaksNow := func(k catalog.Peak, credits bool) *peakHoursJSON {
+		key := peakKey{k: k, credits: credits}
+		if peakKinds[key] == nil {
+			h := peakHoursAt(k, peakClock())
+			h.Credits = credits
+			peakKinds[key] = h
 		}
-		return peakKinds[k]
+		return peakKinds[key]
 	}
 	listedNames := sync.OnceValue(func() map[string]provider.NameCount { return provider.NamesListed("") })
 	named := func(m catalog.Model, on bool) modelJSON {
-		ref := p.ID + "/" + m.ID
+		ref := refsOf.join(p.ID, m.ID)
 		refs = append(refs, ref)
 		images := m.Images || catalog.SeesImages(m.ID)
 		if m.ImageInput != nil {
@@ -1720,10 +1728,13 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 			listed := j.Tag
 			j.Tag, j.TagListed = tag, &listed
 		}
+		// copied out only when there is one: a pointer taken into the
+		// span itself put it on the heap for every model of every poll
 		if s, ok := loadSpan(m.ID); ok {
-			j.Load = &s.Lo
-			if s.Hi != s.Lo {
-				j.LoadTo = &s.Hi
+			lo, hi := s.Lo, s.Hi
+			j.Load = &lo
+			if hi != lo {
+				j.LoadTo = &hi
 			}
 			j.Loads = s.Named()
 		}
@@ -1801,10 +1812,14 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 				j.Price = &pr
 			}
 		}
+		// each price copied out only when it is the one kept, as the load
+		// span above
 		if listed {
-			j.List, j.RemoteList = &list, p.RemotePriced(m.ID)
+			price := list
+			j.List, j.RemoteList = &price, p.RemotePriced(m.ID)
 		} else if pr, ok := provider.MakerPrice(m.ID); ok {
-			j.List = &pr
+			price := pr
+			j.List = &price
 		}
 		if j.List != nil {
 			// an off-peak price, doubled at peak hours: the editor says so
@@ -1812,10 +1827,13 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 				j.List.Peak = k
 			}
 		} else if pr, ok := provider.SamePriceIn(held, p.ID, m.ID); ok {
-			j.List = &pr // the model it is the same as, beside it (#2344)
+			price := pr
+			j.List = &price // the model it is the same as, beside it (#2344)
 		}
 		if j.List != nil && j.List.Peak != "" {
-			j.PeakHours = peaksNow(j.List.Peak)
+			j.PeakHours = peaksNow(j.List.Peak, false)
+		} else if k := p.CreditPeakOf(m.ID); k != "" {
+			j.PeakHours = peaksNow(k, true)
 		}
 		if len(j.Efforts) == 0 {
 			j.Efforts, j.Given = provider.Levels, true
@@ -1915,6 +1933,13 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 	}
 	out.Models = make([]modelJSON, 0, len(front)+len(avail)-len(skipAlias)+len(unlisted))
 	refs = make([]string, 0, cap(out.Models))
+	refBytes := cap(out.Models) * (len(p.ID) + 1)
+	for _, l := range [][]catalog.Model{front, avail, unlisted} {
+		for _, m := range l {
+			refBytes += len(m.ID)
+		}
+	}
+	refsOf = sized(refBytes)
 	for i := len(front) - 1; i >= 0; i-- {
 		out.Models = append(out.Models, named(front[i], true))
 	}
@@ -3744,7 +3769,7 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 						in.Sink = old.Sink
 					}
 					if req.NativeCompaction == nil {
-						in.NativeCompaction = old.NativeCompaction
+						in.NativeCompaction = old.NativeCompaction && (old.Account != nil && old.CarriesCompaction() || in.CarriesCompaction())
 					}
 					if req.PassUserAgent == nil {
 						in.MagpieUserAgent = old.MagpieUserAgent
@@ -5869,6 +5894,10 @@ type peakHoursJSON struct {
 	Now     bool     `json:"now"`
 	Changes []int64  `json:"changes,omitempty"`
 	Hours   [][2]int `json:"hours"`
+	// Credits marks a plan whose listed credit rate holds in peak hours and
+	// is halved off-peak (WorkBuddy China's DeepSeek models), rather than a
+	// USD list price doubled at peak.
+	Credits bool `json:"credits,omitempty"`
 }
 
 // peakClock is the clock the peak hours are read at, held by a test.

@@ -47,6 +47,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     const keys = () => tabs.evaluateAll((l) => l.map((b) => b.dataset.view.replace("plugin-", "")));
     assert.deepEqual(await keys(), names);
 
+    // the sidebar can scroll past the Plugins group at 700px tall; bring all
+    // three plugin tabs above .side-foot before clicking or dragging (#10812)
+    await tabs.nth(2).scrollIntoViewIfNeeded();
+
     // a click opens the page and moves nothing
     await tabs.nth(1).click();
     await page.waitForFunction(() => document.querySelector('#nav button[data-view="plugin-beta"]').classList.contains("on"));
