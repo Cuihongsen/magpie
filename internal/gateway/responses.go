@@ -1574,6 +1574,18 @@ func withReasoningText(body []byte, required bool) (_ []byte, placed bool) {
 	changed := false
 	kinds := make([]stepKind, len(items))
 	for i, raw := range items {
+		if !required {
+			// only a reasoning item can change, and kinds are read for a
+			// required step alone: its type is read first, so no message's
+			// texts are decoded (copied) only to be passed over. A type
+			// that isn't a string fails both decodes
+			var t struct {
+				Type string `json:"type"`
+			}
+			if decodePart(raw, &t, shareRaw) != nil || t.Type != "reasoning" {
+				continue
+			}
+		}
 		var it struct {
 			Type    string  `json:"type"`
 			Role    string  `json:"role"`
@@ -1581,7 +1593,7 @@ func withReasoningText(body []byte, required bool) (_ []byte, placed bool) {
 			Content []rText `json:"content"`
 			Enc     string  `json:"encrypted_content"`
 		}
-		if decodeJSONView(raw, &it) != nil {
+		if decodePart(raw, &it, shareRaw) != nil {
 			continue
 		}
 		kinds[i] = stepKindOf(it.Type, it.Role)
