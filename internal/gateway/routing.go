@@ -26,10 +26,13 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/egress"
+	"github.com/yetone/magpie/internal/lazy"
 	"github.com/yetone/magpie/internal/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/routes"
@@ -441,6 +444,13 @@ var (
 	// 12:56 UTC." (Boss_Xiaoyin on X), which named no quota and read as a
 	// minute's rate limit, the key asked again every minute for a week.
 	plannedWords = lazyre.New(`(?i)quota|usage.?limit|(?:hit|reached) your .*limit|limit.{0,24}resets|per.?(day|week|month)|daily|weekly|monthly|` + allowanceSpent + `|额度|用量|使用上限|套餐|限额已用完`)
+	// shortBurstWords: a 429 saying usage or traffic spiked over a short
+	// span — SenseTime Raccoon's 200113 "短时间内使用量较高，请稍后再试"
+	// (#10845). Its "使用量" carries the substring "用量", which
+	// plannedWords and usedUpWords read as a plan's allowance used up,
+	// resting the account 15 minutes as out of quota and skipping the
+	// same-account 429 backoff retry (passing/busy).
+	shortBurstWords = lazyre.New(`短时间(?:内)?(?:使用量|用量|调用量?|请求量?)(?:较高|过高|过多|过大|太大|频繁)`)
 	// minuteWords: a 429 that names a window of a minute or less, or the
 	// rate itself — tokens or requests per minute, TPM, RPM — which some
 	// vendors call a quota all the same: Gemini's "You exceeded your
@@ -681,15 +691,161 @@ var proxyDown = lazyre.New(`proxyconnect |socks connect `)
 // recordError needs no such word.
 var recordWords = lazyre.New(`bad record MAC|received record with version|oversized record received|\bEPROTO\b`)
 
-// wordsOf is catalog.Words: an error body as its words are matched, with
-// the strings of a JSON body that escapes what isn't ASCII decoded (#1669),
-// and without what a plugin adds of its own (pluginGloss).
-func wordsOf(body []byte) []byte {
-	w := catalog.Words(body)
+// errScanCap bounds how much of an oversized failed reply error
+// classifiers scan (#10841): a plain 24MB error body spent ~13s in
+// failure()'s regexes (demanded/demandRefused and the rest). Real
+// upstream errors put their message, code, or trailing summary near the
+// start or end; keeping the first and last half preserves both without
+// scanning megabytes of filler. Bodies up to errScanCap are returned as
+// is, with zero allocation.
+const errScanCap = 16 << 10
+
+func errScanBytes(b []byte) []byte {
+	if len(b) <= errScanCap {
+		return b
+	}
+	half := errScanCap / 2
+	head := b[:half]
+	for trim := 0; trim < utf8.UTFMax-1 && len(head) > 0; trim++ {
+		r, sz := utf8.DecodeLastRune(head)
+		if r != utf8.RuneError || sz != 1 {
+			break
+		}
+		head = head[:len(head)-1]
+	}
+	tail := b[len(b)-half:]
+	for trim := 0; trim < utf8.UTFMax-1 && len(tail) > 0 && !utf8.RuneStart(tail[0]); trim++ {
+		tail = tail[1:]
+	}
+	out := make([]byte, 0, len(head)+1+len(tail))
+	out = append(out, head...)
+	out = append(out, '\n')
+	out = append(out, tail...)
+	return out
+}
+
+// appendDecodedUnicode appends a \uXXXX-decoded view of b when b was cut
+// by errScanBytes and therefore may no longer be valid JSON for
+// catalog.Words. Handles surrogate pairs too.
+func appendDecodedUnicode(b []byte) []byte {
+	if !bytes.Contains(b, []byte(`\u`)) {
+		return b
+	}
+	out := make([]byte, len(b), len(b)*2+1)
+	copy(out, b)
+	out = append(out, '\n')
+	hex4 := func(s []byte) (rune, bool) {
+		if len(s) < 4 {
+			return 0, false
+		}
+		var v rune
+		for i := range 4 {
+			c := s[i]
+			switch {
+			case c >= '0' && c <= '9':
+				v = v*16 + rune(c-'0')
+			case c >= 'a' && c <= 'f':
+				v = v*16 + rune(c-'a'+10)
+			case c >= 'A' && c <= 'F':
+				v = v*16 + rune(c-'A'+10)
+			default:
+				return 0, false
+			}
+		}
+		return v, true
+	}
+	for i := 0; i < len(b); {
+		if b[i] == '\\' && i+6 <= len(b) && b[i+1] == 'u' {
+			if r1, ok := hex4(b[i+2 : i+6]); ok {
+				i += 6
+				if utf16.IsSurrogate(r1) && i+6 <= len(b) && b[i] == '\\' && b[i+1] == 'u' {
+					if r2, ok := hex4(b[i+2 : i+6]); ok {
+						r1 = utf16.DecodeRune(r1, r2)
+						i += 6
+					}
+				}
+				out = utf8.AppendRune(out, r1)
+				continue
+			}
+		}
+		out = append(out, b[i])
+		i++
+	}
+	return out
+}
+
+// stripURLs removes URLs before matching error words, avoiding regex
+// allocation when no URL scheme separator is present.
+func stripURLs(b []byte) []byte {
+	if !bytes.Contains(b, []byte("://")) {
+		return b
+	}
+	return urlWords.ReplaceAll(b, nil)
+}
+
+// hasFoldASCII reports whether b contains the lowercase ASCII needle in
+// any ASCII case, with zero allocation.
+func hasFoldASCII(b []byte, needle string) bool {
+	n := len(needle)
+	if n == 0 {
+		return true
+	}
+	if len(b) < n {
+		return false
+	}
+	lo, hi := needle[0], needle[0]
+	if lo >= 'a' && lo <= 'z' {
+		hi = lo - 'a' + 'A'
+	}
+	for i := 0; i <= len(b)-n; {
+		j := bytes.IndexByte(b[i:len(b)-n+1], lo)
+		k := -1
+		if hi != lo {
+			k = bytes.IndexByte(b[i:len(b)-n+1], hi)
+		}
+		switch {
+		case j < 0 && k < 0:
+			return false
+		case j < 0:
+			j = k
+		case k >= 0 && k < j:
+			j = k
+		}
+		i += j
+		if foldIs(b[i:i+n], needle) {
+			return true
+		}
+		i++
+	}
+	return false
+}
+
+// wordsOfCapped is wordsOf on an already-unechoed body bounded by errScanBytes
+// (cut reports whether errScanBytes trimmed it).
+func wordsOfCapped(raw []byte, cut bool) []byte {
+	var w []byte
+	if !cut {
+		w = catalog.Words(raw)
+	} else {
+		w = appendDecodedUnicode(raw)
+	}
 	if bytes.Contains(w, pluginGloss) {
 		w = bytes.ReplaceAll(w, pluginGloss, nil)
 	}
 	return w
+}
+
+// wordsOfUnechoed is wordsOf on a body that unechoed has already run on.
+func wordsOfUnechoed(body []byte) []byte {
+	return wordsOfCapped(errScanBytes(body), len(body) > errScanCap)
+}
+
+// wordsOf is catalog.Words: an error body as its words are matched, with
+// the strings of a JSON body that escapes what isn't ASCII decoded (#1669),
+// bounded to errScanCap when oversized (#10841), and without what a plugin
+// adds of its own (pluginGloss) or the request a relay echoes (unechoed).
+func wordsOf(body []byte) []byte {
+	return wordsOfUnechoed(unechoed(body))
 }
 
 // pluginGloss is what the AutoClaw plugin says of its own after AutoClaw's
@@ -718,19 +874,27 @@ func carriedStatus(status int, body []byte) int {
 	if status < 200 || status >= 400 {
 		return status
 	}
-	if said := namedStatus(body); said != 0 {
+	cut := errScanBytes(body)
+	if said := namedStatus(cut); said != 0 {
 		return said
 	}
-	if said := streamStatus(string(wordsOf(body))); said != http.StatusBadGateway {
+	if said := streamStatus(string(wordsOf(cut))); said != http.StatusBadGateway {
 		return said
 	}
 	return status
 }
 
-// failure says why a reply failed.
+// failure says why a reply failed, from what the vendor said: never from
+// the request a relay echoes in its error (unechoed).
 func failure(status int, body []byte) string {
+	body = unechoed(body)
 	status = carriedStatus(status, body)
-	if status == http.StatusBadGateway && (proxyDown.Match(body) || recordWords.Match(body) || bodyHas(body, closedUnsentWords) || bodyHas(body, stalledWords) || bodyHas(body, egress.HeldWords)) {
+	raw := errScanBytes(body)
+	return failureWords(status, raw, wordsOfCapped(raw, len(body) > errScanCap))
+}
+
+func failureWords(status int, raw, body []byte) string {
+	if status == http.StatusBadGateway && (proxyDown.Match(raw) || recordWords.Match(raw) || bodyHas(raw, closedUnsentWords) || bodyHas(raw, stalledWords) || bodyHas(raw, egress.HeldWords)) {
 		// the proxy didn't take the connection, the network closed each new
 		// one before the request was sent (errClosedUnsent), or a box
 		// between mangled the TLS stream under it (recordWords): nothing
@@ -741,12 +905,17 @@ func failure(status int, body []byte) string {
 		// its way out's region (egress.Hold) never left either
 		return failProxy
 	}
-	if _, ok := provider.Verification(body); ok && (status == 401 || status == 403) {
+	if _, ok := provider.Verification(raw); ok && (status == 401 || status == 403) {
 		return failVerify
 	}
-	// the words are matched decoded, too
-	body = wordsOf(body)
 	switch {
+	case status >= 400 && historyRefusedWords.Match(body):
+		// the request's history turned away as not the one the vendor
+		// signed (historyRefused): whatever else the body says, it is no
+		// account's credit, quota or rate. Read after the credit words,
+		// the bridge's 500 with ~590KB of the session echoed in it read as
+		// out of credit on the Routing page (_iryssss on X, v0.1.6858)
+		return failOther
 	case bodyHas(body, claudeTUIErrLead):
 		// magpie's own error for Claude Code's interactive mode refusing
 		// or failing to start: its quoted TUI screen can mention a usage
@@ -799,7 +968,7 @@ func failure(status int, body []byte) string {
 		// in words too (resetsDated): Token Harbor's "period starts on 8 Dec
 		// 2026 at 12:56 UTC" read as a minute's rate limit (Boss_Xiaoyin)
 		return failQuota
-	case concurrentLimit(status, body):
+	case concurrentLimitWords(status, body):
 		// too many requests in flight at once (such as Kimi Code's 403
 		// access_terminated_error "You've reached your concurrent request
 		// limit…"): transient like a rate limit, not a plan's quota spent
@@ -807,6 +976,12 @@ func failure(status int, body []byte) string {
 	case status == 429 && minuteRate(body):
 		// a limit per minute, whatever it calls itself: back in a
 		// minute, not a plan used up (minuteWords)
+		return failRate
+	case status == 429 && shortBurstRate(body):
+		// a short-window usage/traffic spike ("短时间内使用量较高，请稍后再试",
+		// #10845): its "使用量" contains "用量" (plannedWords/usedUpWords), but
+		// with no reset time, balance or plan-limit words beside it, it is a
+		// transient rate limit, not an exhausted quota
 		return failRate
 	case status == 429 && !creditWords.Match(body) && backSoon(body):
 		// back within a wait a provider's patience can cover, as it says
@@ -817,7 +992,7 @@ func failure(status int, body []byte) string {
 		// for (zoecats on Discord). A limit that says it is back in
 		// hours stays out of quota below
 		return failRate
-	case status == 429 && rateWords.Match(body) && !plannedWords.Match(urlWords.ReplaceAll(body, nil)):
+	case status == 429 && rateWords.Match(body) && !plannedWords.Match(stripURLs(body)):
 		return failRate
 	case status >= 500 && quotaCodes.Match(body), status < 500 && usedUpWords.Match(body), status == 429 && plannedWords.Match(body):
 		return failQuota
@@ -834,7 +1009,14 @@ func concurrentLimit(status int, body []byte) bool {
 	if status != http.StatusForbidden && status != http.StatusTooManyRequests {
 		return false
 	}
-	w := urlWords.ReplaceAll(wordsOf(body), nil)
+	return concurrentLimitWords(status, wordsOf(body))
+}
+
+func concurrentLimitWords(status int, w []byte) bool {
+	if status != http.StatusForbidden && status != http.StatusTooManyRequests {
+		return false
+	}
+	w = stripURLs(w)
 	return concurrentWords.Match(w) && !creditWords.Match(w) && !brokeWords.Match(w) &&
 		!resetsWhen.Match(w) && !zhipuResets.Match(w) && !resetsDated.Match(w) &&
 		!concurrentLongWords.Match(w)
@@ -852,8 +1034,21 @@ func concurrentLimit(status int, body []byte) bool {
 // The code is the gateway's throttle code, not its balance: OpenAI's own
 // out-of-credit (its message names no rate) reads credit as before.
 func minuteRate(body []byte) bool {
-	body = urlWords.ReplaceAll(body, nil)
+	body = stripURLs(body)
 	return minuteWords.Match(body) && !longWords.Match(body) && !brokeWords.Match(body)
+}
+
+// shortBurstRate says a 429's words name a short-window usage or traffic
+// spike (shortBurstWords), not a balance spent or a plan's allowance used
+// up. The phrase itself is stripped before checking plan/long words so its
+// "使用量" isn't mistaken for a plan's "用量", while any real quota, reset
+// or balance wording beside it still wins.
+func shortBurstRate(body []byte) bool {
+	if !shortBurstWords.Match(body) {
+		return false
+	}
+	rest := shortBurstWords.ReplaceAll(stripURLs(body), nil)
+	return !brokeWords.Match(rest) && !creditWords.Match(rest) && !plannedWords.Match(rest) && !longWords.Match(rest)
 }
 
 // dashScopeTokenRate: DashScope's (Model Studio's) 429 for the tokens
@@ -876,7 +1071,7 @@ func dashScopeRate(p provider.Provider, status int, body []byte) bool {
 		return false
 	}
 	w := wordsOf(body)
-	if bodyHas(bytes.ToLower(w), "free allocated quota") || longWords.Match(urlWords.ReplaceAll(w, nil)) {
+	if bodyHas(bytes.ToLower(w), "free allocated quota") || longWords.Match(stripURLs(w)) {
 		return false
 	}
 	return dashScopeTokenRate.Match(w)
@@ -887,30 +1082,36 @@ func dashScopeRate(p provider.Provider, status int, body []byte) bool {
 // till it is signed in again; another vendor saying the same words fails
 // as failure says, and rests as before.
 func failureOf(c candidate, status int, body []byte) string {
+	body = unechoed(body)
 	status = carriedStatus(status, body)
-	if status >= 400 && c.p.Account != nil && c.p.Account.Agent == "claude" && provider.ClaudeSignInRequired(string(body)) {
+	raw := errScanBytes(body)
+	w := wordsOfCapped(raw, len(body) > errScanCap)
+	if status >= 400 && historyRefusedWords.Match(w) {
+		return failOther // the request's history, before any vendor's own words (failure)
+	}
+	if status >= 400 && c.p.Account != nil && c.p.Account.Agent == "claude" && provider.ClaudeSignInRequired(string(raw)) {
 		return failAuth
 	}
 	// a subscription's sign-in its vendor revoked (#1793): no wait mends it
-	if provider.RevokedAccount(c.p.Account) && provider.SignInRevoked(status, body) {
+	if provider.RevokedAccount(c.p.Account) && provider.SignInRevoked(status, raw) {
 		return failAuth
 	}
-	if restrictedRefused(c.p, status, body) {
+	if restrictedRefused(c.p, status, raw) {
 		return failRestricted
 	}
-	if dashScopeRate(c.p, status, body) {
+	if dashScopeRate(c.p, status, raw) {
 		return failRate
 	}
-	if arkAccountOut(c.p, status, body) {
+	if arkAccountOut(c.p, status, raw) {
 		// Volcengine Ark's plan expired or its balance overdue: the
 		// account's money, not the model or the request (ark_subscription.go)
 		return failCredit
 	}
-	if grokBalanceOut(c.p, status, body) || copilotQuotaOut(c.p, status, body) || vercelPassOut(c.p, status, body) != "" {
+	if grokBalanceOut(c.p, status, raw) || copilotQuotaOut(c.p, status, raw) || vercelPassOut(c.p, status, raw) != "" {
 		return failQuota
 	}
-	f := failure(status, body)
-	if f == failOther && unreached(c, status, body) {
+	f := failureWords(status, raw, w)
+	if f == failOther && unreached(c, status, raw) {
 		// no reply from the account's host: the way there, not the
 		// account (unreached.go)
 		return failUnreached
@@ -2681,7 +2882,7 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 // words in a link apart): the app words its rest as rate limited, with
 // that time. How long it rests, and what it rests, are a quota's.
 func rateUntilSaid(why, by string, body []byte) bool {
-	return why == failQuota && by == "resets" && rateWords.Match(urlWords.ReplaceAll(wordsOf(body), nil))
+	return why == failQuota && by == "resets" && rateWords.Match(stripURLs(wordsOf(body)))
 }
 
 // vendorOverloaded says a failure is the vendor's servers too busy for
@@ -2706,7 +2907,10 @@ func demandRefused(status int, w []byte) bool {
 // allowance spent (brokeWords, spentSaidWords). Words in a link don't
 // count, nor a CDN's guess at its origin (originGuess).
 func demanded(w []byte) bool {
-	w = originGuess.ReplaceAll(urlWords.ReplaceAll(w, nil), nil)
+	w = stripURLs(errScanBytes(w))
+	if hasFoldASCII(w, "origin") {
+		w = originGuess.ReplaceAll(w, nil)
+	}
 	return demandWords.Match(w) && !brokeWords.Match(w) && !spentSaidWords.Match(w)
 }
 
@@ -3989,7 +4193,7 @@ func weighRouted(p provider.Provider, cs []candidate, model string, from provide
 		// the window: the provider's own, else the catalog's (windowIn);
 		// roomy has already left out those that can't take the request
 		// at all (roomIn: a ChatGPT account takes up to its list's max)
-		served := sync.OnceValue(provider.Served)
+		served := lazy.Value(provider.Served)
 		wg.window = map[string]int{}
 		for i, c := range cs {
 			seats[i].Window = windowIn(served, c.p, c.model)
