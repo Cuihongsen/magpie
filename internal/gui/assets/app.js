@@ -6427,7 +6427,9 @@ function renderProviders(quiet) {
   // a rebuild clamps the scroll to the top: put it back
   const view = $("#view-providers"), top = view.scrollTop, wasAdding = view.classList.contains("pv-adding");
   if (!providers.providers.length && !providers.fileError && editing === null && !importing && !importingApps) adding = true;
+  // no provider: why saved accounts aren't offered stays over the catalog
   view.classList.toggle("pv-adding", adding);
+  view.classList.toggle("pv-empty", !providers.providers.length);
   markNewPartners();
   // with groups, the list of the ones in none is in #pvGroups: once, or two rows share a logo
   keepIcons($("#pvGroups") || $("#providers"), $("#offProviders"), $("#addSheet"), $("#excluded"));
@@ -9976,6 +9978,11 @@ function drawEditor(p, presetID) {
     return row;
   };
 
+  const advImport = (tag, mod, fn) => {
+    const at = advIn.appendChild(new Comment(tag)), d = draft;
+    import("./" + mod).then(() => draft === d && fn(at), statusErr);
+  };
+
   if (p?.account) {
     const a = p.account, sub = subOf(a.agent);
     if (sub) {
@@ -10025,6 +10032,8 @@ function drawEditor(p, presetID) {
     advIn.append(...priceRateField(), ...countFreeField(), ...billingField(), ...rateWindowsField());
     if (p.cline) advIn.append(...upstreamField());
     advIn.append(...unmaskRow(""));
+    // built-in ChatGPT/Codex answers over Responses WebSocket (#10767)
+    if (p.takesSocket) advImport("WebSocket", "socketrow.js", (at) => socketRow({ p, pr, draft, at }));
     // a plugin's accounts likewise (SenseNova's 429s, on X)
     if (restOff) restRow();
     ed.append(...pluginOptionsField(subOf(a.agent)));
@@ -10076,7 +10085,7 @@ function drawEditor(p, presetID) {
       if (priceTypedError(ed)) return;
       const picked = accountModelsDraft(p);
       if (picked === false) return pickError();
-      const body = { id: p.id, models: chosenIds(), match: draft.match, noModels: noneChosen(), bestInFamily: bestChosen(), freeOnly: freeChosen(), unlisted: draft.unlisted, ...self.mediaHidden?.(draft), fallback: draft.fallback, contexts: cx.map, outputs: ox.map, compacts: cpx.map, maxImages, imageSide: self.imageSideOf?.(ed), proxy, accountProxies: own.map, maxConcurrency, maxAccounts, ...queue, priceRate, rateWindows, modelPrefs: modelPrefsOfDraft(), pinUpstream: !!draft.pinUpstream, unredacted: !!draft.unredacted, countFree: !!draft.countFree, billing: draft.billing || "", ...(p.carriesCompaction ? { nativeCompaction: !!draft.nativeCompaction } : {}), ...routingOfDraft(p) };
+      const body = { id: p.id, models: chosenIds(), match: draft.match, noModels: noneChosen(), bestInFamily: bestChosen(), freeOnly: freeChosen(), unlisted: draft.unlisted, ...self.mediaHidden?.(draft), fallback: draft.fallback, contexts: cx.map, outputs: ox.map, compacts: cpx.map, maxImages, imageSide: self.imageSideOf?.(ed), proxy, accountProxies: own.map, maxConcurrency, maxAccounts, ...queue, priceRate, rateWindows, modelPrefs: modelPrefsOfDraft(), pinUpstream: !!draft.pinUpstream, unredacted: !!draft.unredacted, countFree: !!draft.countFree, billing: draft.billing || "", ...(p.carriesCompaction && { nativeCompaction: !!draft.nativeCompaction }), ...(p.takesSocket && { socket: draft.socket || "" }), ...routingOfDraft(p) };
       if (restOff) limitRestBody(body, draft);
       Object.assign(body, retry);
       saving(saveBtn, t("Saving…"));
@@ -10354,35 +10363,22 @@ function drawEditor(p, presetID) {
   // a client certificate and server CA (#5596, mTLS), and a self-signed
   // server's certificate pinned (Zhangzhangi on X), in tlscerts.js
   const certTakes = () => p ? !!p.takesClientCert : (custom || remote);
-  const certAt = document.createComment("");
-  advIn.append(certAt);
   // an editor closed before the import is in (#6216) has no draft, or
   // another editor's: no rows for it
-  const certDraft = draft;
-  import("./tlscerts.js").then(() => draft === certDraft && tlsCertRows({ p, pr, draft, at: certAt, certTakes, http1Takes, onHTTPS, addressOf, asTyped, show: (f) => { const was = showTLS; showTLS = () => { was(); f(); }; showTLS(); }, save: (f) => { pinBody = f; } }), statusErr);
-  // Responses over WebSocket (#5781), its row in socketrow.js, which
+  advImport("", "tlscerts.js", (at) => tlsCertRows({ p, pr, draft, at, certTakes, http1Takes, onHTTPS, addressOf, asTyped, show: (f) => { const was = showTLS; showTLS = () => { was(); f(); }; showTLS(); }, save: (f) => { pinBody = f; } }));
+  // Responses over WebSocket (#5781, #10767), its row in socketrow.js, which
   // hands back socketable without the vendors that have none, for save too
-  let socketable = () => !p?.account && /^\s*https?:\/\//i.test(addressOf("responses"));
-  const sockAt = document.createComment("");
-  advIn.append(sockAt);
-  import("./socketrow.js").then(() => draft === certDraft && (socketable = socketRow({ p, pr, draft, at: sockAt, socketable, addressOf, show: (f) => { showSocket = f; f(); } })), statusErr);
+  let socketable = () => /^\s*https?:\/\//i.test(addressOf("responses"));
+  advImport("WebSocket", "socketrow.js", (at) => (socketable = socketRow({ p, pr, draft, at, socketable, addressOf, show: (f) => { showSocket = f; f(); } })));
   // off, a 429 or quota refusal rests none of its keys (LimitRestOff, zoecats)
   if (restOff) restRow();
 
   // Errors and Streaming (passerrors.js)
-  if (p ? p.takesPassErrors : custom) {
-    const at = new Comment("Errors"), d = draft;
-    advIn.append(at);
-    import("./passerrors.js").then(() => passErrorsRows(at, d, p), statusErr);
-  }
+  if (p ? p.takesPassErrors : custom) advImport("Errors", "passerrors.js", (at) => passErrorsRows(at, draft, p));
 
   // a vendor's own rows (vendorrows.js): DeepSeek's image files (#5407),
   // Volcengine Ark's Flex tier on its pay as you go (ark_flex.go)
-  if (p?.takesImageFiles || p?.takesNativeFetch || p?.takesFlex) {
-    const at = new Comment("Vendor"), d = draft;
-    advIn.append(at);
-    import("./vendorrows.js").then(() => vendorRows(at, d, p), statusErr);
-  }
+  if (p?.takesImageFiles || p?.takesNativeFetch || p?.takesFlex) advImport("Vendor", "vendorrows.js", (at) => vendorRows(at, draft, p));
 
   let balFix = null, balSlot = null;
   // a relay's or partner's preset has the Balance URL and field too (#9603)
@@ -10422,7 +10418,7 @@ function drawEditor(p, presetID) {
   }
 
   // a relay's daily check-in (dsl_492), drawn by checkinnow.js
-  if (p?.takesCheckin) { const at = advIn.appendChild(new Comment()); import("./checkinnow.js").then(() => at.replaceWith(...relayCheckinField(p.id)), statusErr); }
+  if (p?.takesCheckin) advImport("", "checkinnow.js", (at) => at.replaceWith(...relayCheckinField(p.id)));
 
   // a Step Plan's windows are told to its key where StepFun's API tells
   // them (keyReads), with nothing to sign in to but a sign-in kept from
@@ -13697,12 +13693,12 @@ function renderAccounts(a, p) {
     // stopped for a while: when it is used again
     if (l.offUntil) line.append(el("span", "using", t("Back at {time}", { time: restBack(l.offUntil) })));
     line.append(el("span", "grow"));
+    // Sign in again, to this account (a setup-token's is made again)
+    const signAgain = (cls, site, token = l.token) => Object.assign(el("button", cls, t("Sign in again")), { type: "button", onclick: () => token ? startClaudeToken() : startSignIn(a.agent, false, site, { user: l.user }) });
     if (unusable(l)) {
       row.classList.add("signed-out");
       line.append(el("span", "using", t("Sign-in required")));
-      const again = el("button", "text", t("Sign in again"));
-      again.onclick = () => l.token ? startClaudeToken() : startSignIn(a.agent, false, undefined, { user: l.user });
-      line.append(again);
+      line.append(signAgain("text"));
       // the one Claude Code is signed in to goes as rmInUse says
       line.append(l.active ? rmInUse() : forgetOf());
     } else if (l.accessOnly && (l.lapsed || quotaGone(l))) {
@@ -13714,9 +13710,7 @@ function renderAccounts(a, p) {
     } else if (signedOut(l)) {
       row.classList.add("signed-out");
       line.append(el("span", "using", t("Sign-in required")));
-      const again = el("button", "text", t("Sign in again"));
-      again.onclick = () => startSignIn(a.agent, false, againSite(l), { user: l.user });
-      line.append(again, forgetOf(true));
+      line.append(signAgain("text", againSite(l), false), forgetOf(true));
     } else if (l.active && kept && l.user !== firstUser) {
       // signed in to, kept so, and tried at its place in the order
       const signed = el("span", "using", l.paused ? t("Paused") : t("Signed in"));
@@ -13784,10 +13778,7 @@ function renderAccounts(a, p) {
     // a Claude sign-in about to end, or ended, while not signed out yet
     if (l.signInEnds && !l.lapsed) {
       aq.append(signInEndSpan(l.signInEnds, "aq-until"));
-      const again = el("button", "text aq-until aq-again", t("Sign in again"));
-      again.type = "button";
-      again.onclick = () => l.token ? startClaudeToken() : startSignIn(a.agent, false, undefined, { user: l.user });
-      aq.append(again);
+      aq.append(signAgain("text aq-until aq-again"));
     }
     // Check in now (xwoffice_91592)
     const ci = !l.lapsed && quota?.[l.user];
@@ -13799,6 +13790,12 @@ function renderAccounts(a, p) {
     row.append(aq);
     row.classList.add("with-aq"); // not :has(.aq), which Safari 15.0 lacks (#220)
     if (p) row.append(...accountRestLines(p, l.user)); // maxleebeta on Discord
+    // a plugin's account still signed in is signed in again under ⋯, to
+    // give it what its sign-in asks beside: Loomy's web session for its
+    // check-in went stale while the account still chatted (plugins#2764).
+    // The plugin is handed the account's sign-in, so a method can change
+    // that alone (host.js signInCtx)
+    if (sub?.plugin && !row.classList.contains("signed-out") && sub.plugin.methods?.some((m) => m.type === "oauth")) line.append(signAgain("text quiet"));
     // Remove goes under ⋯ too, but beside Sign in again while signed out
     if (!row.classList.contains("signed-out")) tools.append(...line.querySelectorAll(":scope > .text.quiet"));
     if (tools.childElementCount) {
