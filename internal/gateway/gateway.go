@@ -6050,6 +6050,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				// one sent (stampTier)
 				p := c.p
 				hw.tierStamp = func(h http.Header) { stampTier(h, p, at.tier) }
+				if tr != nil {
+					// and the route it is in here, which its Routing
+					// page asks for by id (remote_route.go)
+					hw.note(routeHeader, strconv.FormatInt(tr.ID, 10))
+				}
 			}
 			if sentBy(c.p) == "claude" {
 				// the entry point its Claude Code run takes, for the
@@ -6075,6 +6080,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			ctx = withReplySink(ctx, c.p.ID, hw.heardUpstream)
 			if c.p.ErrorCooldownSeconds > 0 {
 				ctx = context.WithValue(ctx, errorCooldownAttemptKey{}, cooldownAttempt)
+			}
+			if c.p.IsRemoteMagpie() {
+				// what its replies say of its own routing (Try.Remote)
+				ctx = withThereSink(ctx, c.p.ID, hw.setThere)
 			}
 			if from != provider.Responses {
 				// the reasoning its calls carry that this one refused
@@ -6285,7 +6294,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		hw.settle()
 		lastReply = hw
 		if hw.code() > 0 && hw.code() < 400 && !hw.refused {
-			heardReasoning(r, agent, call.Kind, from, c, call.To, call.Usage)
+			heardReasoning(r, agent, call.Kind, from, c, call.To, call.Usage, hw.saidHeader(reasoningIncludedHeader))
 		}
 		if hw.handedOver {
 			// its refusal came after its reasoning went to the agent: the
@@ -6389,6 +6398,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		try := Try{ID: c.rest, Model: c.model, Effort: wentAt, Picked: picked, Fixed: fixed, RuleEffort: ruled, MappedFrom: mappedFrom, Fast: fast, Start: began, Done: true, Status: call.Status, Millis: ended.Sub(began).Milliseconds(), Error: call.Error, Queued: queued,
 			Served: call.Usage.Served, Upstream: call.Usage.Upstream, Counted: call.Usage.Counted, Pin: c.p.ClinePassAsked(c.model), Tier: wentTier, TierServed: call.Usage.Tier, Auto: autoPicked(),
 			Net: nt.timing(began, queued), SentBy: sentBy(c.p)}
+		if c.p.IsRemoteMagpie() {
+			// the member and route the remote magpie named (remote_route.go)
+			try.Remote = hw.remoteOf(c.p)
+		}
 		if resetFirst != nil {
 			// the reset spent for it before it was asked
 			try.Reset, resetFirst = resetFirst, nil
@@ -8610,6 +8623,8 @@ func (s *Server) forward(ctx context.Context, p provider.Provider, to provider.P
 		selectErrorCooldownReply(ctx, p.ID, res, err)
 		if err == nil {
 			heardReplyFor(ctx, p, model, in, res)
+			// nor in the stream's events (served_events.go)
+			codexEventsOnlyMovedFor(ctx, model, in, res)
 			noteWireModel(ctx, p, res)
 			notePluginShape(p, res)
 			s.network.heardNet() // the network is up (offline.go)
@@ -8775,7 +8790,7 @@ func (s *Server) forward(ctx context.Context, p provider.Provider, to provider.P
 		// its shape, and ~590KB of them read by each reader below took
 		// seconds under -race (#10873)
 		b = provider.Unechoed(b)
-		if bridged && !systemTextOnly.Match(b) {
+		if bridged && !systemTextOnly.Match(b) && !disableParallelRefused.Match(b) {
 			return res, nil
 		}
 		sent := s.withoutRefusedShapes(p, body)

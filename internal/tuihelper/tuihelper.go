@@ -11,6 +11,11 @@
 //	           "replies": [{"ask": …, "answer": …}]}}  once
 //	{"write": "…"}                                     typed to the program
 //	{"result": {"id", "content", "isError", "tools"}}  answers a call
+//	{"pause": true}    holds the program stopped (SIGSTOP; nothing on
+//	                   Windows) while its caller waits on something else,
+//	                   as agy-tui does on a call's result: it draws
+//	                   nothing, and neither it nor the helper spends CPU.
+//	                   Any other line lets it run again first.
 //	{"stop": true}                                     ends it
 //
 // and writes, on stdout:
@@ -19,6 +24,7 @@
 //	                  (magpie's tuitools.RunMCP) to give the agent before
 //	                  it starts, as its own configuration names one
 //	{"started": true}
+//	{"paused": true|false}   the program was held stopped, or runs again
 //	{"listed": true}  the agent has listed the tools: send the first
 //	                  message after it
 //	{"call": {"id", "name", "arguments"}}   the agent called a tool; it
@@ -49,6 +55,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"runtime"
 	"sync"
 	"time"
 
@@ -80,6 +87,7 @@ type in struct {
 	Start  *start           `json:"start"`
 	Write  *string          `json:"write"`
 	Result *tuitools.Result `json:"result"`
+	Pause  bool             `json:"pause"`
 	Stop   bool             `json:"stop"`
 }
 
@@ -96,6 +104,7 @@ type exitInfo struct {
 type out struct {
 	MCP     *mcpServer     `json:"mcp,omitempty"`
 	Started bool           `json:"started,omitempty"`
+	Paused  *bool          `json:"paused,omitempty"`
 	Listed  bool           `json:"listed,omitempty"`
 	Call    *tuitools.Call `json:"call,omitempty"`
 	Dropped string         `json:"dropped,omitempty"`
@@ -110,6 +119,13 @@ func Run(args []string) error {
 		fmt.Fprintln(os.Stderr, "usage: magpie tui-helper (JSON lines on stdin; see internal/tuihelper)")
 		return errors.New("tui-helper takes no arguments")
 	}
+	// One P: the helper relays one program's terminal, a read, a redraw
+	// and a line at a time, with nothing to run in parallel. With one P a
+	// core (GOMAXPROCS's default) each read also woke idle Ps' threads to
+	// look for work: on a test Mac with 18 cores, a helper behind a 30fps
+	// redraw spent 1.0% of a core and ran 15 threads; on one P, 0.5% and
+	// 10 threads, with 1 MB less footprint.
+	runtime.GOMAXPROCS(1)
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, tuidrive.EndSignals...)
 	return serve(os.Stdin, os.Stdout, sigs)
@@ -220,6 +236,17 @@ func serve(r io.Reader, w io.Writer, sigs <-chan os.Signal) error {
 			listed = nil
 			say(out{Listed: true})
 		case m := <-input:
+			if m.Pause {
+				if t.Pause(true) {
+					say(out{Paused: &m.Pause})
+				}
+				continue
+			}
+			// whatever comes next is for a running program: a write to a
+			// stopped one fills the terminal's input and waits
+			if t.Pause(false) {
+				say(out{Paused: &m.Pause})
+			}
 			if m.Write != nil {
 				if _, err := t.Write([]byte(*m.Write)); err != nil {
 					say(out{Error: "write: " + err.Error()})

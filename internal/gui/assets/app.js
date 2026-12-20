@@ -1800,8 +1800,10 @@ function connectRow(a, row, who, { fields, extras, fieldBtn, sw, kind }) {
     off.title = t("Add a key or a subscription first; then there are models to connect");
     row.append(add, off);
   } else if (kind === "link") {
-    // its link where a model stands, the switch's room kept (the owner)
-    const b = importButton(a);
+    // its link where a model stands, the switch's room kept (the owner);
+    // once added, an agent whose menu reads /v1/models (Cindy, #10918) shows
+    // its model picker here, and keeps the import link in Details
+    const b = a.added && listsMenu(a) && a.models ? menuButton(a) : importButton(a);
     b.classList.add("ag-start");
     row.append(b, el("span", "ag-conn-gap"));
   } else row.append(el("span", "ag-cant", t("Can't connect")));
@@ -2995,15 +2997,8 @@ function moveAgent(id, to) {
 const HERE = "Don't sync picks to your other computers", HERE_TAG = "Not synced", HERE_TIP = "{agent}'s picks (model, effort…) stay as set here: sync, a Restore and a backup file neither bring another computer's in nor take these to the others";
 const HERE_GLYPH = "M3.5 4.5h9v6h-9zM2 12.5h12";
 const isHere = (a) => !!state.settings?.agentsHere?.includes(a.id);
-async function setAgentHere(a, on) {
-  try {
-    const s = await writingPrefs(api("agents/here", { agent: a.id, on }));
-    state.settings = { ...state.settings, agentsHere: s.agentsHere || [] };
-    renderAgents();
-    status(t(on ? "{agent}'s picks stay on this computer" : "{agent}'s picks sync with your other computers again", { agent: a.name }), "ok", 2500);
-  } catch (e) { statusErr(e); }
-}
-// Hide and Show, in agenthide.js, loaded with the first one
+// Keep-here, Hide and Show, in agenthide.js, loaded with the first one
+const setAgentHere = (a, on) => import("./agenthide.js").then(() => agentHere(a, on), statusErr);
 const setAgentHidden = (a, hide) => import("./agenthide.js").then(() => agentHide(a, hide), statusErr);
 
 // the keyboard's names and its primary modifier are a Mac's here
@@ -3598,7 +3593,7 @@ async function openAgentModels(a, anchor, ev) {
     else if (me.anchor.classList.contains("ag-menu")) {
       fillMenuButton(me.anchor, a);
       const row = me.anchor.closest(".row.agent");
-      for (const said of row?.querySelectorAll(".ag-st.on .ag-st-t, .ag-conn-said") || []) said.textContent = connectSaid(a);
+      if (a.wired) for (const said of row?.querySelectorAll(".ag-st.on .ag-st-t, .ag-conn-said") || []) said.textContent = connectSaid(a);
       row?.querySelector(".ag-sum .vt")?.replaceChildren(menuSaid(count));
     } else renderAgents();
     // shown only its picks, the ones ticked are what is sent: a model that
