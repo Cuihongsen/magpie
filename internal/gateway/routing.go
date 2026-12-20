@@ -2047,6 +2047,10 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 	now := time.Now()
 	d := fallbackCooldown
 	why := failureOf(c, status, body)
+	if c.retryDeclined && remoteSessionCap(c.p, status, body) {
+		// Existing conversations can still use the key (#10166).
+		return Rest{Why: why, Status: status, By: "off", Until: now}
+	}
 	if imageLimitRefused(status, body) {
 		// The provider is fine for smaller or fewer images (#7870, #10284);
 		// only this request exceeds its cap, so a group may try a sibling
@@ -2117,6 +2121,15 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 		// on X). Not the account's doing: none is set aside, wherever the
 		// 451 is read (a System One group, a stream's late error frame)
 		return Rest{Why: failRefused, Status: status, By: "off", Until: now}
+	}
+	if agyToolsUnloaded(c, body) {
+		// agy-cli's agy never took the request's tools from the bridge's
+		// own MCP server (agyToolsUnloadedWords): this computer's doing,
+		// not the account's, and agy-cli has tried it in new agy already.
+		// Rested, an account GoldenLoaf12h signed in stood "unavailable"
+		// for a slow start of the server; none is set aside, and the next
+		// one is asked
+		return Rest{Why: why, Status: status, By: "off", Until: now}
 	}
 	if status == http.StatusForbidden && provider.HarnessOnly(wordsOf(body)) {
 		// OpenRouter serving a free model only to the agent apps it lists
@@ -2802,6 +2815,23 @@ func antigravityPoolSpent(c candidate, why string, body []byte) bool {
 // (RESOURCE_EXHAUSTED, no reset given)" (plugins#2702, #10633).
 var agyBridgeQuota = lazyre.New(`(?i)\bagy(?: bridge|-tui): antigravity (?:quota (?:or rate limit )?reached|rate limited)\b|\bexhausted your capacity on this model\b`)
 
+// agyToolsUnloadedWords are agy-cli's words for a session whose agy never
+// listed the request's tools: "agy bridge: agy never loaded the request's 15
+// tools: the bridge's MCP server, which agy starts through this plugin's own
+// `nc` shim …, didn't answer within 20s" (502), or agy gave up on that
+// server, or no shim it can run could be written ("agy bridge: agy can't
+// load the request's N tools", 501). The server and its shim are the
+// plugin's own, on this computer; the account isn't asked anything until
+// they answer (GoldenLoaf12h on X).
+var agyToolsUnloadedWords = lazyre.New(`(?i)\bagy bridge: agy (?:never loaded|can't load) the request's \d+ tools?\b`)
+
+// agyToolsUnloaded says a plugin's failure is agy-cli's tool bridge not
+// reaching agy (agyToolsUnloadedWords). A key's, a relay passing the words
+// on, still rests as it would: the relay's computer is the one to mend.
+func agyToolsUnloaded(c candidate, body []byte) bool {
+	return c.p.IsPlugin() && agyToolsUnloadedWords.Match(wordsOf(body))
+}
+
 // modelLimitedBy is modelLimited, and a Claude account's plain rate limit
 // (claudeModelRate) too, which the reply's headers help tell.
 func modelLimitedBy(c candidate, why string, header http.Header, body []byte) bool {
@@ -3432,6 +3462,13 @@ func keepRetryOut(dst, src http.Header, body []byte) {
 // magpie refused with its gateway key's own limit (remoteKeyLimitHeader).
 const keyLimitThereHeader = "X-Magpie-Key-Limit-There"
 
+// A remote gateway key refuses a new conversation before routing.
+// Match keySessionsSaid, distinct from a provider's own session limit.
+func remoteSessionCap(p provider.Provider, status int, body []byte) bool {
+	return status == http.StatusTooManyRequests && p.IsRemoteMagpie() &&
+		bytes.Contains(body, []byte("its limit of conversations at once (Sessions at once)"))
+}
+
 // routedThere says a failure was another magpie's (a Remote magpie's)
 // answer after its own routing had its turn: its same-one retries, its
 // patience and its group's other members, which it was asked in full
@@ -3440,7 +3477,7 @@ const keyLimitThereHeader = "X-Magpie-Key-Limit-There"
 // remote alone would have made 7 over 33s (YeYaka88 on X). It isn't asked
 // again by this magpie's same-one retries or patience; this magpie's own
 // other members still are, and a remote that couldn't be reached, or
-// refused before routing (its key, its limit), is asked again as before.
+// refused before routing, can still be tried unless it declined a retry.
 func routedThere(header http.Header) bool {
 	return header.Get(answeredThereHeader) != ""
 }

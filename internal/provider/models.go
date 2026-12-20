@@ -311,7 +311,7 @@ func (p Provider) live() ([]catalog.Model, time.Time, bool) {
 	}
 	// the list read, not a copy: every caller only reads it, as one held
 	// is shared by a request's callers anyway
-	l := heldOf("fetched:"+p.ID, func() live { ms, at, ok := catalog.LiveShared(p.ID); return live{ms, at, ok} })
+	l := heldOf(heldKey("fetched:", p.ID), func() live { ms, at, ok := catalog.LiveShared(p.ID); return live{ms, at, ok} })
 	return l.ms, l.at, l.ok
 }
 
@@ -382,7 +382,7 @@ func (p Provider) liveAll() ([]catalog.Model, bool) {
 		ms []catalog.Model
 		ok bool
 	}
-	l := heldOf("fetched-all:"+p.ID, func() live { ms, ok := catalog.LiveAll(p.ID); return live{ms, ok} })
+	l := heldOf(heldKey("fetched-all:", p.ID), func() live { ms, ok := catalog.LiveAll(p.ID); return live{ms, ok} })
 	return l.ms, l.ok
 }
 
@@ -2421,6 +2421,12 @@ func (p Provider) withNewlyListed(picks []string, avail []catalog.Model) []strin
 	if len(avail) == 0 {
 		return picks
 	}
+	if p.PickedFrom == nil && p.Account == nil {
+		// a provider of keys without PickedFrom is served its picks as they
+		// are (below): asked before the set of them is built, not after,
+		// for every look of every such provider of the Providers page
+		return picks
+	}
 	remote := p.IsRemoteMagpie()
 	picked := make(map[string]bool, len(picks))
 	for _, id := range picks {
@@ -4164,6 +4170,16 @@ func pricedNamesTo(dst []string, model string) []string {
 	if m, ok := antigravityRole(l); ok {
 		out = append(out, m)
 	}
+	// Antigravity's name of a Gemini model the Gemini API names without
+	// a generation, after each name above (gemini-4-helium-tiered-high →
+	// gemini-4-helium → gemini-helium); the check first, as above
+	if strings.Contains(l, "helium") {
+		for i, n := len(dst), len(out); i < n; i++ {
+			if m, ok := agyGeminiName(strings.ToLower(strings.TrimSpace(out[i]))); ok && !slices.Contains(out, m) {
+				out = append(out, m)
+			}
+		}
+	}
 	// a Grok id's serving name, the model's own id after each name above
 	// that is one (grok-4.7-build, grok-4.7-build@500k → grok-4.7); the
 	// check first, as every model of every provider's list is priced on
@@ -4202,6 +4218,28 @@ func grokBuildBase(l string) (string, bool) {
 		return "", false
 	}
 	return base, true
+}
+
+// agyGeminiNames are Antigravity's ids of Gemini models whose Gemini API
+// id names no generation, by that id. yapechan on Discord: Usage showed
+// gemini-4-helium with tokens and no cost. Antigravity lists it beside
+// gemini-4-hydrogen and gemini-4-neon; Google's Gemini API, and models.dev's
+// google and google-vertex entries, name it gemini-helium (released
+// 2026-12-18, $1.50 in, $7.50 out, $0.075 cached, as Gemini 4 Hydrogen).
+var agyGeminiNames = map[string]string{
+	"gemini-4-helium": "gemini-helium",
+}
+
+// agyGeminiName is the Gemini API's id of the Gemini model the
+// lower-cased id l is Antigravity's name of, under l's route prefix, and
+// whether it is one.
+func agyGeminiName(l string) (string, bool) {
+	i := strings.LastIndexByte(l, '/') + 1
+	m, ok := agyGeminiNames[l[i:]]
+	if !ok {
+		return "", false
+	}
+	return l[:i] + m, true
 }
 
 // geminiTrialBase is the Gemini model the lower-cased id l is the trial
