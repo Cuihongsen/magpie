@@ -190,6 +190,7 @@ func sumSavings(since, until time.Time, dearest map[string]dear, each func(id st
 		return out
 	}
 	price := usage.Pricer()
+	groupOf := groupsOf{}
 	usage.Visit(since, func(r usage.Record) {
 		if !until.IsZero() && !r.Time.Before(until) {
 			return
@@ -199,7 +200,7 @@ func sumSavings(since, until time.Time, dearest map[string]dear, each func(id st
 			// spent nothing (cancelled, refused): no call to weigh
 			return
 		}
-		id, ok := savingGroupOf(r.Requested)
+		id, ok := groupOf.of(r.Requested)
 		d, dear := dearest[id]
 		if !ok || !dear {
 			return
@@ -468,6 +469,26 @@ func routeAlone(model string, recs []usage.Record, unpriced int) float64 {
 // agent put after it (":high") and Claude Code's [1m] taken off.
 func savingGroupOf(req string) (string, bool) {
 	return usage.GroupOfRequest(req)
+}
+
+// groupsOf is savingGroupOf over one pass of the log, each ref read once:
+// a log names a few refs in many calls, and reading one reads the groups
+// file's stamp (provider.GroupIDOf, for a group listed by another name),
+// a stat a call.
+type groupsOf map[string]groupOfRef
+
+type groupOfRef struct {
+	id string
+	ok bool
+}
+
+func (g groupsOf) of(req string) (string, bool) {
+	if s, hit := g[req]; hit {
+		return s.id, s.ok
+	}
+	id, ok := savingGroupOf(req)
+	g[req] = groupOfRef{id, ok}
+	return id, ok
 }
 
 func groupSavingsRoutes(mux *http.ServeMux) {

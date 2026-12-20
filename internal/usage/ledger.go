@@ -1389,7 +1389,7 @@ func (p *Part) add(r Row) {
 		if n, w := r.Decode(); w > 0 {
 			p.DecodeMs += w
 			p.DecodeOut += n
-			p.speeds = p.speeds.plus(speedHist{{rateBin(n, w), 1}})
+			p.speeds.inc(rateBin(n, w), 1)
 		}
 	}
 }
@@ -1405,7 +1405,7 @@ func (p *Part) plus(d *Totals) {
 	p.DecodeMs += d.DecodeMs
 	p.DecodeOut += d.DecodeOut
 	if d.Rates != nil {
-		p.speeds = p.speeds.plus(d.Rates.Speed)
+		p.speeds.add(d.Rates.Speed) // its own: settle lets go of it
 	}
 	p.UpBytes += d.UpBytes
 	p.DownBytes += d.DownBytes

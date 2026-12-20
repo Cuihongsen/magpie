@@ -2926,13 +2926,14 @@ func buildRequestBlocksIn(p Period, f Filter, offset, limit int, now time.Time, 
 	// bits say which of them its rows are in, and its sums (d), made once,
 	// are added to each (#3493).
 	var r Row
+	own := ownRates{}
 	add := func(m map[string]*Share, k string, d *Totals) {
 		s := m[k]
 		if s == nil {
 			s = &Share{ID: k}
 			m[k] = s
 		}
-		s.plus(d)
+		own.plus(&s.Totals, d)
 	}
 	for _, part := range parts {
 		speeds.merge(part.speeds)
@@ -2965,7 +2966,7 @@ func buildRequestBlocksIn(p Period, f Filter, offset, limit int, now time.Time, 
 			}
 			d := &cell.d
 			if keep {
-				out.Sum.plus(d)
+				own.plus(&out.Sum, d)
 			}
 			if id := cell.callerID.Value(); id != "" {
 				g := callers[id]
@@ -2974,7 +2975,7 @@ func buildRequestBlocksIn(p Period, f Filter, offset, limit int, now time.Time, 
 					callers[id] = g
 				}
 				g.CallerKeyName = cell.callerName.Value()
-				g.plus(d)
+				own.plus(&g.Totals, d)
 			}
 			if who := cell.account.Value(); who != "" {
 				k := [2]string{prov, who}
@@ -2983,7 +2984,7 @@ func buildRequestBlocksIn(p Period, f Filter, offset, limit int, now time.Time, 
 					g = &Group{ID: prov + "@" + who, Provider: prov, Account: who}
 					accounts[k] = g
 				}
-				g.plus(d)
+				own.plus(&g.Totals, d)
 			}
 			// The two sources are counted with the Via pick cleared, as the
 			// dimension groups are: the cells are what the reader switches
@@ -2993,11 +2994,11 @@ func buildRequestBlocksIn(p Period, f Filter, offset, limit int, now time.Time, 
 			if cell.bits&cellVia != 0 {
 				switch cell.source {
 				case cellDirect:
-					out.Direct.plus(d)
+					own.plus(&out.Direct, d)
 				case cellReported:
-					out.Reported.plus(d)
+					own.plus(&out.Reported, d)
 				default:
-					out.Through.plus(d)
+					own.plus(&out.Through, d)
 				}
 			}
 			cell.row(&r)
@@ -3115,7 +3116,7 @@ func buildRequestBlocksIn(p Period, f Filter, offset, limit int, now time.Time, 
 			}
 			pt := &out.Series[i]
 			d := &cell.d
-			pt.plus(d)
+			own.plus(&pt.Totals, d)
 			cell.row(&r)
 			for _, dim := range Dimensions {
 				k := keys.key(&r, dim)
@@ -3142,6 +3143,7 @@ func buildRequestBlocksIn(p Period, f Filter, offset, limit int, now time.Time, 
 		}
 	}
 	settle(out.Series)
+	own.done()
 	return out
 }
 func pageFromLedger(p Period, f Filter, offset, limit int, all Ledgered) RequestPage {

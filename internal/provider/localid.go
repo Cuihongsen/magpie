@@ -41,8 +41,8 @@ type localIDs struct {
 // sharedModelIDs returns ModelIDs from the held settings during a Hold so a
 // freshly written settings.json is not re-read from disk for every model.
 func sharedModelIDs() map[string]string {
-	if holdingNow() {
-		return heldSettings().ModelIDs
+	if s := heldSettingsRef(); s != nil {
+		return s.ModelIDs
 	}
 	return settings.SharedModelIDs()
 }
@@ -399,7 +399,7 @@ func moveModelRefs(pid, from, to string, account bool) error {
 		}
 		return m
 	}
-	mapModelRefs(&f, ref)
+	mapModelRefs(&f, ref, true)
 	return store(f)
 }
 
