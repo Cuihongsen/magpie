@@ -1310,8 +1310,8 @@ magpie.plugin("library", (ctx) => {
       if (sa.updated?.length) parts.push(t("updated: {names}", { names: sa.updated.join(", ") }));
       if (sa.had?.length) parts.push(t("already in the library: {names}", { names: sa.had.join(", ") }));
       if (sa.kept?.length) parts.push(t("changed here, left as they are: {names}", { names: sa.kept.join(", ") }));
-      const warn = res.problems?.length;
-      if (warn) { const p = res.problems[0]; parts.push(t("{agent}: {error}", { agent: tilde(nameOf(p.agent)), error: p.error })); }
+      const warn = written(res.problems).length;
+      if (warn) { const p = written(res.problems)[0]; parts.push(t("{agent}: {error}", { agent: tilde(nameOf(p.agent)), error: p.error })); }
       status(parts.join(" · "), warn ? "warn" : "ok", warn ? 10000 : 6000);
       return;
     }
@@ -1319,8 +1319,8 @@ magpie.plugin("library", (ctx) => {
     const ci = res.commands;
     if (ci) {
       const n = (ci.added?.length || 0) + (ci.joined?.length || 0), parts = [n === 1 ? t("1 slash command imported") : t("{count} slash commands imported", { count: n })];
-      const warn = res.problems?.length;
-      if (warn) { const p = res.problems[0]; parts.push(t("{agent}: {error}", { agent: tilde(nameOf(p.agent)), error: p.error })); }
+      const warn = written(res.problems).length;
+      if (warn) { const p = written(res.problems)[0]; parts.push(t("{agent}: {error}", { agent: tilde(nameOf(p.agent)), error: p.error })); }
       status(parts.join(" · "), warn ? "warn" : "ok", warn ? 10000 : 6000);
       return;
     }
@@ -1345,7 +1345,7 @@ magpie.plugin("library", (ctx) => {
       status(parts.join(" · "), skipped.length ? "warn" : "ok", skipped.length ? 12000 : 6000);
       return;
     }
-    const told = (res.problems || []).filter((p) => !settled || failure(p) || settled.includes(p.agent));
+    const told = written(res.problems).filter((p) => !settled || failure(p) || settled.includes(p.agent));
     if (told.length) {
       const p = told[0];
       status(t("{agent}: {error}", { agent: tilde(nameOf(p.agent)), error: p.error }) + (told.length > 1 ? " " + t("(and {n} more)", { n: told.length - 1 }) : ""), "warn", 8000);
@@ -1373,7 +1373,7 @@ magpie.plugin("library", (ctx) => {
   function problemsCard() {
     // the write failures the reader hid are left out while they are all
     // that fails; an agent's own skills, still to settle, stay
-    const all = lib.problems || [];
+    const all = written(lib.problems);
     const quiet = all.some(failure) && all.filter(failure).every((p) => hid.has(problemKey(p)));
     const list = quiet ? all.filter((p) => !failure(p)) : all;
     if (!list.length) return null;
@@ -1469,7 +1469,14 @@ magpie.plugin("library", (ctx) => {
   // a write that failed, as against an agent's own skill in the library's
   // way, which is the agent's to settle
   function failure(p) {
-    return !(p.own && p.what.startsWith("skill:") && p.agent);
+    return !p.unfit && !(p.own && p.what.startsWith("skill:") && p.agent);
+  }
+  // what a change couldn't write, without the agents that can't take an
+  // item by what they are (library.Problem.Unfit): Claude Desktop off
+  // magpie's gateway ticked on a remote server is said on the server's
+  // row, not listed as a failure (WaiooT on X)
+  function written(ps) {
+    return (ps || []).filter((p) => !p.unfit);
   }
   // a failure is the same from one sync to the next by its agent and its
   // item: the error can name a temp file new at each write (edit.WriteAtomic)
@@ -4300,7 +4307,8 @@ magpie.plugin("library", (ctx) => {
     // its text at a link on usemagpie.ai, as saved
     if ((x.text || "").trim()) {
       const share = button(t("Share…"), "action lib-setshare", () => {
-        if (texts[x.id] !== undefined && texts[x.id] !== x.text) return status(t("Save it first: what is shared is the set as saved"), "err");
+        const subDirty = subs.some((s) => subDrafts[x.id]?.[s.name] !== undefined && subDrafts[x.id][s.name] !== s.text);
+        if ((texts[x.id] !== undefined && texts[x.id] !== x.text) || subDirty) return status(t("Save it first: what is shared is the set as saved"), "err");
         shareLib("instructions", x.id, setName(x));
       });
       acts.prepend(share);
@@ -7303,6 +7311,13 @@ magpie.plugin("library", (ctx) => {
   function editServer(s, prefill) {
     const all = mcpAgents();
     const d = prefill || (s ? structuredClone(s) : { name: "", transport: "stdio", command: "", args: [], env: {}, url: "", headers: {}, agents: chosenOf(all).map((a) => a.id) });
+    // A new server goes to the agents picked for new items that can reach
+    // it as typed: one that can't (Claude Desktop off magpie's gateway, for
+    // a remote one) was given it all the same, its chip lit but greyed, and
+    // every save listed it as a failure (WaiooT on X). The paste and the
+    // market's sheets leave such an agent out already. A saved server
+    // keeps the agents it has.
+    const given = () => s ? d.agents : d.agents.filter((id) => !agentOf(id) || reaches(d)(agentOf(id)));
     if (!d.env) d.env = {};
     if (!d.headers) d.headers = {};
     d.local = !!d.local;
@@ -7469,7 +7484,7 @@ magpie.plugin("library", (ctx) => {
     ed.append(more, err);
 
     function drawAgents() {
-      agentsBox.replaceChildren(agentChips(all, d.agents, sheetPick(agentsBox, "servers", (next) => { d.agents = next; drawAgents(); }), { names: true, blocked: sseBlocked(d), all: true }));
+      agentsBox.replaceChildren(agentChips(all, given(), sheetPick(agentsBox, "servers", (next) => { d.agents = next; drawAgents(); }), { names: true, blocked: sseBlocked(d), all: true }));
     }
     // the server as Copy config's Claude Code entry has it (fmtClaude)
     function jsonOf() {
@@ -7591,7 +7606,7 @@ magpie.plugin("library", (ctx) => {
     // send saves the form; s is then the server as saved, for a save after
     // a sign-in's to be of it
     const send = async () => {
-      const body = { old: s ? s.name : "", server: { name: d.name, transport: d.transport, agents: d.agents, startupTimeout: d.startupTimeout || 0, callTimeout: d.callTimeout || 0, idleTimeout: d.idleTimeout || 0, keepAlive: !!d.keepAlive, local: !!d.local, hub: d.hub || "", passClient: !!d.passClient, note: d.note || "" } };
+      const body = { old: s ? s.name : "", server: { name: d.name, transport: d.transport, agents: given(), startupTimeout: d.startupTimeout || 0, callTimeout: d.callTimeout || 0, idleTimeout: d.idleTimeout || 0, keepAlive: !!d.keepAlive, local: !!d.local, hub: d.hub || "", passClient: !!d.passClient, note: d.note || "" } };
       if (d.transport === "stdio") Object.assign(body.server, { command: d.command, args: d.args, env: d.env, shared: d.local ? null : d.shared || null });
       else Object.assign(body.server, { url: d.url, headers: d.headers, oauth: d.transport === "http" && d.oauth?.clientId ? d.oauth : null });
       take(await api("library/servers/save", body));
@@ -9348,17 +9363,58 @@ magpie.plugin("library", (ctx) => {
     const check = el("div", "lib-scanbox");
     ed.append(check);
     const paths = el("div", "mono lib-mktpaths");
+    const body = el("div", "lib-mktbody");
     const text = el("pre", "lib-mkttext", "…");
+    body.append(text);
     if (kind === "rules") ed.append(...field(t("Only for files"), paths));
-    ed.append(...field(t(kind === "rules" ? "Rule" : "Instructions"), text));
+    ed.append(...field(t(kind === "rules" ? "Rule" : "Instructions"), body));
     // the text as it reads, its markdown drawn (headings, lists, bold), with
     // anything that looks like HTML kept as words; as written where the
     // renderer isn't loaded
-    const shown = (s) => {
-      if (!window.pluginMarkdown) { text.textContent = s; return; }
+    const renderDoc = (s) => {
+      if (!s) return el("div", "note lib-mkttext lib-mktempty", t("Empty"));
+      if (!window.pluginMarkdown) return el("pre", "lib-mkttext", s);
       const md = window.mdRender(s, { literal: true });
       md.classList.add("lib-mkttext", "lib-mktmd");
-      text.replaceWith(md);
+      return md;
+    };
+    const shown = (s) => body.replaceChildren(renderDoc(s));
+    const shownPack = (ins) => {
+      const subs = Array.isArray(ins.subs) ? ins.subs : [];
+      if (!subs.length) { shown(ins.text); return; }
+      let cur = "";
+      const strip = el("div", "lib-subtabs lib-mktsubs");
+      strip.setAttribute("role", "tablist");
+      const pane = el("div", "lib-mktpane");
+      const btns = [];
+      const pick = (name, doc) => {
+        cur = name;
+        for (const [n, b] of btns) {
+          const on = n === cur;
+          b.classList.toggle("on", on);
+          b.setAttribute("aria-selected", String(on));
+        }
+        pane.replaceChildren(renderDoc(doc));
+      };
+      const mkTab = (name, label, doc) => {
+        const b = button("", "lib-subtab " + (name ? "lib-subtab-child" : "lib-subtab-main"), () => pick(name, doc));
+        b.setAttribute("role", "tab");
+        b.dataset.sub = name;
+        if (name) b.title = name;
+        b.append(el("span", "", label));
+        btns.push([name, b]);
+        return b;
+      };
+      strip.append(mkTab("", t("Main rule"), ins.text));
+      const sep = el("span", "lib-subsep");
+      sep.setAttribute("aria-hidden", "true");
+      sep.append(svg("M6 4.5 9.5 8 6 11.5", 11, 1.6));
+      strip.append(sep);
+      const kids = el("div", "lib-subchildren");
+      for (const s of subs) kids.append(mkTab(s.name, subLabel(s.name), s.text));
+      strip.append(kids);
+      pick("", ins.text);
+      body.replaceChildren(strip, pane);
     };
     const src = el("div", "mk-hint");
     src.append(el("span", "", t("From")), extLink(c.url, c.url.replace(/^https?:\/\//, "")));
@@ -9386,7 +9442,7 @@ magpie.plugin("library", (ctx) => {
         if (r.paths?.length) paths.textContent = r.paths.join("\n");
         else paths.replaceWith(el("span", "note", t("Every conversation")));
         shown(r.body);
-      } else shown(p.item.instructions.text);
+      } else shownPack(p.item.instructions);
       if (p.scan) withCheck((k) => { const x = k.section(p.scan); if (x && check.isConnected) check.replaceChildren(x); });
     } catch (e) { text.textContent = e.message; }
   }
@@ -9452,7 +9508,7 @@ magpie.plugin("library", (ctx) => {
     // what goes out, read from magpie as Share would send it
     const [adv, inner] = advFold({ cls: "advanced", editor: true });
     const out = el("pre", "lib-sharejson");
-    inner.append(el("div", "hint expl", t(kind === "rules" ? "What goes to usemagpie.ai: the rule's name, files and text, not the agents it is given to." : "What goes to usemagpie.ai: the set's name and text, not the agents it is given to.")), out);
+    inner.append(el("div", "hint expl", t(kind === "rules" ? "What goes to usemagpie.ai: the rule's name, files and text, not the agents it is given to." : "What goes to usemagpie.ai: the set's name, text and sub-rules, not the agents it is given to.")), out);
     adv.ontoggle = async () => {
       if (!adv.open || out.textContent) return;
       try { out.textContent = JSON.stringify((await api("library/share/public", { kind, name })).item, null, 2); }

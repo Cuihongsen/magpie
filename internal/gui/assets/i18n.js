@@ -4055,6 +4055,7 @@ const I18N = {
     "local server, port 8000 by default": "本地服务，默认端口 8000",
     "local server, port 9931 by default": "本地服务，默认端口 9931",
     "local server, port 8080 by default": "本地服务，默认端口 8080",
+    "local server, port 10100 by default": "本地服务，默认端口 10100",
     "local server, port 11234 by default": "本地服务，默认端口 11234",
     "your local models": "你的本地模型",
     "Your resource's endpoint, from Keys and Endpoint in the Azure portal. Once added, magpie asks the resource for its deployments with this key, over its v1 API; the deployments' names are the model ids.": "资源的接口地址，见 Azure 门户的「密钥和终结点」。添加后，magpie 会用这把 key 通过 v1 API 查询该资源的部署；部署名称就是模型 ID。",
@@ -4318,6 +4319,7 @@ const I18N = {
     "Agents' requests go through it, and what this app writes for them may not match it. Quit it there for this app to serve the gateway.": "Agent 的请求经它发出，这个应用为它们写的设置可能与它不匹配。请在那边关闭它，由这个应用提供网关。",
     "Restart gateway": "重启网关",
     "Chat page": "聊天页面",
+    "Another computer opens the chat page only while magpie is shared: choose Local network below": "从其他电脑打开聊天页面，需要先共享 magpie：在下方选「局域网」",
     "Start gateway": "启动网关",
     "Restarting the gateway…": "正在重启网关…",
     "Starting the gateway…": "正在启动网关…",
@@ -5397,6 +5399,7 @@ const I18N = {
     "Daily": "每日版",
     // a window's word, not the update channel's (winWord)
     "window: Daily": "每日",
+    "window: issuer": "签发密钥",
     "Up to date on Daily": "每日版已是最新",
     "Newer than {c}'s {d}; it updates once {c} passes it": "比{c}的 {d} 新，{c}超过它后才会更新",
     "{v} is out on Every version": "尝鲜版已有 {v}",
@@ -6044,6 +6047,9 @@ const I18N = {
     "Pass through": "原样转发",
     "Ask the provider to stream replies": "让服务商流式返回回复",
     "Off: each reply is asked for whole, and magpie streams it to the agent. For a relay whose streams hang.": "关闭后：每条回复整条请求，由 magpie 流式发给智能体。适合流式请求会卡住的中转。",
+    "Stream only": "仅流式",
+    "Whole replies only": "仅非流式（整条返回）",
+    "Stream only: non-streaming requests are asked streamed and gathered back into JSON. Whole replies only: every reply is asked whole and streamed to the agent.": "仅流式：非流式请求会改为流式发给服务商，收完后聚合成完整 JSON 返回。仅非流式：每条回复整条请求，由 magpie 流式发给智能体（适合流式会卡住的中转）。",
     "Upload images once and send them by file id": "图片只上传一次，之后按文件 ID 发送",
     "Web fetch in native search": "原生搜索附带网页抓取",
     "Off: search turns run plain web search without reading pages. On: uses DeepSeek's own web tools and Fetch API.": "关闭后：搜索轮次只做普通联网搜索，不读取网页。开启后：使用 DeepSeek 自家联网工具与 Fetch API 读取网页。",
@@ -10918,6 +10924,7 @@ const I18N = {
     "local server, port 8000 by default": "本地伺服器，預設連接埠 8000",
     "local server, port 9931 by default": "本地伺服器，預設連接埠 9931",
     "local server, port 8080 by default": "本地伺服器，預設連接埠 8080",
+    "local server, port 10100 by default": "本地伺服器，預設連接埠 10100",
     "local server, port 11234 by default": "本地伺服器，預設連接埠 11234",
     "your local models": "你的本地模型",
     "Your resource's endpoint, from Keys and Endpoint in the Azure portal. Once added, magpie asks the resource for its deployments with this key, over its v1 API; the deployments' names are the model ids.": "資源端點，見 Azure 入口網站的「金鑰和端點」。新增後，magpie 會用這把 key 透過 v1 API 查詢該資源的部署；部署名稱就是模型 ID。",
@@ -11157,6 +11164,7 @@ const I18N = {
     "Agents' requests go through it, and what this app writes for them may not match it. Quit it there for this app to serve the gateway.": "Agent 的請求經它發出，這個應用程式為它們寫的設定可能與它不相符。請在那邊關閉它，由這個應用程式提供閘道。",
     "Restart gateway": "重啟閘道",
     "Chat page": "聊天頁面",
+    "Another computer opens the chat page only while magpie is shared: choose Local network below": "從其他電腦開啟聊天頁面，需要先共享 magpie：在下方選「區域網」",
     "Start gateway": "啟動閘道",
     "Restarting the gateway…": "正在重啟閘道…",
     "Starting the gateway…": "正在啟動閘道…",
@@ -12244,6 +12252,7 @@ const I18N = {
     "Daily": "每日版",
     // a window's word, not the update channel's (winWord)
     "window: Daily": "每日",
+    "window: issuer": "簽發金鑰",
     "Up to date on Daily": "每日版已是最新",
     "Newer than {c}'s {d}; it updates once {c} passes it": "比{c}的 {d} 新，{c}超過它後才會更新",
     "{v} is out on Every version": "搶先版已有 {v}",
@@ -12883,6 +12892,9 @@ const I18N = {
     "Pass through": "原樣轉發",
     "Ask the provider to stream replies": "讓服務商串流回傳回覆",
     "Off: each reply is asked for whole, and magpie streams it to the agent. For a relay whose streams hang.": "關閉後：每則回覆整則請求，由 magpie 串流給代理。適合串流請求會卡住的中轉。",
+    "Stream only": "僅串流",
+    "Whole replies only": "僅非串流（整則回傳）",
+    "Stream only: non-streaming requests are asked streamed and gathered back into JSON. Whole replies only: every reply is asked whole and streamed to the agent.": "僅串流：非串流請求會改為串流發給服務商，收完後聚合成完整 JSON 回傳。僅非串流：每則回覆整則請求，由 magpie 串流給代理（適合串流會卡住的中轉）。",
     "Upload images once and send them by file id": "圖片只上傳一次，之後按檔案 ID 傳送",
     "Web fetch in native search": "原生搜尋附帶網頁抓取",
     "Off: search turns run plain web search without reading pages. On: uses DeepSeek's own web tools and Fetch API.": "關閉後：搜尋輪次只做普通聯網搜尋，不讀取網頁。開啟後：使用 DeepSeek 自家聯網工具與 Fetch API 讀取網頁。",
@@ -17747,6 +17759,7 @@ const I18N = {
     "local server, port 8000 by default": "ローカルサーバー、既定のポートは 8000",
     "local server, port 9931 by default": "ローカルサーバー、既定のポートは 9931",
     "local server, port 8080 by default": "ローカルサーバー、既定のポートは 8080",
+    "local server, port 10100 by default": "ローカルサーバー、既定のポートは 10100",
     "local server, port 11234 by default": "ローカルサーバー、既定のポートは 11234",
     "your local models": "手元のローカルモデル",
     "Your resource's endpoint, from Keys and Endpoint in the Azure portal. Once added, magpie asks the resource for its deployments with this key, over its v1 API; the deployments' names are the model ids.": "リソースのエンドポイントです。Azure ポータルの「キーとエンドポイント」で確認できます。追加すると、magpie はこのキーで v1 API からリソースのデプロイを取得します。デプロイ名がモデル ID です。",
@@ -18008,6 +18021,7 @@ const I18N = {
     "Agents' requests go through it, and what this app writes for them may not match it. Quit it there for this app to serve the gateway.": "エージェントのリクエストはそこを経由するため、このアプリが書いた設定と合わないことがあります。このアプリでゲートウェイを提供するには、そちらで終了してください。",
     "Restart gateway": "ゲートウェイを再起動",
     "Chat page": "チャットページ",
+    "Another computer opens the chat page only while magpie is shared: choose Local network below": "別のコンピューターからチャットページを開くには、magpie を共有してください：下の「ローカルネットワーク」を選びます",
     "Start gateway": "ゲートウェイを起動",
     "Restarting the gateway…": "ゲートウェイを再起動しています…",
     "Starting the gateway…": "ゲートウェイを起動しています…",
@@ -19095,6 +19109,7 @@ const I18N = {
     "Daily": "デイリー版",
     // a window's word, not the update channel's (winWord)
     "window: Daily": "日次",
+    "window: issuer": "発行元キー",
     "Up to date on Daily": "デイリー版では最新です",
     "Newer than {c}'s {d}; it updates once {c} passes it": "{c}の {d} より新しいため、{c}が追い越すまで更新されません",
     "{v} is out on Every version": "先行版では {v} が出ています",
@@ -19735,6 +19750,9 @@ const I18N = {
     "Pass through": "そのまま渡す",
     "Ask the provider to stream replies": "プロバイダーにストリーミングで返させる",
     "Off: each reply is asked for whole, and magpie streams it to the agent. For a relay whose streams hang.": "オフ：返答は毎回まとめて受け取り、magpie がエージェントにストリーミングします。ストリームが止まるリレー向けです。",
+    "Stream only": "ストリーミングのみ",
+    "Whole replies only": "非ストリーミングのみ（一括）",
+    "Stream only: non-streaming requests are asked streamed and gathered back into JSON. Whole replies only: every reply is asked whole and streamed to the agent.": "ストリーミングのみ：非ストリーミングの要求もストリーミングで送り、まとめて JSON で返します。非ストリーミングのみ：返答は毎回まとめて受け取り、magpie がエージェントへストリーミングします（ストリームが止まるリレー向け）。",
     "Upload images once and send them by file id": "画像は一度だけアップロードし、以降はファイル ID で送る",
     "Web fetch in native search": "ネイティブ検索でのウェブページ取得",
     "Off: search turns run plain web search without reading pages. On: uses DeepSeek's own web tools and Fetch API.": "オフ：検索ターンではページを読まず通常のウェブ検索のみ行います。オン：DeepSeek 独自のウェブツールと Fetch API でページを読みます。",
@@ -24623,6 +24641,7 @@ const I18N = {
     "local server, port 8000 by default": "lokaler Server, standardmäßig Port 8000",
     "local server, port 9931 by default": "lokaler Server, standardmäßig Port 9931",
     "local server, port 8080 by default": "lokaler Server, standardmäßig Port 8080",
+    "local server, port 10100 by default": "lokaler Server, standardmäßig Port 10100",
     "local server, port 11234 by default": "lokaler Server, standardmäßig Port 11234",
     "your local models": "Ihre lokalen Modelle",
     "Your resource's endpoint, from Keys and Endpoint in the Azure portal. Once added, magpie asks the resource for its deployments with this key, over its v1 API; the deployments' names are the model ids.": "Der Endpunkt Ihrer Ressource, unter „Schlüssel und Endpunkt“ im Azure-Portal. Nach dem Hinzufügen fragt magpie mit diesem Schlüssel über die v1-API die Bereitstellungen der Ressource ab; deren Namen sind die Modell-IDs.",
@@ -24884,6 +24903,7 @@ const I18N = {
     "Agents' requests go through it, and what this app writes for them may not match it. Quit it there for this app to serve the gateway.": "Anfragen der Agenten laufen darüber, und was diese App für sie schreibt, passt womöglich nicht dazu. Beenden Sie es dort, damit diese App den Zugangspunkt bereitstellt.",
     "Restart gateway": "Zugangspunkt neu starten",
     "Chat page": "Chat-Seite",
+    "Another computer opens the chat page only while magpie is shared: choose Local network below": "Ein anderer Computer öffnet die Chat-Seite nur, solange magpie geteilt ist: unten „Lokales Netzwerk“ wählen",
     "Start gateway": "Zugangspunkt starten",
     "Restarting the gateway…": "Zugangspunkt wird neu gestartet…",
     "Starting the gateway…": "Zugangspunkt wird gestartet…",
@@ -25971,6 +25991,7 @@ const I18N = {
     "Daily": "Täglich",
     // a window's word, not the update channel's (winWord)
     "window: Daily": "Täglich",
+    "window: issuer": "Aussteller",
     "Up to date on Daily": "Aktuell auf Täglich",
     "Newer than {c}'s {d}; it updates once {c} passes it": "Neuer als {d} auf {c}; Updates kommen, sobald {c} diese Version überholt",
     "{v} is out on Every version": "Unter Jede Version ist {v} erschienen",
@@ -26614,6 +26635,9 @@ const I18N = {
     "Pass through": "Durchreichen",
     "Ask the provider to stream replies": "Antworten vom Anbieter streamen lassen",
     "Off: each reply is asked for whole, and magpie streams it to the agent. For a relay whose streams hang.": "Aus: Jede Antwort wird am Stück angefragt und von magpie an den Agenten gestreamt. Für ein Relay, dessen Streams hängen bleiben.",
+    "Stream only": "Nur Streaming",
+    "Whole replies only": "Nur vollständige Antworten",
+    "Stream only: non-streaming requests are asked streamed and gathered back into JSON. Whole replies only: every reply is asked whole and streamed to the agent.": "Nur Streaming: Nicht-Streaming-Anfragen werden gestreamt angefragt und wieder zu JSON zusammengesetzt. Nur vollständige Antworten: Jede Antwort wird am Stück angefragt und an den Agenten gestreamt (für Relays, deren Streams hängen bleiben).",
     "Upload images once and send them by file id": "Bilder einmal hochladen und per Datei-ID senden",
     "Web fetch in native search": "Webabruf bei nativer Suche",
     "Off: search turns run plain web search without reading pages. On: uses DeepSeek's own web tools and Fetch API.": "Aus: Suchrunden führen nur eine einfache Websuche ohne Seitenabruf aus. Ein: Nutzt DeepSeeks eigene Web-Tools und Fetch API.",
@@ -31474,6 +31498,7 @@ const I18N = {
     "local server, port 8000 by default": "로컬 서버, 기본 포트 8000",
     "local server, port 9931 by default": "로컬 서버, 기본 포트 9931",
     "local server, port 8080 by default": "로컬 서버, 기본 포트 8080",
+    "local server, port 10100 by default": "로컬 서버, 기본 포트 10100",
     "local server, port 11234 by default": "로컬 서버, 기본 포트 11234",
     "your local models": "로컬 모델",
     "Your resource's endpoint, from Keys and Endpoint in the Azure portal. Once added, magpie asks the resource for its deployments with this key, over its v1 API; the deployments' names are the model ids.": "리소스의 endpoint예요. Azure 포털의 Keys and Endpoint에서 확인할 수 있어요. 추가하면 magpie가 이 키로 리소스의 v1 API에 배포 목록을 물어요. 배포 이름이 모델 ID가 돼요.",
@@ -31735,6 +31760,7 @@ const I18N = {
     "Agents' requests go through it, and what this app writes for them may not match it. Quit it there for this app to serve the gateway.": "에이전트의 request가 그쪽을 거치고, 이 앱이 에이전트에 써 둔 설정이 그쪽과 맞지 않을 수 있어요. 이 앱이 게이트웨이를 제공하려면 그쪽에서 종료해 주세요.",
     "Restart gateway": "게이트웨이 재시작",
     "Chat page": "채팅 페이지",
+    "Another computer opens the chat page only while magpie is shared: choose Local network below": "다른 컴퓨터에서 채팅 페이지를 열려면 magpie를 공유해야 해요: 아래에서 「로컬 네트워크」를 선택하세요",
     "Start gateway": "게이트웨이 시작",
     "Restarting the gateway…": "게이트웨이 재시작 중…",
     "Starting the gateway…": "게이트웨이 시작 중…",
@@ -32827,6 +32853,7 @@ const I18N = {
     "Up to date on Stable": "안정 채널 최신 버전",
     "Daily": "일간",
     "window: Daily": "일간",
+    "window: issuer": "발급 키",
     "Up to date on Daily": "일간 채널 최신 버전",
     "Newer than {c}'s {d}; it updates once {c} passes it": "{c} 채널의 {d}보다 새 버전이에요. {c} 채널이 이 버전을 넘어서면 업데이트돼요",
     "{v} is out on Every version": "모든 버전 채널에 {v} 버전이 나왔어요",
@@ -33470,6 +33497,9 @@ const I18N = {
     "Pass through": "그대로 전달",
     "Ask the provider to stream replies": "provider 응답을 스트리밍으로 받기",
     "Off: each reply is asked for whole, and magpie streams it to the agent. For a relay whose streams hang.": "끔: 응답을 한 번에 통째로 받고, magpie가 에이전트에 스트리밍해요. 스트림이 멈추는 relay에 써요.",
+    "Stream only": "스트리밍 전용",
+    "Whole replies only": "비스트리밍 전용 (일괄 응답)",
+    "Stream only: non-streaming requests are asked streamed and gathered back into JSON. Whole replies only: every reply is asked whole and streamed to the agent.": "스트리밍 전용: 비스트리밍 요청도 스트리밍으로 보내고 응답을 모아 JSON으로 돌려줘요. 비스트리밍 전용: 모든 응답을 통째로 받아 magpie가 에이전트에 스트리밍해요(스트림이 멈추는 relay용).",
     "Upload images once and send them by file id": "이미지를 한 번만 업로드하고 파일 ID로 보내기",
     "Web fetch in native search": "자체 검색에서 웹 페이지 읽기",
     "Off: search turns run plain web search without reading pages. On: uses DeepSeek's own web tools and Fetch API.": "끔: 검색 turn에서 페이지를 읽지 않고 일반 웹 검색만 해요. 켬: DeepSeek의 자체 웹 툴과 Fetch API를 써요.",
@@ -34545,16 +34575,17 @@ function t(s, vars) {
 // winWord is a window's name in the reader's language. A word with a
 // window's sense of its own is kept as "window: <word>": "Daily" is a
 // day's allowance (每日), not the update channel (每日版, Axel Burks on
-// Discord).
+// Discord), and "issuer" is a Remote magpie key's issuer-limit tag (#10969).
+// Tail parts after " · " look up only "window: <part>", so model or pool
+// names that happen to match general UI words stay untouched.
 function winWord(s) {
   const dict = I18N[locale];
   if (dict && ("window: " + s) in dict) return dict["window: " + s];
   if (dict && s in dict) return dict[s];
-  const sep = typeof s === "string" ? s.indexOf(" · ") : -1;
-  if (sep > 0) {
-    const head = s.slice(0, sep);
-    const th = dict?.["window: " + head] ?? dict?.[head];
-    if (th != null) return th + s.slice(sep);
+  if (typeof s === "string" && s.includes(" · ")) {
+    const parts = s.split(" · ");
+    const out = parts.map((p, i) => (i === 0 ? dict?.["window: " + p] ?? dict?.[p] : dict?.["window: " + p]) ?? p);
+    if (out.some((p, i) => p !== parts[i])) return out.join(" · ");
   }
   return t(s);
 }

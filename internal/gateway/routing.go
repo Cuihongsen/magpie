@@ -278,6 +278,13 @@ const (
 	// and a day over
 	longestQuota = 8 * 24 * time.Hour
 	longestRetry = 10 * time.Minute // failing again and again
+	// longestKeyAuth is the longest backoff after repeated 401 refusals on an
+	// API key: the first four failures stay on the short ladder (1m, 2m, 4m,
+	// 8m) so a transient relay glitch recovers quickly, then a dead or revoked
+	// key climbs up to a day instead of failing every 10 minutes all day
+	// (#10949). Editing the key changes its KeyID (fresh immediately), Try now
+	// lifts the rest at once, and an explicit provider RestCap still caps it.
+	longestKeyAuth = 24 * time.Hour
 	// overloadRestMost: a vendor too busy for the request
 	// (vendorOverloaded) rests the model on that account overloadRest()
 	// the first time, twice as long each time it is overloaded again
@@ -2255,12 +2262,6 @@ func monthNamed(w []byte) int {
 	return 0
 }
 
-// restError is the vendor's words a rest is shown with, cut short: the
-// request's details keep them whole
-func restError(status int, body []byte) string {
-	return clipRunes(strings.TrimSpace(provider.APIError(body, http.StatusText(status))), restErrorRunes)
-}
-
 const restErrorRunes = 300
 
 // restAfter sets a failed candidate aside for as long as its failure says.
@@ -2292,6 +2293,11 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 		// The provider is fine for smaller or fewer images (#7870, #10284);
 		// only this request exceeds its cap, so a group may try a sibling
 		// without cooling it.
+		return Rest{Why: why, Status: status, By: "off", Until: now}
+	}
+	if scopeRefused(status, body) {
+		// the key lacks this endpoint's scope and serves the others: only
+		// this request fails, and the key isn't set aside for it
 		return Rest{Why: why, Status: status, By: "off", Until: now}
 	}
 	if why == failOther && azureSuspended(c, status) {
@@ -2441,7 +2447,8 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 	// the vendor too busy for the request: the model's moment, not the
 	// account's fault (vendorOverloaded)
 	overloaded := why == failOther && !unserved && c.model != "" && vendorOverloaded(status, body)
-	r := Rest{Why: why, Status: status, By: "cooldown", Error: restError(status, body)}
+	said := c.p.MaskError(provider.APIError(body, http.StatusText(status)))
+	r := Rest{Why: why, Status: status, By: "cooldown", Error: clipRunes(strings.TrimSpace(said), restErrorRunes)}
 	if hint := c.p.RefusalHint(status, body); hint != "" {
 		// a key at Anthropic's own API out of its organization's
 		// credit, or a ClinePass key Cline doesn't take: the key's row
@@ -2473,7 +2480,7 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 	}
 	if why == failCredit || why == failQuota {
 		// the vendor's words, for quotaHeld to give again
-		r.said = provider.APIError(body, http.StatusText(status))
+		r.said = said
 	}
 	if modelUnserved {
 		// the vendor's words, for unservedHeld to give again
@@ -2629,7 +2636,7 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 			// again or removes it, its row saying so (disabledRest)
 			d, r.By, r.Vendor = disabledRest, "disabled", "Google"
 		}
-		r.said = provider.APIError(body, http.StatusText(status))
+		r.said = said
 	case failSuspended:
 		// until it answers again: asked in the background (probeable)
 		d, r.By = suspendedRest, "suspended"
@@ -2703,7 +2710,11 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 			}
 		}
 		routed.Unlock()
-		d, r.By, r.Failures = min(fallbackCooldown<<min(n-1, 10), c.p.RestCapOr(longestRetry)), "backoff", n
+		capAt := longestRetry
+		if c.p.Account == nil && why == failOther && !unserved && status == http.StatusUnauthorized {
+			capAt = longestKeyAuth
+		}
+		d, r.By, r.Failures = min(fallbackCooldown<<min(n-1, 11), c.p.RestCapOr(capAt)), "backoff", n
 		// a subscription that failed with a window full is out of it,
 		// whatever it said; a key isn't: a relay out of accounts for
 		// everyone (sub2api's 503) says nothing of the key's own windows.
