@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider"
 )
 
 func errorCooldownKey(id string) string {
@@ -26,7 +28,7 @@ func errorCooldownAfter(c candidate, status int, body []byte, now time.Time) Res
 		Until:  now.Add(time.Duration(c.p.ErrorCooldownSeconds) * time.Second),
 		By:     "error-cooldown",
 		Key:    id,
-		Error:  restError(status, body),
+		Error:  clipRunes(strings.TrimSpace(c.p.MaskError(provider.APIError(body, http.StatusText(status)))), restErrorRunes),
 	}
 	restingUntil.Lock()
 	if current := restingUntil.m[id]; current.After(rest.Until) {
