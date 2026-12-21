@@ -574,6 +574,12 @@ type providerJSON struct {
 	// sign-in, or signs agy in, to the next account with room by itself
 	// (provider.Provider.AutoSwitchOn)
 	AutoSwitch bool `json:"autoSwitch"`
+	// PiAutoSwitch: magpie rotates Pi's own ChatGPT login (~/.pi/agent/auth.json)
+	// when the account Pi uses runs out of allowance (ErEbus on Discord).
+	PiAutoSwitch bool `json:"piAutoSwitch,omitempty"`
+	// PiPool: optional list of ChatGPT accounts Pi's automatic rotation picks
+	// from; empty means all eligible enabled accounts not held by Codex.
+	PiPool []string `json:"piPool,omitempty"`
 	// AgyWait: the switch AutoSwitch waits to make until agy and the
 	// Antigravity app have quit (provider.AgyWaiting)
 	AgyWait *provider.AgyWait `json:"agyWait,omitempty"`
@@ -1502,7 +1508,7 @@ func providerInfoIn(p provider.Provider, ls provider.Listing, agents []agentUse,
 		Ready: p.Ready(), Chosen: p.PicksOf(avail), Agents: make([]providerAgent, 0, len(agents)),
 		CrazyRetry: p.CrazyRetry, CrazyRetryCount: p.CrazyRetryCount,
 		ErrorCooldownSeconds: p.ErrorCooldownSeconds,
-		Fallback:             p.Fallback, Routing: p.Routing, Sink: p.Sink, UseFirst: p.UseFirst, NoStandIn: p.NoStandIn, Affinity: p.Affinity, KeepLogin: p.KeepLogin, KeepLoginAs: p.KeepLoginAs, SwitchOnly: p.SwitchOnly, Isolated: p.Isolated, RestartApp: p.RestartApp, AutoSwitch: p.AutoSwitchOn(), Self: p.SelfAnswered(), KeepSelf: p.KeepSelf, ThisDevice: p.OnThisDevice(), CapStop: p.CapStop, CapCareful: p.CapCareful, Unlisted: p.Unlisted, NoModels: p.ServesNone(), BestInFamily: p.BestInFamily && !p.Picking() && !p.NoModels, FreeOnly: p.FreeOnly && !p.Picking() && !p.NoModels, Off: p.Off, OffUntil: p.OffUntilAt(), Contexts: p.Contexts,
+		Fallback:             p.Fallback, Routing: p.Routing, Sink: p.Sink, UseFirst: p.UseFirst, NoStandIn: p.NoStandIn, Affinity: p.Affinity, KeepLogin: p.KeepLogin, KeepLoginAs: p.KeepLoginAs, SwitchOnly: p.SwitchOnly, Isolated: p.Isolated, RestartApp: p.RestartApp, AutoSwitch: p.AutoSwitchOn(), PiAutoSwitch: p.PiAutoSwitch, PiPool: p.PiPool, Self: p.SelfAnswered(), KeepSelf: p.KeepSelf, ThisDevice: p.OnThisDevice(), CapStop: p.CapStop, CapCareful: p.CapCareful, Unlisted: p.Unlisted, NoModels: p.ServesNone(), BestInFamily: p.BestInFamily && !p.Picking() && !p.NoModels, FreeOnly: p.FreeOnly && !p.Picking() && !p.NoModels, Off: p.Off, OffUntil: p.OffUntilAt(), Contexts: p.Contexts,
 		MaxConcurrency: p.MaxConcurrency, PluginConcurrency: p.PluginConcurrency(), MaxAccounts: p.MaxAccounts, PluginAccounts: p.PluginAtOnce(), PriceRate: p.PriceRate, KeyPriceRates: p.KeyPriceRates, TopUpRate: p.TopUpRate, RateReadHours: p.RateReadHours, KeyGroupRates: keyGroupRatesOf(p), KeyRateFactors: p.KeyRateFactors, EndpointPriceRates: p.EndpointPriceRates, RateEndpoints: rateEndpointsOf(p), AgentAccounts: p.AgentAccounts,
 		RateWindows: p.RateWindows, RateNow: rateNowOf(p, time.Now()),
 		AccountConcurrency: p.AccountConcurrency, AccountWeights: p.AccountWeights, QueueLimit: p.QueueLimit, QueueWait: p.QueueWait, NoQueue: p.NoQueue, FirstToken: p.FirstToken, MaxRPM: p.MaxRPM, MaxSessions: p.MaxSessions, MaxImages: p.MaxImages, ImageSide: p.ImageSide,
@@ -3906,6 +3912,7 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 					in.KeepLoginAs = old.KeepLoginAs
 					in.SwitchOnly, in.RestartApp = old.SwitchOnly, old.RestartApp       // switchonly, restartapp
 					in.AutoSwitch, in.AutoSwitchSet = old.AutoSwitch, old.AutoSwitchSet // autoswitch
+					in.PiAutoSwitch, in.PiPool = old.PiAutoSwitch, old.PiPool           // piautoswitch, pipool
 					in.Isolated = old.Isolated                                          // isolated
 					in.KeepSelf = old.KeepSelf                                          // keepself
 					in.ThisDevice, in.SyncLocal = old.ThisDevice, old.SyncLocal         // thisdevice
@@ -4359,6 +4366,20 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 				fail(rw, err)
 				return
 			}
+		case "piautoswitch":
+			// Pi's own ChatGPT login rotated automatically when spent
+			// (ErEbus on Discord)
+			if err := provider.SetPiAutoSwitch(in.ID, in.PiAutoSwitch); err != nil {
+				fail(rw, err)
+				return
+			}
+		case "pipool":
+			// optional candidate ChatGPT account pool for Pi automatic rotation
+			if err := provider.SetPiPool(in.ID, in.PiPool); err != nil {
+				fail(rw, err)
+				return
+			}
+
 		case "keepself":
 			// a Remote magpie that is this magpie, used anyway or left out
 			// (hanslin1666 on Discord)

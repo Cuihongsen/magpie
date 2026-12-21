@@ -993,6 +993,13 @@ posts `subagent_effort`.
 scrolled: its fields hide, the head keeps the base URL and a copy button, the
 head stays where it was, and the fold is remembered across a reload.
 
+`remote-agents-fold.test.cjs` folds Other computers on the Gateway page of
+a gateway that hides the Agents page (tmr11235 on X): Enter on its head
+folds it, the head keeps how many computers; the 30s repaint with a new
+computer leaves it folded and the focus on the head, a reload keeps it, a
+click opens it again. zh and en, both engines, 1180 and 390 wide; the
+chevron turns in under 200ms on the strong ease-out curve.
+
 `gateway-models-open-steady.test.cjs` opens the Gateway page's folded models,
 with the open list running past the window, in both engines, en and zh, the
 window and magpie web: Connect's head and the models' keep their place and
@@ -4102,4 +4109,16 @@ keeps screenshots:
 
 ```sh
 node --test internal/gui/tests/routing-groups-first-pin.test.cjs
+```
+
+`gateway-lan-fold.test.cjs` checks the Gateway page's Share on local
+network list on a computer with many local network addresses (rgb_cn on X:
+25 of them, and the list couldn't be folded). Three are shown, the rest
+fold under Show all {n}, which opens them and turns into Show fewer with
+the focus kept on it; an internet address is never folded away, and four
+local ones are listed whole. Every language, Chromium and WebKit, at 900px
+and 420px; `BROWSER`, `LANGS` and `WIDTHS` narrow a run:
+
+```sh
+node --test internal/gui/tests/gateway-lan-fold.test.cjs
 ```

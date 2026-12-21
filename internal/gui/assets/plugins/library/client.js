@@ -1241,7 +1241,20 @@ magpie.plugin("library", (ctx) => {
   // click doesn't make or remove a set twice (Hipple, #1624: a minute a
   // click with nothing to show for it).
   let changing = false;
-  async function change(path, body, done, settled) {
+  // what a change says while it is on its way, on the button pressed and in
+  // the status: what it does, Saving… only for the rest (yuu_xin04 on X: a
+  // skill's Remove said Saving…). word is a caller's own, for a path that
+  // does more than one thing.
+  function doing(path) {
+    const [what, verb = ""] = path.split("/");
+    if (verb.startsWith("remove")) return t("Removing…");
+    if (verb === "import" || path === "instructions/from-market") return t("Importing…");
+    if (verb === "install") return t("Installing…");
+    if (what === "market" || verb === "add-new") return t("Adding…");
+    if (verb === "update" || verb === "upgrade" || path === "all/sync") return t("Updating…");
+    return t("Saving…");
+  }
+  async function change(path, body, done, settled, word) {
     if (changing) return false;
     changing = true;
     const ev = window.event;
@@ -1251,8 +1264,9 @@ magpie.plugin("library", (ctx) => {
     const held = [...document.querySelectorAll("#view-library button, #modal.lib button")].filter((b) => !b.disabled && !b.closest(".lib-dl"));
     for (const b of held) b.disabled = true;
     page.setAttribute("aria-busy", "true");
-    if (showSaving) saving(pressed, t("Saving…"));
-    status(t("Saving…"), "", 120000);
+    word ||= doing(path);
+    if (showSaving) saving(pressed, word);
+    status(word, "", 120000);
     let ok = false;
     try {
       const v = await api("library/" + path, body);
@@ -9956,7 +9970,7 @@ magpie.plugin("library", (ctx) => {
           b.classList.add("busy");
           b.textContent = t("Updating…");
           if (stale.length) await updateAllSkills(stale.map((s) => s.name), autoNew.map((m) => m.id));
-          else await change("skills/add-new", { names: autoNew.map((m) => m.id) }, autoNew.length === 1 ? t("1 skill installed") : t("{n} skills installed", { n: autoNew.length }));
+          else await change("skills/add-new", { names: autoNew.map((m) => m.id) }, autoNew.length === 1 ? t("1 skill installed") : t("{n} skills installed", { n: autoNew.length }), undefined, t("Updating…"));
           b.classList.remove("busy");
         });
         u.title = !stale.length
@@ -11515,6 +11529,11 @@ magpie.plugin("library", (ctx) => {
   // have it, and Use everywhere is the user's own, on that one skill
   // (jasonidae on X), linking the project's folder into the library for the
   // agents that read it. One the library has by that name has none.
+  // Take over makes it the library's for this project alone: its folder
+  // moves into the library and magpie places it back, for the agents here
+  // that read that folder in a project (projects/skill-adopt). Offered also
+  // where the library has the very same files by its name (r.library
+  // "same"), whose own then takes its place; never on another's.
   function projectOwn(p, key, card) {
     const rows = p.own?.[key] || [];
     if (!rows.length) return card;
@@ -11529,11 +11548,11 @@ magpie.plugin("library", (ctx) => {
       sub.title = r.description || line;
       w.append(sub);
       row.append(glyph(GLYPH.folder), w);
-      if (key === "skills" && !(lib.skills || []).some((s) => s.name === r.name)) {
-        row.dataset.path = r.path;
-        const folder = r.path.slice(0, r.path.lastIndexOf("/"));
-        if (projectAgents().some((a) => a.projectSkills === folder && !a.gone)) row.append(button(t("Use everywhere"), "lib-btn", () => change("projects/skill-everywhere", { dir: p.dir, path: r.path }, t("{name} is in the library now", { name: r.name }))));
-      }
+      const folder = key === "skills" ? r.path.slice(0, r.path.lastIndexOf("/")) : "";
+      const readers = folder ? projectAgents().filter((a) => a.projectSkills === folder && !a.gone) : [];
+      if (readers.length) row.dataset.path = r.path;
+      if (r.library !== "other" && readers.some((a) => !projectSkillBlocked(p, a))) row.append(button(t("Take over"), "lib-btn", () => change("projects/skill-adopt", { dir: p.dir, path: r.path }, t("{name} is magpie's now, used in this project only", { name: r.name }))));
+      if (readers.length && !(lib.skills || []).some((s) => s.name === r.name)) row.append(button(t("Use everywhere"), "lib-btn", () => change("projects/skill-everywhere", { dir: p.dir, path: r.path }, t("{name} is in the library now", { name: r.name }))));
       box.append(row);
     }
     card.append(box);
@@ -13771,7 +13790,7 @@ magpie.plugin("library", (ctx) => {
     if (changing) return false;
     changing = true;
     page.setAttribute("aria-busy", "true");
-    status(t("Saving…"), "", 120000);
+    status(t("Moving…"), "", 120000);
     try {
       const v = await api("library/skills/hand-over", { names });
       take(v);
@@ -13824,7 +13843,7 @@ magpie.plugin("library", (ctx) => {
     const go = button(t("Remove"), "primary danger-fill", async () => { if (await change("skills/remove", body(), t("{name} removed", { name: s.name }))) closeLibModal(true); });
     // given back to the agents as they had it before it was brought in
     if (back) bar.append(button(t("Put back in {agents}", { agents: back }), "lib-putback", async () => {
-      if (await change("skills/remove", { name: s.name }, t("{name} went back to {agents}", { name: s.name, agents: back }))) closeLibModal(true);
+      if (await change("skills/remove", { name: s.name }, t("{name} went back to {agents}", { name: s.name, agents: back }), undefined, t("Saving…"))) closeLibModal(true);
     }));
     bar.append(el("span", "grow"), button(t("Cancel"), "", closeLibModal), go);
     ed.append(bar);

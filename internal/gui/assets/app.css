@@ -3094,7 +3094,9 @@ body:not(.side-nav) #view-agents > #agents * { scroll-margin-top: calc(var(--hea
 /* narrow: the search takes a line of its own under the tabs */
 #view-agents > .ag-head { flex-wrap: wrap; row-gap: 8px; }
 @media (max-width: 560px) { body:not(.side-nav) #view-agents .ag-q { flex: 1 1 100%; margin-left: 0; } }
-.remote-agents > .usage-note, .ra-device > .usage-note { margin: 0; }
+/* off the Agents page, the computers under the section's folding head */
+.ra-list { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+:is(.remote-agents, .ra-list) > .usage-note, .ra-device > .usage-note { margin: 0; }
 /* its head, each device's name and Profiles' after it start on one line,
    the one every section's head over its card keeps (Guanran928 on X: the
    head sat on the card's edge, the names 4px in) */
@@ -3460,6 +3462,7 @@ body.window .ag-sk-icon { width: 22px; height: 22px; border-radius: 6px; }
 .gw-url code { flex: 0 1 auto; min-width: 0; font-size: 12px; color: var(--fg-2); overflow: var(--line-clip, hidden); text-overflow: ellipsis; white-space: nowrap; user-select: text; }
 .gw-url .copy { flex: none; }
 .gw-url-none { grid-column: 2; padding: 4px 0 2px; font-size: 11.5px; color: var(--muted); }
+.gw-urls-more { grid-column: 2; justify-self: start; margin: 1px 0 2px -7px; font-size: 11.5px; color: var(--muted); }
 /* a gateway key: the copy right beside the masked key, the rest under
    its … (the owner: a copy out in the row's middle looked lost) */
 .gw-keys .acc > .plan + .copy { margin-left: -5px; }
@@ -3585,7 +3588,7 @@ body.window #view-providers .pv-sel { top: calc(var(--head-h, 0px) + var(--find-
 /* the Models head folds the list away: the label, how many, then the chevron (the owner, 12-02: 带旋转的 icon 放在文字后面) */
 .fold { display: inline-flex; align-items: center; gap: 5px; margin-left: -6px; padding: 3px 6px; border-radius: 6px; color: var(--faint); transition: background .12s, color .12s; }
 .fold:hover { background: var(--pill); color: var(--muted); }
-.fold svg { flex: none; transform: rotate(90deg); transition: transform .15s ease-out; }
+.fold svg { flex: none; transform: rotate(90deg); transition: transform .15s var(--ease-out); }
 .fold[aria-expanded="false"] svg { transform: none; }
 .fold .note { font-variant-numeric: tabular-nums; }
 /* Connect folded: the base URL and the key stay in its head, to copy; a
@@ -3937,6 +3940,10 @@ body.panel .row.provider.pv-added::before { border-radius: 10px; }
 .editor .accts .auto-switch :is(.sign-in-moves, .as-wait) { line-height: 1.5; color: var(--fg-2); }
 .editor .accts .auto-switch .as-keep { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--fg-2); }
 .editor .accts .auto-switch .keep-as { max-width: 240px; }
+.editor .accts .pi-pool .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.editor .accts .pi-pool .chip { height: 24px; padding: 0 9px; font-size: 11.5px; }
+.editor .accts .pi-pool .chip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
 /* Claude Code's interactive mode or -p, with why (claudeModeRow) */
 .claude-mode { display: contents; }
 .cc-run { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 26px; }
@@ -5742,6 +5749,12 @@ input.words.window-in { width: 96px; font-variant-numeric: tabular-nums; }
 #busyLoadRow .who { flex: 1 1 220px; }
 #busyLoadSegs { margin-left: auto; max-width: 100%; }
 #busyLoadSegs > .segs { max-width: 100%; flex-wrap: wrap; }
+/* Sync by itself: seven choices go under their label when narrow and wrap
+   before overflowing a phone-wide window (#10960). */
+.row.pref.sync-auto-row { flex-wrap: wrap; row-gap: 8px; }
+.row.pref.sync-auto-row .who { flex: 1 1 180px; }
+.prefs .row.pref.sync-auto-row .val { max-width: 100%; margin-left: auto; }
+.row.pref.sync-auto-row .segs { max-width: 100%; flex-wrap: wrap; }
 /* the address a refused allow list would shut out, added in one click */
 .row.pref.rule-row .who .allow-fix { display: block; max-width: 100%; margin: 4px 0 0 -7px; overflow: var(--line-clip, hidden); min-width: 0; text-overflow: ellipsis; color: var(--accent); }
 .row.pref.cors-origin .name { white-space: normal; overflow-wrap: anywhere; }

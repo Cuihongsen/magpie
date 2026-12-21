@@ -1695,13 +1695,13 @@ function expandLink(a) {
     // and Kimi Code's Subagents line (kimisub.js) and Hermes's other
     // profiles and side tasks (hermesrows.js) are there to measure
     const kim = wired && subLine(a) && !window.kimiSubLine, spd = wired && speedOf(a) && !window.speedField, hrm = wired && a.fields.some(hermesBot) && !window.hermesRows;
-    const abt = !!(want && hasAgentAbout(a) && !window.agentAboutRows);
+    const abt = !!(want && hasAgentAbout(a) && !window.agentAboutRows), msk = !!(want && a.wired && !window.agentMaskRow);
     // sheet measures once: its settings are read first (#5360, chiperman)
-    if ((own && (!prefs || compact)) || kim || spd || hrm || abt) {
+    if ((own && (!prefs || compact)) || kim || spd || hrm || abt || msk) {
       const label = [...b.childNodes];
       b.disabled = true;
       saving(b, t("Loading…"));
-      try { await Promise.all([own && !prefs && loadSettings(), compact && import("./agentcompact.js"), kim && import("./kimisub.js"), spd && import("./agentspeed.js"), hrm && import("./hermesrows.js"), abt && import("./agentabout.js")]); }
+      try { await Promise.all([own && !prefs && loadSettings(), compact && import("./agentcompact.js"), kim && import("./kimisub.js"), spd && import("./agentspeed.js"), hrm && import("./hermesrows.js"), abt && import("./agentabout.js"), msk && import("./agentmask.js")]); }
       catch (e) { if (request === agentExpandRequest && b.isConnected) statusErr(e); return; }
       finally { b.disabled = false; doneSaving(b); b.replaceChildren(...label); }
       if (request !== agentExpandRequest || !b.isConnected || view !== "agents") return;
@@ -2508,7 +2508,9 @@ function connectPanel(a, { fields, fieldBtn }) {
       list.hidden = true;
       loadSettings().then(() => { list.hidden = false; }, statusErr);
     }
-  }
+    // its own masking under Advanced: in the list's (agentcompact.js), or
+    // in one of its own (agentmask.js, rgb_cn on X)
+  } else window.agentMaskRow?.(a, kv);
   if (a.launch) {
     const cp = el("button", "ag-quiet", t("Copy"));
     cp.type = "button";
@@ -2751,10 +2753,6 @@ async function loadCLIs(again = 0) {
 const updateCLI = (...x) => import("./agentcli.js").then(() => updateCLINow(...x), (e) => (status(e.message, "err"), e.message));
 // askUninstall: the ask before an agent's CLI is uninstalled (agentcli.js)
 const askUninstall = (a) => import("./agentcli.js").then(() => askUninstallNow(a), statusErr);
-
-// "Pi 1.0.9 → 1.1.0", or the name and the version now when the one before
-// isn't known or is the same
-const versionChange = (name, from, to) => from && to && from !== to ? `${name} ${from} → ${to}` : [name, to].filter(Boolean).join(" ");
 
 // ---------- Update all (#727) ----------
 // Two or more agents' CLIs behind: a line updates them all, one at a time
@@ -4562,6 +4560,7 @@ async function load(again) {
   if (state?.configBlocked && !configBlockedAsked && $("#modal").hidden) configBlockedAsk(state.configBlocked);
   whatsNewOnce();
   recoveredOnce();
+  netfsOnce();
   // what the user does with magpie: picks changed in another window, the
   // question, the sidebar's More (usefor.js)
   if (!gatewayMode) import("./usefor.js").then(() => self.useForLoad?.(again), () => {});
@@ -4580,6 +4579,17 @@ function recoveredOnce() {
   status(bak
     ? t("{file} was damaged (the computer likely stopped mid-write), so magpie restored it from its backup of {time}. A change made after that may be missing; the damaged file is kept beside it.", { file: files, time: bak.toLocaleString(intlLang()) })
     : t("{file} was damaged (the computer likely stopped mid-write), so magpie restored it from its backup. A change made after that may be missing; the damaged file is kept beside it.", { file: files }), "warn", 20000);
+}
+
+// netfsOnce tells, once a page, that magpie's folder is on NFS, SMB or another
+// network filesystem (Linux), where the SQLite files magpie keeps can be
+// corrupted (kitemoon_X on X: /config on an NFS-backed Kubernetes volume).
+let netfsShown = false;
+function netfsOnce() {
+  const ms = state?.netfs || [];
+  if (netfsShown || !ms.length) return;
+  netfsShown = true;
+  status(t("magpie's folder {dir} is on {fs}, a network filesystem, so the databases magpie keeps there can be corrupted. Keep it on a local disk or block storage (a cloud disk, a ReadWriteOnce volume).", { dir: ms.map((m) => m.dir).join(", "), fs: ms[0].fs }), "warn", 20000);
 }
 
 // installFrom: the window's tab, for the new version to open on (Windows, Linux)
@@ -19762,12 +19772,6 @@ function mountProvPrefs(slots, agent) {
   // (egress.js; loaded with the rows it draws)
   if (agent === "claude") window.wayOutShown?.();
 }
-function remountProvPrefs() {
-  const m = provPrefMount;
-  if (m?.slots[0].isConnected) return mountProvPrefs(m.slots, m.agent);
-  homeProvPrefRows();
-  provPrefMount = null;
-}
 // provPrefsOn: the agent's warm-up or daily check-in is on
 const provPrefsOn = (a, s = prefs) => !!(a == "codex" ? s.codexWarmup || warmTimes(s.codexWarmAts, s.codexWarmAt).length
   : a == "claude" ? s.claudeWarmup || warmTimes(s.claudeWarmAts, s.claudeWarmAt).length
@@ -20375,17 +20379,9 @@ async function renderSync(v) {
   }
   if (syncOpen === "dav") box.append(syncFile("davForm", v));
   if (v.on) {
-    // the parts left out of sync, Preview a sync and Undo the last sync
-    // (#6428), in syncfiles.js
+    // the parts left out of sync, Preview a sync, Undo the last sync (#6428)
+    // and Sync by itself (#847, #10960), in syncfiles.js
     syncFile("askPreviewRows", box.appendChild(el("div")), v, sub);
-    // how often it syncs by itself, or never: a free 坚果云 account is
-    // allowed only so many requests (#847)
-    const every = v.auto ?? 3;
-    const autoSay = (n) => n ? t("Every {n} minutes while magpie runs", { n }) : t("Off: only Sync now syncs");
-    row(t("Sync by itself"), autoSay(every),
-      segsSay(segs([[0, t("Off")], [3, t("3 min")], [15, t("15 min")], [30, t("30 min")], [60, t("1 hour")]], every, async (m) => {
-        renderSync(await api("davsync/auto", { minutes: m || -1 }).catch((x) => ({ ...v, error: x.message })));
-      }), [0, 3, 15, 30, 60].map(autoSay)));
     // following the server (Ramon317317 on X)
     const follows = !!v.followServer;
     row(t("This computer"), follows
@@ -20918,7 +20914,8 @@ function homeAgentPrefRows() {
 async function openAgentPrefs(a) {
   const ids = agentPrefsOf(a);
   if (!ids) return;
-  try { await loadSettings(); } catch (e) { return statusErr(e); }
+  // its masking among them too (agentmask.js)
+  try { await Promise.all([loadSettings(), a.wired && !window.agentMaskPref && import("./agentmask.js")]); } catch (e) { return statusErr(e); }
   homeAgentPrefRows();
   const ed = el("div", "editor agent-prefs");
   const head = el("div", "ehead");
