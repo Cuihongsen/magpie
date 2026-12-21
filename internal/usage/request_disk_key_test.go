@@ -13,10 +13,11 @@ import "testing"
 // are in these files, and media_billing.go joins the read. The upstream
 // changes of 12-17 (served.go and the session files) moved it again,
 // v0.1.6760's agy=3 (callParseVersions) moved it once more, v0.1.6883's
-// usage and ledger edits moved it again, and v0.1.6922's request_page.go
-// sums moved it once more; the key here is over this tree's rowSource
-// files as they stand.
-const rowSourceKey = "source 88df79b83423859b0da6896a77852066763653bd3775d6b94bcd7877f825956e"
+// usage and ledger edits moved it again, v0.1.6922's request_page.go
+// sums moved it once more, and v0.1.6998's served.go agy-gemini edits
+// moved it again; the key here is over this tree's rowSource files as
+// they stand.
+const rowSourceKey = "source 23c6f63ce65aceceec2067b1ccd58787a3889e5bf2fb9557258666bbe8cc8f6f"
 
 // When this is red, the change touched a file in rowSource's go:embed.
 // Move the change out of it if it can live elsewhere (log_index.go and
