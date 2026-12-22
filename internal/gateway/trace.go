@@ -498,6 +498,10 @@ type Weighed struct {
 	// not to spend extra usage, or its extra usage is at the cap set on
 	// its Usage credits (provider.ClaudeExtraUsage)
 	ExtraUsage bool `json:"extraUsage,omitempty"`
+	// Wallet: beside NoCredits, a plugin's account held so as it isn't let
+	// spend its vendor's wallet balance past the plan, Open Design's
+	// (provider.HoldsWallet)
+	Wallet bool `json:"wallet,omitempty"`
 	// Unread: held (Capped) by a careful provider as its usage can't be
 	// told, why: not read yet, the read failed, or too old near its cap
 	// (provider.Provider.CapCareful)
@@ -549,6 +553,9 @@ type Weighed struct {
 	// Aside: a key made for another protocol than the keys routed over,
 	// tried only after them
 	Aside bool `json:"aside,omitempty"`
+	// Refused: it turned this conversation away earlier (refusedConvs),
+	// so it is tried only after the others
+	Refused bool `json:"refused,omitempty"`
 	// Reserve: an account or key held back, its provider's accounts at
 	// once (provider.AtOnce, this many) taken by those before it in the
 	// user's order: tried, aside, only after they all failed

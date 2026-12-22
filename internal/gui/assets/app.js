@@ -5832,7 +5832,11 @@ function fastToggle(o) {
       : t("Ask your provider for OpenAI's fast mode (service_tier \"priority\") on {model} for {agent}: quicker, at a higher price, where it serves it", { model: name, agent }))
     : o.fast && o.ultra ? t("{model} is sent Ultrafast for {agent} where the account offers it, and fast where it doesn't. Click to send it at the usual speed", { model: name, agent })
     : o.fast && o.ultraOk ? t("{model} is sent fast for {agent}: quicker, at a higher price. Click to send it Ultrafast, where the account offers it", { model: name, agent })
+    // a Claude account's (fastExtra): Anthropic bills it as extra usage
+    // whatever the plan has left (k0255947 on X)
+    : o.fast && o.fastExtra ? t("{model} is sent fast for {agent}: quicker, at a higher price, billed by Anthropic as extra usage. Click to send it at the usual speed", { model: name, agent })
     : o.fast ? t("{model} is sent fast for {agent}: quicker, at a higher price. Click to send it at the usual speed", { model: name, agent })
+    : o.fastExtra ? t("Send {model} fast for {agent}: quicker, at a higher price, billed by Anthropic as extra usage", { model: name, agent })
     : t("Send {model} fast for {agent}: quicker, at a higher price", { model: name, agent });
   b.setAttribute("aria-pressed", String(!!o.fast));
   b.setAttribute("aria-label", t(o.fast && o.ultra ? "Ultrafast" : "Fast"));
@@ -8352,7 +8356,7 @@ function advancedSet(d, p) {
     !!d.proxyMode || Object.values(d.accountProxies || {}).some((x) => x?.mode) || Object.values({ ...d.keyPriceRates, ...(d.endpointPriceRates || p?.endpointPriceRates) }).some((v) => String(v).trim()) ||
     [d.concurrency, d.maxAccounts, d.queueLimit, d.queueWait, d.firstToken, d.maxRPM, d.maxSessions, d.priceRate, d.topUpRate ?? p?.topUpRate, d.contexts, d.outputs, d.compacts].some((v) => String(v ?? "").trim()) ||
     !!d.rateWindows?.length || +d.errorCooldownSeconds > 0 ||
-    !!(d.searches || d.authHeader || d.passUserAgent === false || d.unredacted || d.countFree || d.billing || d.pinUpstream || d.nativeCompaction || d.balanceToken || d.limitRestOff || d.limitRestCap > 0 || d.noQueue || d.retryInPlaceOff || d.retryCount != null || d.retryCodes || d.passCodes || d.noBalanceProbe || d.http1 || d.socket || d.imageFilesOff || d.nativeFetch || d.flex || d.passErrors || p?.streamOff || p?.streamOnly || d.clientCert || d.serverCA || d.serverPin || d.resolve) ||
+    !!(d.searches || p?.decisions || d.authHeader || d.passUserAgent === false || d.unredacted || d.countFree || d.billing || d.pinUpstream || d.nativeCompaction || d.balanceToken || d.limitRestOff || d.limitRestCap > 0 || d.noQueue || d.retryInPlaceOff || d.retryCount != null || d.retryCodes || d.passCodes || d.noBalanceProbe || d.http1 || d.socket || d.imageFilesOff || d.nativeFetch || d.flex || d.passErrors || p?.streamOff || p?.streamOnly || d.clientCert || d.serverCA || d.serverPin || d.resolve) ||
 
     !!d.fallback?.length || !!(p?.balanceToken?.set || p?.maxImages || p?.imageSide || p?.budgets) ||
     !!(p?.accessKey && (p.accessKey.id || p.accessKey.secretSet));
@@ -10389,14 +10393,17 @@ function drawEditor(p, presetID) {
   }
 
   const addressOf = (k) => (draft[k] ?? (isNew && pr ? pr[k] : "")) || "";
+  const addresses = () => ["chat", "responses", "anthropic", "gemini", "decide", "decisions"].map(addressOf);
+  // the Decisions URL, its row in decisionsurl.js (provider.TakesDecisions, #5749)
+  if (p ? p.takesDecisions : pr?.id === "openai") { const at = new Comment(), of = draft; advIn.append(at); import("./decisionsurl.js").then(() => draft === of && decisionsRow(draft, p, at, addressOf("chat")), statusErr); }
   // another magpie masks by its own Settings (CrazyMouse_TT on X)
   const remote = (p?.preset || pr?.id) === "remote-magpie";
-  advIn.append(...unmaskRow(t(remote ? "The other magpie gets requests as written and masks them by its own Settings › Privacy & Security. Off, they are masked here first." : "For a model running on this computer or your local network: secrets, personal data and your masked words go to it as written. Leave it off for a local relay or proxy that passes requests on to a vendor."), () => remote ? [] : ["chat", "responses", "anthropic", "gemini", "decide"].map(addressOf)));
+  advIn.append(...unmaskRow(t(remote ? "The other magpie gets requests as written and masks them by its own Settings › Privacy & Security. Off, they are masked here first." : "For a model running on this computer or your local network: secrets, personal data and your masked words go to it as written. Leave it off for a local relay or proxy that passes requests on to a vendor."), () => remote ? [] : addresses()));
 
   // a user's provider whose certificate nothing trusts (#2383, provider.TakesInsecureTLS)
   const tlsTakes = () => custom && (!p || !!p.takesInsecureTLS);
   const http1Takes = () => p ? !!p.takesHTTP1 : custom || remote;
-  const onHTTPS = () => ["chat", "responses", "anthropic", "gemini", "decide"].map(addressOf).some((u) => /^\s*https:\/\//i.test(u));
+  const onHTTPS = () => addresses().some((u) => /^\s*https:\/\//i.test(u));
   if (tlsTakes()) {
     const [ctk, ccb] = tick(t("Don't check its certificate"), !!draft.insecureTLS);
     ctk.classList.add("insecure-tls");
@@ -10788,6 +10795,7 @@ function drawEditor(p, presetID) {
     if (ph.error) { shown(ed.querySelector(".pass-headers"))?.focus(NO_SCROLL); return editorError(t("Request headers to pass: {why}", { why: ph.error }), "warn"); }
     body.passHeaders = ph.value;
     if (decides || custom) body.decide = (draft.decide || "").trim();
+    body.decisions = draft.decisions?.trim();
     if ((body.decide || "").includes(WORKSPACE)) { ed.querySelector(".workspace-id")?.focus(NO_SCROLL); return editorError(t("Give the workspace ID your API key belongs to, or pick the Token Plan"), "warn"); }
     if (custom) {
       // the API picked for the Base URL is saved with it, and one left with
@@ -17943,7 +17951,7 @@ function panelQuotaCard(q, first = false) {
       }
       if (credits) {
         if (policy) say.append(document.createTextNode(" · "));
-        say.append(el("b", "", t("Use credits:")), document.createTextNode(" " + t(creditsLast(q) ? "On, after everything else" : creditsFirst(q) ? "On, before another account" : creditsOn(q) ? "On" : "Off")));
+        say.append(el("b", "", creditsSay(q)), document.createTextNode(" " + t(creditsLast(q) ? "On, after everything else" : creditsFirst(q) ? "On, before another account" : creditsOn(q) ? "On" : "Off")));
       }
       row.append(say);
       card.append(row);
@@ -18181,18 +18189,23 @@ function autoResetButton(q, c) {
 
 // A Codex account's credits: spent (codexNoCredits, on by default), last
 // (codexCreditsLast, gokoshiki) or first (codexCreditsFirst, jojonas_xyz on X).
+// A plugin account whose vendor bills its wallet past the plan (q.wallet,
+// Open Design's): spent only when turned on (pluginSpendsWallet).
 function creditsKept(q) {
-  return !!(q.user && q.provider === "codex");
+  return !!(q.user && (q.provider === "codex" || q.wallet && !q.from));
 }
 function creditsOn(q) {
-  return creditsKept(q) && !(state.settings?.codexNoCredits || []).includes(q.user.toLowerCase());
+  if (!creditsKept(q)) return false;
+  if (q.wallet) return (state.settings?.pluginSpendsWallet || []).includes(q.wallet + ":" + q.user.toLowerCase());
+  return !(state.settings?.codexNoCredits || []).includes(q.user.toLowerCase());
 }
 function creditsLast(q) {
-  return creditsOn(q) && (state.settings?.codexCreditsLast || []).includes(q.user.toLowerCase());
+  return creditsOn(q) && !q.wallet && (state.settings?.codexCreditsLast || []).includes(q.user.toLowerCase());
 }
 function creditsFirst(q) {
-  return creditsOn(q) && !creditsLast(q) && (state.settings?.codexCreditsFirst || []).includes(q.user.toLowerCase());
+  return creditsOn(q) && !q.wallet && !creditsLast(q) && (state.settings?.codexCreditsFirst || []).includes(q.user.toLowerCase());
 }
+const creditsSay = (q) => t(q.wallet ? "Use wallet balance:" : "Use credits:");
 
 // creditsRow: that say on an account's card, its switches beside it.
 function creditsRow(q, cls) {
@@ -18200,35 +18213,25 @@ function creditsRow(q, cls) {
   const on = creditsOn(q);
   const row = el("div", cls + (on ? " on" : ""));
   const say = el("span", "ar-say");
-  say.append(el("b", "", t("Use credits:")), document.createTextNode(" " + t(on ? "when its windows run out, so a task goes on" : "no — held when a window runs out")));
-  say.title = creditsTitle(on);
-  // unless a cap the user set holds it below 100%, before any are spent
-  if (on) modDraw("creditsHeldSay", () => import("./creditscap.js"), () => creditsHeldSay(q, say));
+  say.append(el("b", "", creditsSay(q)), document.createTextNode(" " + t(on ? (q.wallet ? "past the plan, so a task goes on" : "when its windows run out, so a task goes on") : "no — held when a window runs out")));
+  say.title = creditsTitle(on, q);
   row.dataset.user = q.user;
   row.append(say, creditsButton(q));
-  if (on) {
-    // one of first and last at most
-    const first = creditsFirst(q), last = creditsLast(q);
-    const line = (cls, on, say, title, body, said) => {
-      const l = el("div", "ar-case " + cls + (on ? " on" : ""));
-      const words = el("span", "ar-case-say", t(say));
-      words.title = t(title);
-      l.append(words, creditsSwitch(q, cls.slice(3), on, words.title, body, t("Use credits") + " · " + words.textContent, on ? "{who} spends its credits when its windows run out" : said));
-      row.append(l);
-    };
-    line("ar-credits-first", first, "Before moving to another account", first ? "On: past its windows, it keeps its place and Codex's sign-in while it holds credits. Click to turn it off."
-      : "Off: nearly used up, it gives way to an account with room, Codex's sign-in too. Click to turn it on.", { on: true, first: !first }, "{who} spends its credits before moving to another account");
-    line("ar-credits-last", last, "Only after every other account, key and fallback", last ? "On: past its windows, it goes after every other account, key and fallback, so its credits are spent last. Click to turn it off." : "Off: past its windows, it answers on its credits when Routing comes to it.", { on: true, last: !last }, "{who} spends its credits only after everything else");
-  }
+  // unless a cap the user set holds it below 100%, before any are spent;
+  // and a Codex account's first and last, one of them at most
+  if (on) modDraw("creditsHeldSay", () => import("./creditscap.js"), () => { creditsHeldSay(q, say); if (!q.wallet) creditsCases(q, row); });
   return row;
 }
-function creditsTitle(on) {
+function creditsTitle(on, q) {
+  if (q?.wallet) return t(on ? "On: once one of this account's windows is used up, its provider bills further requests to the account's wallet balance, so a task goes on. Click to turn it off."
+    : "Off: once one of this account's windows is used up, by magpie's latest reading (refreshed about every minute), magpie holds it till the window renews, and requests go to your other accounts, groups and fallbacks rather than spending its wallet balance. With none of them left, a request is refused with why.");
   return t(on ? "On: once one of this account's windows is used up, ChatGPT answers on the account's credits, if it holds any, so a task goes on. Click to turn it off."
     : "Off: once one of this account's windows is used up, by magpie's latest reading (refreshed about every minute), magpie holds it till the window renews, and requests go to your other accounts, groups and fallbacks rather than spending its credits. With none of them left, a request is refused with why, unless Auto-use resets is on and its week is used up: then a reset is used first.");
 }
 
 function creditsButton(q) {
   const on = creditsOn(q);
+  if (q.wallet) return creditsSwitch(q, "use-credits", on, creditsTitle(on, q), { on: !on }, t("Use wallet balance"), on ? "{who} no longer spends its wallet balance: held when a window runs out" : "{who} spends its wallet balance when its windows run out");
   return creditsSwitch(q, "use-credits", on, creditsTitle(on), { on: !on }, t("Use credits"), on ? "{who} no longer spends its credits: held when a window runs out" : "{who} spends its credits when its windows run out");
 }
 function creditsSwitch(q, cls, on, title, body, label, said) {
@@ -18239,7 +18242,7 @@ function creditsSwitch(q, cls, on, title, body, label, said) {
     if (b.disabled) return;
     b.disabled = true;
     try {
-      prefs = await writingPrefs(api("settings/codex-credits", { user: q.user, ...body }));
+      prefs = await writingPrefs(q.wallet ? api("settings/plugin-wallet", { wallet: q.wallet, user: q.user, ...body }) : api("settings/codex-credits", { user: q.user, ...body }));
       state.settings = prefs;
       status(t(said, { who: quotaShown(q).text }), "ok");
       // under an account's ⋯ on Providers, that list again
@@ -19592,7 +19595,7 @@ function applyPrefs(s, rate) {
   const named = s.name || s.nameEnv;
   if (web) document.title = named ? named + " · magpie" : "magpie";
   // accounts hidden while personal data is masked, until chosen otherwise
-  window.hideAccounts?.follow(!!s.redactPersonal);
+  window.hideAccounts?.follow(!s.maskingOff && !!s.redactPersonal);
   // this browser's choice from before it was a setting, carried over once
   let kept = null;
   try { kept = localStorage.getItem("magpie.quotaLeft"); localStorage.removeItem("magpie.quotaLeft"); } catch {}
@@ -21311,6 +21314,8 @@ function renderRedact(s, keep) {
   box.replaceChildren();
   find.replaceChildren();
   share.replaceChildren();
+  // masking's one switch (plugins/redact/settings.js) and what it did
+  $("#maskMasterList")?.replaceChildren();
   featOff(box, s, "redact", t("Nothing is masked until it is on. Choosing anything to mask below turns it on"));
   const rowIn = (into, name, sub, ...tools) => {
     const r = el("div", "row pref");
@@ -21351,7 +21356,8 @@ function renderRedact(s, keep) {
   renderRedactRules(s, row);
   renderMaskActions(s);
   modDraw("renderMaskTry", () => import("./masktry.js"), () => renderMaskTry(s));
-  const masking = s.redact || s.redactPersonal;
+  // masking turned off as a whole (maskingOff) masks nothing, as masking.Live
+  const masking = !s.maskingOff && (s.redact || s.redactPersonal);
   const why = t("Turn on Mask secrets or Mask personal data first");
   privacyModelRow(find, masking ? "" : why);
   const always = el("span", "static-pill" + (masking ? " on" : ""), masking ? t("Always on") : t("Off"));
@@ -21379,7 +21385,7 @@ function renderRedact(s, keep) {
     const open = el("button", "", t("Open"));
     open.type = "button";
     open.onclick = () => openMaskRecord(0);
-    box.prepend(rowIn(box, t("What was masked"), t("Each request masking changed, what the vendor saw, and how, on Insights › Masking"), open));
+    rowIn($("#maskMasterList") || box, t("What was masked"), t("Each request masking changed, what the vendor saw, and how, on Insights › Masking"), open).id = "maskWhatRow";
   }
 }
 

@@ -2597,6 +2597,11 @@ result for every request: who went first, and why.
    of a window (100% In order). *Stays: Strict* does, and asks no other:
    the conversation stays on its account, resting, spent or past its cap,
    and its errors go to the agent.
+   By weight in auto mode, a conversation whose account has taken more than
+   20 requests over its share, beyond the account the weights pick next,
+   goes to that account at its next turn (never within a turn) and is sent
+   afresh there once, so one long conversation doesn't keep every request
+   on one account while the others sit idle.
    With *Stays: Session* or *Strict* under Quota first, Least used first or
    Use before expiry, a new conversation goes to the account the fewest other
    conversations of the last 30 minutes are on (of those not resting and
@@ -2666,7 +2671,9 @@ each of these groups ordered by the share used.
   the most at its reset first.
 - **In turn**: each turn of a conversation goes to the next account. A new
   conversation goes to the account the fewest other conversations of the
-  last 30 minutes are on.
+  last 30 minutes are on. An account with any window used up (its week as
+  much as its 5 hours) is passed over while another has room, under every
+  routing; alone, or with every one used up, it is still asked.
 - **Least used first**: the lowest share used first; then the account
   magpie sent the fewest tokens lately (half of them stop counting after an
   hour). An account not known counts as unused.
@@ -3949,6 +3956,14 @@ spend them and those that spend them first or last, `magpie quota credits
 never the account Codex is signed in to. The credits an account holds show beside its windows in `magpie quota`,
 `magpie accounts`, the Usage page and the menu bar panel.
 
+Open Design bills a request to the account's wallet once a plan window is
+used up. magpie doesn't spend that wallet unless you let it: by default an
+Open Design account with a window used up, by magpie's latest reading, is
+held till the window renews, even when it is the only account or every
+account is used up, and the request goes to the other accounts, groups and
+fallbacks, or gets a 429 saying why. *Use wallet balance* on the account's
+Usage card or menu bar card (off by default) lets that account spend it.
+
 An account can have a name of your own, for telling apart seats the vendor
 names alike (a team's GLM seats under masked emails): click the account's
 name in its provider's editor, or `magpie accounts alias <agent> <email>
@@ -5029,6 +5044,7 @@ magpie settings                 # every setting the window's Settings saves, its
 magpie settings get usageAlert
 magpie settings set noBird on   # checked and saved as the window saves it
 magpie settings set redactWords acme,globex
+magpie settings set maskingOff on   # masking off as a whole, your own words too; every choice under it is kept for when it is on
 magpie settings reset theme     # back to its default
 magpie settings set dayStart 4   # a day starts at 4:00 (0 to 6): the Usage page and daily and monthly key caps cut days there; the Sessions page does not yet
 magpie settings set timeZone Asia/Shanghai   # this magpie's days and times in that zone, not the computer's: Usage, Sessions, the Routing page's days, each card's credits per day, the day card, the TUI and CLI, key caps, the menu bar, quota alerts, and every time the window shows; reset follows the system

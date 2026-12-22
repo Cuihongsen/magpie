@@ -138,7 +138,10 @@ type Affinity struct {
 	// key or account its session's main conversation is on: withSession),
 	// "probe" (a group or keys routed Speed first gave its turn to one not
 	// measured lately, at a new turn: probeLead), "measured" (that probe
-	// answered the last turn, and routing puts another first now).
+	// answered the last turn, and routing puts another first now),
+	// "share" (routed by weight, the one that answered it has run more
+	// than weightSlack requests further over its share than the round's
+	// pick, at a new turn: weightedAhead).
 	Why string `json:"why"`
 	// pin is the account the gone one named by X-Magpie-Account, for the
 	// refusal of a strict group set to refuse it (goneError)
@@ -1127,6 +1130,15 @@ func affineAt(key, scope, mode string, rotate, spread, inOrder, hoursOver bool, 
 		// one key or account it has (#1016), or every one used up — it
 		// doesn't move
 		a.Why = "spent"
+	case !a.Within && !rotate && mode == "" && at > 0 && pl.order[0].Rest == nil && !pl.order[0].Aside && weightedAhead(cs[0], cs[at]):
+		// routed by weight, the one that kept it has run more than
+		// weightSlack requests further over its share than the round's
+		// pick: the new turn goes to the pick, sent the conversation
+		// afresh, or one cached conversation took every request while
+		// accounts weighted alike sat idle (gaubeebangeel on X). Within
+		// a turn it stays; Stays: Session or Strict, the user's own,
+		// keep it where it is
+		a.Why = "share"
 	case mode == provider.AffinitySession:
 		a.Why = "session"
 	case a.Within:
@@ -1337,6 +1349,7 @@ func leastHeldAt(scope, key string, cs []candidate, pl planned, ready bool) ([]c
 		}
 		return member(who, model, effort)
 	}
+	behind := spentBehind(cs, now)
 	held := map[string]int{}
 	sticks.Lock()
 	defer sticks.Unlock()
@@ -1357,7 +1370,7 @@ func leastHeldAt(scope, key string, cs []candidate, pl planned, ready bool) ([]c
 	seat := func(c candidate) string { return seatOf(c.who(), c.model, c.effort) }
 	best := -1
 	for i, c := range cs {
-		if pl.order[i].Rest != nil || pl.order[i].Aside || standsIn(pl.order, i) || lastBehind(pl.order, i) || busyBehind(pl.order, i) || ready && i > 0 && !readyForNew(pl.order, i) {
+		if pl.order[i].Rest != nil || pl.order[i].Aside || standsIn(pl.order, i) || lastBehind(pl.order, i) || busyBehind(pl.order, i) || behind[i] || ready && i > 0 && !readyForNew(pl.order, i) {
 			continue
 		}
 		if best < 0 || held[seat(c)] < held[seat(cs[best])] {
@@ -1436,6 +1449,25 @@ func standsIn(order []Weighed, i int) bool {
 // it forward past them.
 func busyBehind(order []Weighed, i int) bool {
 	return i > 0 && i < len(order) && order[i].Busy > 0 && order[0].Busy == 0
+}
+
+// spentBehind says, of each of cs, whether it has a window used up
+// (candidate.full: any of them, the week as much as the five hours) while
+// cs[0] has room: behindOthers put it behind every one with room, and
+// spreading a conversation or taking a turn never brings it forward past
+// them (gaubeebangeel on X: In turn gave an Open Design account its turn
+// with its 7 days used up, and Open Design answered it on the wallet).
+// Read before a lock is taken: full reads the allowances and Claude's
+// limits file.
+func spentBehind(cs []candidate, now time.Time) []bool {
+	out := make([]bool, len(cs))
+	if len(cs) < 2 || cs[0].usedUp(now) {
+		return out
+	}
+	for i := 1; i < len(cs); i++ {
+		out[i] = cs[i].usedUp(now)
+	}
+	return out
 }
 
 // lastBehind says whether order[i] is a Codex account on its credits set
@@ -1591,11 +1623,13 @@ func spreadsSessions(mode, routing string) bool {
 }
 
 // after puts first the one after cs[at], round from the end, that isn't
-// resting, nor a fallback while the provider's own leads (standsIn).
+// resting, nor a fallback while the provider's own leads (standsIn), nor
+// used up while cs[0] has room (spentBehind).
 func after(cs []candidate, pl planned, at int) ([]candidate, planned) {
+	behind := spentBehind(cs, time.Now())
 	for d := 1; d < len(cs); d++ {
 		i := (at + d) % len(cs)
-		if pl.order[i].Rest != nil || pl.order[i].Aside || standsIn(pl.order, i) || lastBehind(pl.order, i) || busyBehind(pl.order, i) {
+		if pl.order[i].Rest != nil || pl.order[i].Aside || standsIn(pl.order, i) || lastBehind(pl.order, i) || busyBehind(pl.order, i) || behind[i] {
 			continue // a turn goes round the keys routed over only
 		}
 		if i > 0 {

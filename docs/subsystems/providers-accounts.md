@@ -135,6 +135,7 @@ holds keys, alerts and keeps its history as before.
 | A model's own headers | `ModelHeaders` in [settings](../../internal/settings/settings.go) (`"pid/model"`, `SetModelHeaders`, at most 32, names checked as `Headers`' are; the editor's *Model settings*, `+ Add header`; axelburks on Discord: Volcengine Ark routes an endpoint by a header) go on a key's provider's requests for that model alone, after the provider's `Headers`: a name both have is sent once, as the model's, over the provider's and over the key's `Authorization` or `x-api-key` (`headersFor`, in `SentHeaders(ctx)` and `AsksThread(ctx)`). The gateway names the model in the request's context (`WithModel`) on every API, streamed or not, `count_tokens`, images, video, embeddings and System One's decision model; `modelOf` reads it only for the provider it was set for, so a fallback serving the same id is sent its own headers alone. A native route (Gemini's, Copilot's) names the model by the body's vendor id. Headers the agent passes (`PassHeaders`) still stand over both. A signed-in account and a plugin get none (`takesModelHeaders`). `TestModelHeadersReachTheirModelOnEveryRoute`, `TestModelHeadersStayWithTheirProvider`, `TestModelHeadersReachSystemOne`, `model-headers.test.cjs`. |
 | Headers' model parts | `${modelProvider}` and `${modelName}` in a value of the provider's `Headers` or a model's own (bestforestdz on X: a gateway listing its models as `<provider>/<model>` serves its Gemini API at `/models/<model>` alone, the provider in `X-Model-Provider-Id`, and answers 401 to the whole name) are the parts of the name the model is asked by upstream, split at its first `/` after any `models/` (`ModelParts`). That name is the gateway's (`WithSentName`: the upstream name, relayed or translated; the id on embeddings and speech) or Test and Detect's (`tested`), else the model's upstream name from `WithModel`. A name with no `/` has no provider; a value they leave empty (no provider, or no model: a list, a balance) is not sent, and ids and model parts are filled in one pass, so an agent's session id spelling a placeholder goes as written (`expandHeaders`). A key's provider whose headers for the model carry `${modelProvider}` (`SplitsModel`) asks its Gemini URL by the part after it (`GeminiURLModel`): in `upstreamPath`, the request log's `endpointOf`, Test's `tiny` and Gemini speech. Without it the URL keeps the whole name, slashes and all (#6695). Vertex AI's and Factory's Gemini routes, every other API's body, signed-in accounts and plugins are unchanged. `TestGeminiModelSplitAtItsProvider`, `TestGeminiModelSplitByAModelsHeader`, `TestGeminiModelKeptWholeWithoutItsProvider`, `TestModelPartsLeaveOtherAPIsName`, `TestHeadersTakeTheModelsParts`, `TestGeminiTestAsksTheSplitModel`. | [`modelparts.go`](../../internal/provider/modelparts.go), [`conversation.go`](../../internal/provider/conversation.go), [`gateway.go`](../../internal/gateway/gateway.go), [`test.go`](../../internal/provider/test.go) |
 | A model's own system prompt | `ModelSystemPrompts` in [settings](../../internal/settings/settings.go) (`"pid/model"`, `SetModelSystemPrompt` in [`modelsystem.go`](../../internal/provider/modelsystem.go): trimmed, at most 64KB, no NUL, a model the provider serves; empty takes it away; the editor's *Model settings*, *System prompt*, staged as `modelPrefs[id].system` by [`modellimits.js`](../../internal/gui/assets/modellimits.js); liucl on X) is added after the agent's own system prompt on every request for that model, whatever agent sends it: see [gateway routing](gateway-routing.md#a-models-own-system-prompt). Any provider takes one, a signed-in account and a plugin too. Renaming the provider or the model carries it (`perModelFields`). `TestProviderSaveModelPrefs`, `model-system-prompt.test.cjs`. |
+| A model's own note | `ModelNotes` in [settings](../../internal/settings/settings.go) (`"pid/model"`, `SetModelNote` in [`modelnote.go`](../../internal/provider/modelnote.go): one line, its spaces and breaks one space each, at most 160 characters, a model the provider serves; empty takes it away; the editor's *Model settings*, *Advanced*, *Note*, staged as `modelPrefs[id].note` by [`modellimits.js`](../../internal/gui/assets/modellimits.js); lixiaoshuang15 on X) is shown only: it leads the `description` of the model's row in Claude Desktop's `/v1/models` (`desktopModels`, see [agent wiring](agent-wiring.md)), and no request, prompt or agent file carries it; a caller the gateway is shared with is not told it. A routing group's row shows the group's own note instead. Renaming the provider or the model carries it (`perModelFields`). `TestClaudeDesktopModelNote`, `TestProviderSaveModelPrefs`, `model-note.test.cjs`. |
 | A model's own speed | `ModelTiers` in [settings](../../internal/settings/settings.go) (`"pid/model"` to `priority` or `ultrafast`; `CleanModelTier`, `SetModelTier` in [`modeltier.go`](../../internal/provider/modeltier.go), refused where `CanFast` / `CanUltra` say the model or account has no such mode). It rides `ModelPref.Tier` with the other Model settings, `magpie model tier` sets it, and the gateway sends it on a direct pick for an agent with no fast pick of its own (kdajenks on X). | [`modeltier.go`](../../internal/provider/modeltier.go), [`modelprefs.go`](../../internal/provider/modelprefs.go), [`gateway.go`](../../internal/gateway/gateway.go) |
 | A model's own upstream | `ModelUpstreams` in [settings](../../internal/settings/settings.go) (`"pid/model"` to an OpenRouter endpoint slug, `deepinfra` or `deepinfra/fp4`; `CleanUpstream`, `SetModelUpstream` in [`openrouter_upstream.go`](../../internal/provider/openrouter_upstream.go), refused where `PicksUpstream` says the provider has no API at openrouter.ai or is a plugin's; weir2009 on X). It rides `ModelPref.Upstream` with the other Model settings; the editor's *Upstream* button (`modelUpstreamFill` in [`modellimits.js`](../../internal/gui/assets/modellimits.js), the app's menu) lists OpenRouter's public `/api/v1/models/<id>/endpoints` for that model (`OpenRouterEndpoints`, no key sent; `GET /api/openrouter/endpoints`), asked once when the menu first opens, with OpenRouter's choice first. The gateway sends it as `provider` (see [gateway routing](gateway-routing.md)). | [`openrouter_upstream.go`](../../internal/provider/openrouter_upstream.go), [`modelprefs.go`](../../internal/provider/modelprefs.go), [`openrouter_upstream.go`](../../internal/gateway/openrouter_upstream.go) |
 | Reply headers | `ReplyHeaders` (`replyHeaders` in providers.json, the editor's *Reply headers* under Advanced, a comma-separated list, #4145) names headers of the vendor's reply the gateway passes on to the agent, matched whatever their case and saved canonical (`cleanReplyHeaders`). `DefaultReplyHeaders` (`Request-Id`, `X-Request-Id`, `X-Oneapi-Request-Id`) go from every provider without being listed: opaque request ids, under names magpie sets nothing of its own. Never passed on, listed or not (`ReplyHeaderPassable`): the reply's framing (`Content-*`, `Transfer-Encoding`, hop-by-hop), cookies and sign-ins (`Set-Cookie`, `Authorization`, `WWW-Authenticate`, `Proxy-*`), CORS (`Access-Control-*`), `Sec-*`, redirects and browser policy (`Location`, `Strict-Transport-Security`, `Content-Security-Policy`…), `Retry-After`/`Cache-Control`/`Date`/`Server`/`Vary` (magpie writes those) and `X-Magpie-*` (the gateway reads them as notes of the try). Save refuses such a name (`ReplyHeadersOK`), the editor says so before the save (`replyHeadersOf`, its list held to Go's by `TestReplyHeadersNeverAsTheProvidersAre`), and one written into providers.json by hand is dropped on read. A preset's provider and a signed-in account's requests take it too (`withPicks`). How the gateway carries them is in [gateway routing](gateway-routing.md). | [`replyheaders.go`](../../internal/provider/replyheaders.go), [`reply_headers.go`](../../internal/gateway/reply_headers.go) |
@@ -538,6 +539,35 @@ remote list never gains a fabricated Jev alias.
 An older peer without the decision-list extension continues serving its
 other APIs but must be updated before its decisions can be discovered.
 See [`decide.go`](../../internal/provider/decide.go).
+
+An API key's provider may have a Decisions URL of its own
+(`Provider.Decisions`, #5749; shin4 asked, IceCodeNew's reference was
+ported): the base OpenAI's Decisions API is asked under, apart from its
+Chat URL, such as a relay for chat beside `https://api.openai.com/v1` for
+decisions. `normalize` gives it a scheme and drops a pasted `/decisions`
+(`decisionsBase`); Vertex has it cleared. `DecisionsBase()` is it for a key
+(not a signed-in account, a plugin, Azure, another magpie or Vertex), else
+`OpenAIBase()`, so `/v1/decisions` and `/v1/systemone`'s
+`systemOneByDecisions` ask there (`serveRetrieval`), `canDecide` takes a
+key that has one whatever its Chat host, and `OpenAIDecider` gives a
+routing classifier it as its `Decide` (`DecideVia` `ViaOpenAI`, `DecideURL`
+the base + `/decisions`, with no `/v1` added). Empty, the default and every
+provider saved before it, nothing changes: no preset fills it, so a Chat
+URL moved to a relay never leaves the key's decisions at OpenAI's host.
+The editor shows it under Advanced (`decisionsurl.js`) for an OpenAI key's
+provider (`TakesDecisions`: the openai preset, a Chat URL on
+`api.openai.com`, or one set already), the Chat URL as its placeholder,
+and Advanced opens with it set; a save that leaves it out (any other
+provider's editor) keeps it, and an empty one clears it. It is synced
+with the provider's URLs (`keyAndListFields`), counts among its own hosts
+for `InsecureTLS`, a pinned certificate, Only on this device and Send
+requests unmasked, and names the provider by host for old records
+(`rename.go`). A model's Test still asks `gpt-6-luna` through chat.
+`TestDecisionsURLNormalized`, `TestDecisionsURLNoDefault`,
+`TestDecisionsBaseOwners`, `TestDecisionsURLDecider`,
+`TestDecisionsURLAsksThere`, `TestDecisionsURLBesideRelayChat`,
+`TestDecisionsURLClassifier`, `TestProviderDecisionsURL`,
+`provider-decisions-url.test.cjs`.
 
 oMLX (#1641) and MLX-Serve are such mixed providers too: oMLX's server lists
 Clef, Clef-Flash and OpenJev among its chat models with nothing to tell them
@@ -945,7 +975,11 @@ Antigravity's variant (`codeAssistBody`, `SentNameOnIn`), and an
 account's own list, levels and tiers (`Account.Lists` in the fallback,
 `Levels`, `Tiers`, `AccountServes`), and whether the model has a fast mode
 (`CanFast`, `CanUltra`, `OwnFast`: a Codex account's GPT model, an OpenAI
-or Anthropic key's, a relay's GPT, Cursor's -fast variant). Before, those
+or Anthropic key's, a relay's GPT, Cursor's -fast variant, and a Claude
+account's Opus 5.5, Opus 5 and Fable 5.2, the models Claude Code has its
+fast mode on (`ClaudeFast`; `FastExtra` marks them so the GUI says
+Anthropic bills it as extra usage, k0255947 on X; see the
+[Claude subscription bridge](claude-subscription-bridge.md)). Before, those
 read the given id, so a Codex model listed as `luna` had no Fast, and a
 routing group refused it as a Fast or Ultrafast member
 (`TestFastModesByTheVendorsID`). What the user said of the model is kept
