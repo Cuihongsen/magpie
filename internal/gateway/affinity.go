@@ -826,7 +826,7 @@ func goneError(group string, a *Affinity) string {
 		who += " (" + AccountHeader + ": " + a.pin + ")"
 	}
 	return "This conversation stays on " + who + " (Stays: Strict), which is no longer in " + group +
-		": switched off, deleted, taken out of the group, or pinned to another account. magpie doesn't move the conversation to another account, as the group is set to refuse it. Start a new conversation to go on; a new one is routed as usual."
+		": switched off, deleted, signed out, taken out of the group, or pinned to another account. magpie doesn't move the conversation to another account, as the group is set to refuse it. Start a new conversation to go on; a new one is routed as usual."
 }
 
 // historyID is the hash of how a conversation's history begins: its turns
@@ -1011,6 +1011,12 @@ func affineAt(key, scope, mode string, rotate, spread, inOrder, hoursOver bool, 
 	case !had:
 		a.Why = "first"
 	case at < 0:
+		a.Why, a.pin = "gone", st.pin
+	case signedOutBehind(pl.order, at):
+		// its sign-in is gone (signed_out.go), and another can answer:
+		// it would only refuse the conversation, under Strict too, whose
+		// next turn ended at its 401 until the account was turned off by
+		// hand (gaubeebangeel on X)
 		a.Why, a.pin = "gone", st.pin
 	case mode == provider.AffinityStrict:
 		// whatever it is — resting, all but used up, past its cap
@@ -1437,7 +1443,8 @@ func busyBehind(order []Weighed, i int) bool {
 // restLast put it behind every such one, and spreading a conversation or
 // taking a turn never brings it forward past them.
 func lastBehind(order []Weighed, i int) bool {
-	return i > 0 && i < len(order) && order[i].CreditsLast && !order[0].CreditsLast
+	// and one signed out, behind them all, the same (signedOutBehind)
+	return i > 0 && i < len(order) && order[i].CreditsLast && !order[0].CreditsLast || signedOutBehind(order, i)
 }
 
 // withLead puts first, for a subagent's conversation nobody has answered

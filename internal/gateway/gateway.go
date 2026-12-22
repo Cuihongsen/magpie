@@ -1966,6 +1966,11 @@ func modelObject(e provider.Entry) map[string]any {
 	m := map[string]any{"id": e.ID, "object": "model", "type": "model", "created": 0, "created_at": "2025-01-01T00:00:00Z",
 		"owned_by": e.Provider.ID, "display_name": e.PlainName(), "reasoning": e.Thinks(), "supported_reasoning_levels": levels,
 		"reasoning_levels": flat}
+	// a routing group's description, the user's note on it (asterwyx on
+	// X); a caller the gateway is shared with has none (notesUntold)
+	if e.Note != "" {
+		m["description"] = e.Note
+	}
 	// the window, as the names clients read it by: a group's context
 	// (magpie group set … context=) included
 	if e.Context > 0 {
@@ -2776,6 +2781,9 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request) {
 			data = append(data, m)
 		}
 	}
+	// each named as it is shown, for clients that read name
+	// (models_named.go)
+	namedAsShown(data...)
 	// a caller the gateway is shared with is told each in the fields
 	// clients read alone (models_told.go)
 	toldModels(r, data...)
@@ -2817,6 +2825,7 @@ func (s *Server) model(w http.ResponseWriter, r *http.Request) {
 				// by the alias it asked by, which it keeps what it reads
 				// under
 				o := scienceObject(e, provider.LabelsFor(ScienceID, []provider.Entry{e})[0])
+				namedAsShown(o)
 				toldModels(r, o)
 				writeJSON(w, 200, o)
 				return
@@ -2825,6 +2834,7 @@ func (s *Server) model(w http.ResponseWriter, r *http.Request) {
 			if name, ok := access.Caller(r.Context()).AliasOf(e.ID); ok {
 				o["id"] = name
 			}
+			namedAsShown(o)
 			toldModels(r, o)
 			writeJSON(w, 200, o)
 			return
@@ -2834,6 +2844,7 @@ func (s *Server) model(w http.ResponseWriter, r *http.Request) {
 	if provider.BareModelIDs() {
 		if e, ok := provider.BareEntry(shown, id); ok {
 			o := pricedModelObject(r, e)
+			namedAsShown(o)
 			toldModels(r, o)
 			writeJSON(w, 200, o)
 			return
@@ -2844,6 +2855,7 @@ func (s *Server) model(w http.ResponseWriter, r *http.Request) {
 	// that looks a model up by the id it was given found none and took
 	// it for gone (hanzai on Discord)
 	if o, ok := otherKindModel(r, id); ok {
+		namedAsShown(o)
 		toldModels(r, o)
 		writeJSON(w, 200, o)
 		return
@@ -7227,6 +7239,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// the account's sign-in is gone, refused by Anthropic or not had
 		// by Claude Code: neither a pause nor a rest brings it back
 		signInLost := hw.failed() && failureOf(c, hw.code(), hw.errBody()) == failAuth
+		if last && signInLost && len(strictLeft) > 0 && hw.mayAskAgain() {
+			// the one a strict conversation is kept on is signed out: it
+			// can't answer the conversation however long it waits, so the
+			// others Strict left out are asked, as for a refusal, rather
+			// than the agent told its 401 at every turn (gaubeebangeel on
+			// X; signed_out.go)
+			cands, strictLeft = append(slices.Clip(cands), strictLeft...), nil
+			last = false
+		}
 		if !last && signInLost {
 			// no rest is told; it is passed over until it is signed in
 			// again (provider/claude_auth.go), and the next one is asked
@@ -9260,6 +9281,12 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		}
 	}
 	if err := p.Sign(ctx, req, to, body); err != nil {
+		if provider.SignedOut()(p) {
+			// it couldn't be signed for, and is marked signed out by
+			// that: answered as its sign-in's refusal, for the next
+			// member to be asked at once (signed_out.go)
+			return signedOutReply(req, err.Error()), nil
+		}
 		return nil, err
 	}
 	// a request to Zen's free tier is signed as OpenCode signs it: with
