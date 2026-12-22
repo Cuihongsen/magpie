@@ -2,6 +2,7 @@
 // kernel adds them to i18n.js's (magpie.strings).
 magpie.strings({
   zh: {
+    "Automatic color": "自动颜色",
     "Show the live routing": "展开实时路由",
     "Fold the live routing away": "收起实时路由",
     "The account whose quota renews soonest goes first.": "额度最早重置的账号先用。",
@@ -676,6 +677,7 @@ magpie.strings({
     "Its models' shared": "成员共有",
     "Agents are offered the levels every model has: {levels}.": "对 Agent 提供所有模型都有的档位：{levels}。",
     "Agents are offered the levels every model has.": "对 Agent 提供所有模型都有的档位。",
+    "Codex also gets Persistent, unless levels are named.": "Codex 另有持续，自定后不提供。",
     "Agents are offered these. A model without the level asked is sent the one it has nearest.": "向 Agent 提供这些档位。模型没有所选档位时按最接近的发送。",
     "Pick a level to offer, or leave them to its models": "请至少选一个档位，或改回成员共有",
     "As a turn begins, {name} is asked on System One once which of the intents the message is, and how hard the turn is when it picks the effort. An intent it is less sure of than Intent confidence, under Advanced, matches no rule. Its calls show in the usage as magpie’s own.": "每轮开始时通过 System One 问 {name} 一次消息意图；若由它选推理强度，同时问本轮难度。把握低于「高级」中「意图置信度」的意图不命中任何规则。其调用在用量中记为 magpie 自身的。",
@@ -1161,6 +1163,7 @@ magpie.strings({
     "Couldn't read the routing there: {error}": "读不到那边的路由：{error}",
   },
   "zh-TW": {
+    "Automatic color": "自動顏色",
     "Show the live routing": "展開即時路由",
     "Fold the live routing away": "收起即時路由",
     "The account whose quota renews soonest goes first.": "額度最早重置的帳號先用。",
@@ -1835,6 +1838,7 @@ magpie.strings({
     "Its models' shared": "成員共有",
     "Agents are offered the levels every model has: {levels}.": "對 Agent 提供所有模型都有的檔位：{levels}。",
     "Agents are offered the levels every model has.": "對 Agent 提供所有模型都有的檔位。",
+    "Codex also gets Persistent, unless levels are named.": "Codex 另有持續，自訂後不提供。",
     "Agents are offered these. A model without the level asked is sent the one it has nearest.": "向 Agent 提供這些檔位。模型沒有所選檔位時按最接近的傳送。",
     "Pick a level to offer, or leave them to its models": "請至少選一個檔位，或改回成員共有",
     "As a turn begins, {name} is asked on System One once which of the intents the message is, and how hard the turn is when it picks the effort. An intent it is less sure of than Intent confidence, under Advanced, matches no rule. Its calls show in the usage as magpie’s own.": "每輪開始時透過 System One 問 {name} 一次訊息意圖；若由它選推理強度，同時問本輪難度。把握低於「進階」中「意圖置信度」的意圖不命中任何規則。其呼叫在用量中記為 magpie 自身的。",
@@ -2320,6 +2324,7 @@ magpie.strings({
     "Couldn't read the routing there: {error}": "讀不到那邊的路由：{error}",
   },
   ja: {
+    "Automatic color": "自動の色",
     "Show the live routing": "ライブのルーティングを表示",
     "Fold the live routing away": "ライブのルーティングを折りたたむ",
     "The account whose quota renews soonest goes first.": "枠が最も早くリセットされるアカウントから使います。",
@@ -2992,6 +2997,7 @@ magpie.strings({
     "Its models' shared": "メンバー共通",
     "Agents are offered the levels every model has: {levels}.": "エージェントには、すべてのモデルにあるレベルを提示します：{levels}。",
     "Agents are offered the levels every model has.": "エージェントには、すべてのモデルにあるレベルを提示します。",
+    "Codex also gets Persistent, unless levels are named.": "Codex には持続も提示します（指定時は除く）。",
     "Agents are offered these. A model without the level asked is sent the one it has nearest.": "エージェントにはこれらを提示します。指定されたレベルがないモデルには、最も近いレベルで送ります。",
     "Pick a level to offer, or leave them to its models": "提示するレベルを選ぶか、モデルに任せてください",
     "As a turn begins, {name} is asked on System One once which of the intents the message is, and how hard the turn is when it picks the effort. An intent it is less sure of than Intent confidence, under Advanced, matches no rule. Its calls show in the usage as magpie’s own.": "ターンの開始時に、メッセージがどのインテントに当たるかと、推論レベルを選ぶ場合はターンの難しさを、System One で {name} に 1 回尋ねます。「詳細設定」の「インテントの確信度」より確信の低いインテントはどのルールにも一致しません。その呼び出しは使用量に magpie 自身のものとして表示されます。",
@@ -3479,6 +3485,7 @@ magpie.strings({
     "Couldn't read the routing there: {error}": "向こうのルーティングを読めませんでした：{error}",
   },
   de: {
+    "Automatic color": "Automatische Farbe",
     "Show the live routing": "Live-Weiterleitung anzeigen",
     "Fold the live routing away": "Live-Weiterleitung einklappen",
     "The account whose quota renews soonest goes first.": "Das Konto, dessen Kontingent sich am frühesten erneuert, kommt zuerst.",
@@ -4151,6 +4158,7 @@ magpie.strings({
     "Its models' shared": "Gemeinsame der Modelle",
     "Agents are offered the levels every model has: {levels}.": "Agenten werden die Stufen angeboten, die jedes Modell hat: {levels}.",
     "Agents are offered the levels every model has.": "Agenten werden die Stufen angeboten, die jedes Modell hat.",
+    "Codex also gets Persistent, unless levels are named.": "Codex erhält auch dauerhaft, außer bei benannten Stufen.",
     "Agents are offered these. A model without the level asked is sent the one it has nearest.": "Agenten werden diese angeboten. Ein Modell ohne die verlangte Stufe erhält seine nächstgelegene.",
     "Pick a level to offer, or leave them to its models": "Wählen Sie eine anzubietende Stufe oder überlassen Sie sie den Modellen",
     "As a turn begins, {name} is asked on System One once which of the intents the message is, and how hard the turn is when it picks the effort. An intent it is less sure of than Intent confidence, under Advanced, matches no rule. Its calls show in the usage as magpie’s own.": "Zu Beginn einer Runde wird {name} einmal über System One gefragt, welcher Absicht die Nachricht entspricht und, wenn es den Effort wählt, wie schwer die Runde ist. Eine Absicht, bei der es unsicherer ist als „Absichtssicherheit“ unter „Erweitert“, trifft auf keine Regel zu. Seine Aufrufe erscheinen in der Nutzung als eigene von magpie.",
@@ -4638,6 +4646,7 @@ magpie.strings({
     "Couldn't read the routing there: {error}": "Die Weiterleitung dort ließ sich nicht lesen: {error}",
   },
   ko: {
+    "Automatic color": "자동 색상",
     "Show the live routing": "실시간 라우팅 표시",
     "Fold the live routing away": "실시간 라우팅 접기",
     "The account whose quota renews soonest goes first.": "할당량이 가장 먼저 초기화되는 계정을 먼저 써요.",
@@ -5310,6 +5319,7 @@ magpie.strings({
     "Its models' shared": "모델 공통",
     "Agents are offered the levels every model has: {levels}.": "에이전트에는 모든 모델에 공통으로 있는 단계를 제공해요: {levels}.",
     "Agents are offered the levels every model has.": "에이전트에는 모든 모델에 공통으로 있는 단계를 제공해요.",
+    "Codex also gets Persistent, unless levels are named.": "Codex에는 지속도 제공해요(직접 지정 시 제외).",
     "Agents are offered these. A model without the level asked is sent the one it has nearest.": "에이전트에 이 단계들을 제공해요. 요청한 단계가 없는 모델에는 가장 가까운 단계로 보내요.",
     "Pick a level to offer, or leave them to its models": "제공할 단계를 고르거나, 모델 공통으로 두세요",
     "As a turn begins, {name} is asked on System One once which of the intents the message is, and how hard the turn is when it picks the effort. An intent it is less sure of than Intent confidence, under Advanced, matches no rule. Its calls show in the usage as magpie’s own.": "turn이 시작될 때 System One으로 {name}에 메시지가 어떤 의도인지 한 번 물어보고, effort도 고를 때는 turn의 난이도도 함께 물어봐요. 고급의 의도 확신도보다 확신이 낮은 의도는 어떤 규칙과도 일치하지 않아요. 이 호출은 사용량에 magpie 자체 호출로 표시돼요.",

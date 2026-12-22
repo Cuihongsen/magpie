@@ -8482,39 +8482,16 @@ function proxyLines(items, hint, foldKeys, { lineOf = proxyLine, own = (it) => !
     box.append(tail);
     return box;
   }
-  let q = null; // the filter's text while the whole list is open
-  let tools = null;
+  // the first few, and those with a value of their own; All N keys opens
+  // the whole list on a filter (keysopen.js), Show fewer clears it and
+  // comes back here
   const draw = () => {
-    for (const n of [...box.childNodes]) if (n !== tools && n !== tail) n.remove();
     const add = (n) => box.insertBefore(n, tail);
-    if (q === null) {
-      for (const it of items.filter((it, i) => i < KEYS_FIRST || own(it)).slice(0, KEYS_PAGE)) add(lineOf(it));
-      const more = el("button", "text acct-proxy-more", t("All {n} keys", { n: items.length }));
-      more.type = "button";
-      more.onclick = () => { q = ""; openTools(); draw(); tools.querySelector("input").focus(NO_SCROLL); };
-      add(more);
-      return;
-    }
-    const matched = items.filter((it) => keyMatches(it.info, q));
-    for (const it of matched.slice(0, KEYS_PAGE)) add(lineOf(it));
-    if (!matched.length) add(el("div", "hint acct-proxy-none", t("No key matches")));
-    else if (matched.length > KEYS_PAGE) add(el("div", "hint acct-proxy-rest", t("{n} more — type to narrow them down", { n: matched.length - KEYS_PAGE })));
-  };
-  const close = () => { q = null; tools?.remove(); tools = null; draw(); };
-  const openTools = () => {
-    tools = el("div", "acct-proxy-tools");
-    const f = input("", t("Filter {n} keys — name, key, off, resting…", { n: items.length }));
-    f.className = "acct-proxy-filter";
-    f.setAttribute("aria-label", f.placeholder);
-    // only the lines are drawn again: the filter stays in the page, so an
-    // IME's text never lands twice (#1055)
-    f.oninput = () => { q = f.value; draw(); };
-    f.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") { if (f.value) { f.value = ""; f.oninput(); } else close(); } };
-    const fewer = el("button", "text", t("Show fewer"));
-    fewer.type = "button";
-    fewer.onclick = close;
-    tools.append(f, fewer);
-    box.prepend(tools);
+    for (const it of items.filter((it, i) => i < KEYS_FIRST || own(it)).slice(0, KEYS_PAGE)) add(lineOf(it));
+    const more = el("button", "text acct-proxy-more", t("All {n} keys", { n: items.length }));
+    more.type = "button";
+    more.onclick = () => import("./keysopen.js").then(() => proxyLinesOpen(box, items, lineOf, tail, draw), statusErr);
+    add(more);
   };
   box.append(tail);
   draw();
@@ -9373,9 +9350,9 @@ function openModal(content, quiet) {
   const prevBody = fresh ? null : d.querySelector(".ebody");
   const top = prevBody?.scrollTop || 0;
   const wasHolds = !!prevBody?.classList.contains("holds");
-  // Model settings scrolls inside the body: keep its place.
-  const names = !fresh && d.querySelector(".mnames:not([hidden])");
-  const namesAt = names && { provider: names.dataset.provider, top: names.scrollTop };
+  // a part scrolled inside the body (Model settings' names, a long list of
+  // keys) keeps its place, found again by its data-keep
+  const kept = fresh ? [] : [...d.querySelectorAll("[data-keep]")].map((n) => [n.dataset.keep, n.scrollTop]);
   m.classList.remove("out");
   d.classList.remove("swap");
   if (!fresh && !quiet) { void d.offsetWidth; d.classList.add("swap"); } // content changed: a soft refresh, not a re-entrance
@@ -9426,8 +9403,7 @@ function openModal(content, quiet) {
   modalHold.copy = copy;
   const body = content.querySelector(":scope > .ebody");
   if (body) { body.scrollTop = top; if (wasHolds && body.scrollHeight > body.clientHeight + 1) body.classList.add("holds"); } // a re-render keeps the place
-  const nextNames = content.querySelector(".mnames:not([hidden])");
-  if (namesAt && nextNames?.dataset.provider === namesAt.provider) nextNames.scrollTop = namesAt.top;
+  for (const [k, top] of kept) { const n = content.querySelector(`[data-keep="${CSS.escape(k)}"]`); if (n) n.scrollTop = top; }
   if (fresh) {
     m.classList.remove("held");
     d.style.top = d.style.maxHeight = "";
@@ -11709,7 +11685,7 @@ function renderModels(p) {
   const box = el("div", "models");
   const chips = el("div", "mchips");
   const names = el("div", "mnames");
-  names.dataset.provider = p.id;
+  names.dataset.provider = names.dataset.keep = p.id;
   const q = p.models.length > 24 ? input("", t("filter {n} models…", { n: p.models.length })) : null;
   let showAll = false;
   // the chips are held to a few lines, scrolled within, and let out to
@@ -13510,6 +13486,9 @@ function arrangeAccountRows(list, p) {
     }
   };
   for (const row of rows) {
+    // arranged already: a list drawn a page at a time (keysopen.js) is
+    // arranged again for each page, and only the new rows are taken up
+    if (row.hasAttribute("role")) continue;
     row.tabIndex = 0;
     row.setAttribute("role", "group");
     row.setAttribute("aria-label", row.querySelector(".n").textContent + " · " + t("Drag to reorder · Alt+↑/↓ to move"));
@@ -13578,18 +13557,8 @@ function firstNoteOf(p, user) {
   return t("{user} is first in the order; {routing} still goes by each account's quota, so the order only settles ties. In order uses the first first.", { user: shownText(p, user), routing: t(byQuotaOf(p)) });
 }
 
-function putFirst(a, p, l) {
-  const own = subOf(a.agent)?.own, user = shownText(p, l.user), on = !l.paused && (l.active || l.on), gw = t("The gateway now uses {user} first", { user }), as = t("{agent} is now signed in as {user}", { agent: a.agentName, user });
-  // under Smart a new account renews last, so it waited for the others to
-  // run low while it read First (dugujie62 on Discord): first: true
-  // routes it In order
-  const note = p?.account && !p.routing ? t("Routing is now In order: requests go to {user} first", { user }) : byQuotaOf(p) && firstNoteOf(p, l.user);
-  if (keptLogin(p)) {
-    const ls = loginsInOrder(a, p);
-    return accountAction("provider/arrange", { id: p.id, accountOrder: [l.user, ...ls.filter((x) => x !== l).map((x) => x.user)], first: true }, note || gw);
-  }
-  return accountAction("login/switch", { agent: a.agent, user: l.user, first: true }, on && note ? (own ? "" : as + " ") + note : own ? gw : as);
-}
+// putFirst, in panelfirst.js with the panel's pick, which shares it
+const putFirstNow = (a, p, l) => import("./panelfirst.js").then(() => putFirst(a, p, l), statusErr);
 
 function renderAccounts(a, p) {
   const sub = subOf(a.agent);
@@ -13612,11 +13581,12 @@ function renderAccounts(a, p) {
   // kept signed in to one (#524): the first is the order's
   const kept = keptLogin(p);
   const firstUser = firstLogin(a, p);
-  const byQuota = byQuotaOf(p);
+  // magpie only switches the agent's own sign-in (Only switch): no order
+  const switchOnly = p?.switchOnly, byQuota = !switchOnly && byQuotaOf(p);
   const makeFirst = (l) => {
     const b = el("button", "text", t("Make first"));
     b.title = byQuota ? firstNoteOf(p, l.user) : p.isolated ? t("The gateway uses this account first") : t("The gateway uses this account first; {agent} stays signed in to {user}", { agent: a.agentName, user: shownText(p, kept) });
-    b.onclick = () => { b.classList.add("busy"); putFirst(a, p, l); };
+    b.onclick = () => { b.classList.add("busy"); putFirstNow(a, p, l); };
     return b;
   };
   // pausable while another is on (#263)
@@ -13751,17 +13721,19 @@ function renderAccounts(a, p) {
       // First beside any other account, on or off, as the other's Make
       // first says; In use alone (canlee886 on X: 使用中 beside 使用 read as
       // two other words for 首选 and 设为首选)
-      const using = el("span", "using", l.paused ? t("Paused") : back ? t("First for now") : ls[1] ? t("First") : t("In use"));
+      // Only switch its sign-in: there is no order, only the one it is on
+      // (the owner, 12-22: 正在使用此账号 beside 切换到此账号)
+      const using = el("span", "using", l.paused ? t("Paused") : switchOnly ? t(back ? "Using this account for now" : "Using this account") : back ? t("First for now") : ls[1] ? t("First") : t("In use"));
       if (back && !l.paused) using.title = t("{user} was nearly used up, so magpie signed {agent} in to this one; it goes back to {user} once that has room again", { user: shownText(p, back.user), agent: a.agentName });
       // By weight it is only the one signed in to: the weights share the
       // conversations out, not the order (Wing8Aqua on X read First as the
       // account used most); drawRouting tells it the routing picked now
-      else if (several && !l.paused) (list.onrouting = () => { const w = list.matches(".weighted"); using.textContent = t(w ? "Signed in" : "First"); w ? using.title = t("By weight, each new conversation goes to an account by its weight and stays there") : using.removeAttribute("title"); })();
+      else if (several && !l.paused && !switchOnly) (list.onrouting = () => { const w = list.matches(".weighted"); using.textContent = t(w ? "Signed in" : "First"); w ? using.title = t("By weight, each new conversation goes to an account by its weight and stays there") : using.removeAttribute("title"); })();
       line.append(using, rmInUse());
     } else {
       const forget = forgetOf(true);
       if (l === back) {
-        const again = el("span", "using", t("First again once it has room"));
+        const again = el("span", "using", t(switchOnly ? "Switched back once it has room" : "First again once it has room"));
         again.title = t("magpie signs {agent} back in to this account once it has room again", { agent: a.agentName }) + (a.agent === "codex" ? " " + t("To spend its credits first: ⋯ › Use credits › Before moving to another account.") : "");
         line.append(again);
       }
@@ -13787,9 +13759,9 @@ function renderAccounts(a, p) {
       } else {
         // off or on, it puts the account first (putFirst), so it says so;
         // its tick only turns it on beside the first
-        const use = el("button", "text", t("Make first"));
+        const use = el("button", "text", t(switchOnly ? "Switch to this account" : "Make first"));
         use.title = on && byQuota ? firstNoteOf(p, l.user) : sub?.own ? t("The gateway uses this account first") : t("Sign {agent} in to this account", { agent: a.agentName });
-        use.onclick = () => { use.classList.add("busy"); putFirst(a, p, l); };
+        use.onclick = () => { use.classList.add("busy"); putFirstNow(a, p, l); };
         line.append(forget, use);
       }
     }
@@ -15006,12 +14978,8 @@ function renderKeyAccounts(p) {
   // the weights of those on, for each one's share (#841)
   const weightOf = (k) => Math.max(k.weight || 0, 1);
   const weights = p.keyList.filter((k) => k.on).reduce((n, k) => n + weightOf(k), 0);
-  // a long list (361 on Discord: hundreds of keys) is folded: the first
-  // few, then All N keys, which opens on a filter and a page of rows
-  const fold = keyFold(p);
-  const folds = fold.folded ? keyFoldRows(p, fold) : { before: [], after: [] };
-  list.append(...folds.before);
-  for (const k of fold.shown) {
+  // one key's row; opened, keysopen.js draws more of them as it scrolls
+  const keyRow = (k) => {
     const row = el("div", "acc" + (k.on ? " in-use" : " off") + (k.id === justAdded ? " new" : ""));
     row.dataset.accountId = k.id;
     // the dot is the switch: every key ticked is in use
@@ -15113,8 +15081,16 @@ function renderKeyAccounts(p) {
     if (restLine) row.append(restLine);
     if (amBox) row.append(amBox), row.classList.add("with-am");
     keySpend(row, p, k);
-    list.append(row);
-  }
+    return row;
+  };
+  // a long list (361 on Discord: hundreds of keys) is folded: the first
+  // few, then All N keys, which opens on a filter over every key, in a box
+  // of their own that scrolls (rows), a page of rows at a time
+  const fold = keyFold(p);
+  const folds = fold.folded ? keyFoldRows(p, fold, keyRow) : { before: [], after: [] };
+  const rows = folds.rows || list;
+  list.append(...folds.before);
+  rows.append(...fold.shown.map(keyRow));
   list.append(...folds.after);
   if (addingKey?.id === p.id && addingKey.bulk) {
     // many keys at once (361 on Discord): pasted one a line, or separated
@@ -15220,33 +15196,24 @@ function renderKeyAccounts(p) {
     list.append(...keyRateField(p, "copyAllKeysRow"));
   }
   // rows folded away keep their places when the shown ones are dragged
-  if (fold.folded) list.accountOrder = p.keyList.map((k) => k.id);
-  arrangeAccountRows(list, p);
+  if (fold.folded) rows.accountOrder = p.keyList.map((k) => k.id);
+  arrangeAccountRows(rows, p);
   return list;
 }
 
 // keyFold: which of a provider's keys its list shows. Up to KEYS_FOLD all
 // of them; past that the first KEYS_FIRST, or, opened, those the filter
-// matches, KEYS_PAGE at most, so hundreds of rows are never drawn at once.
+// matches, KEYS_PAGE at first and a page more each time the list is
+// scrolled near its end (n, keysopen.js), so hundreds of rows are never
+// drawn at once and every one is reached by scrolling.
 const KEYS_FOLD = 8, KEYS_FIRST = 5, KEYS_PAGE = 50;
-let keysOpen = {}; // provider id → { q } while its whole list is open
+let keysOpen = {}; // provider id → { q, n } while its whole list is open
 function keyFold(p) {
   const all = p.keyList;
   if (all.length <= KEYS_FOLD) return { shown: all, folded: false };
   const open = keysOpen[p.id];
   if (!open) return { shown: all.slice(0, KEYS_FIRST), folded: true, open: false, matched: all };
-  const matched = all.filter((k) => keyMatches(k, open.q));
-  return { shown: matched.slice(0, KEYS_PAGE), folded: true, open: true, matched };
-}
-// keyMatches: a key the filter's words all find in its name, its masked
-// key, or what it is (off, resting, and why)
-function keyMatches(k, q) {
-  const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return true;
-  const resting = k.rest && !k.rest.notice && new Date(k.rest.until) > Date.now();
-  const text = [k.name, k.masked, k.on ? "" : "off " + t("turned off"),
-    resting ? "resting " + t("resting") + " " + keyFail(k.rest) + " " + t(keyFail(k.rest)) + " " + (k.rest.status || "") : ""].join(" ").toLowerCase();
-  return words.every((w) => text.includes(w));
+  return keysOpenFold(all, open);
 }
 // keyDead: a key the gateway is passing over for good reason, not a rate
 // limit that ends by itself: its sign-in refused, or its credit gone
@@ -15254,74 +15221,22 @@ function keyDead(k) {
   return !!k.rest && !k.rest.notice && (k.rest.why === "auth" || k.rest.why === "credit") && new Date(k.rest.until) > Date.now();
 }
 // keyFoldRows: under the rows a folded list shows, All N keys; opened,
-// above them the filter and removing many at once, and under them how many
-// more the filter holds back
-function keyFoldRows(p, fold) {
+// above them the filter and removing many at once, the rows scrolling in a
+// box of their own (keysopen.js, loaded by All N keys)
+function keyFoldRows(p, fold, keyRow) {
+  if (fold.open) return keysOpenRows(p, fold, keyRow);
   const all = p.keyList;
   const toggle = (control, open) => import("./keyfold.js").then((module) => module.toggleKeyFold(p, control, open), statusErr);
-  if (!fold.open) {
-    const more = el("button", "acc keys-more");
-    more.dataset.provider = p.id;
-    const ic = el("span", "dot");
-    ic.append(svg(CHEV, 10, 1.8));
-    const on = all.filter((k) => k.on).length, dead = all.filter(keyDead).length;
-    more.append(ic, el("span", "n", t("All {n} keys", { n: all.length })),
-      el("span", "plan", [t("{n} in use", { n: on }), dead ? t("{n} failing", { n: dead }) : ""].filter(Boolean).join(" · ")));
-    more.onclick = () => {
-      keysOpen[p.id] = { q: "" };
-      if (modalHold.at === more) modalHold.at = null;
-      renderProviders();
-      focusKeyFilter(p.id);
-    };
-    return { before: [], after: [more] };
-  }
-  const after = [];
-  const bar = el("div", "keys-tools");
-  bar.dataset.provider = p.id;
-  const q = input(keysOpen[p.id].q, t("Filter {n} keys — name, key, off, resting…", { n: all.length }));
-  q.className = "keys-filter";
-  q.dataset.provider = p.id;
-  q.setAttribute("aria-label", q.placeholder);
-  // typing redraws the keys list around the filter, which stays in the
-  // page: taken out and put back, an IME's text lands twice (#1055)
-  q.oninput = () => {
-    keysOpen[p.id].q = q.value;
-    const list = q.closest(".accts.keys"), fresh = renderKeyAccounts(p);
-    const fbar = fresh.querySelector(".keys-tools"), fq = fbar?.querySelector(".keys-filter");
-    if (!list || !fq) { renderProviders(); return; }
-    replaceKeeping(bar, [...fbar.childNodes].map((n) => n === fq ? q : n));
-    list.className = fresh.className;
-    replaceKeeping(list, [...fresh.childNodes].map((n) => n === fbar ? bar : n));
-  };
-  q.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") { if (q.value) q.oninput(q.value = ""); else toggle(q, false); } };
-  const count = el("span", "hint keys-count", fold.matched.length === all.length ? t("{n} keys", { n: all.length }) : t("{n} of {m} keys", { n: fold.matched.length, m: all.length }));
-  const fewer = el("button", "text", t("Show fewer"));
-  fewer.onclick = () => toggle(fewer, false);
-  bar.append(q, count, el("span", "grow"));
-  // removing many at once: those turned off, those failing for good, or
-  // those the filter matches; the confirmation names them before they go
-  const removeMany = (label, keys) => {
-    if (!keys.length || keys.length === all.length) return null;
-    const b = el("button", "text keys-remove", label);
-    b.onclick = async () => {
-      if (!await confirmRemoval(keys.map((k) => keyShown(k)).join(", "),
-        "This account or key will stop being used for requests. You will need to add it again to use it.")) return;
-      b.classList.add("busy");
-      accountAction("keys/remove-many", { id: p.id, refs: keys.map((k) => k.id) }, t("{n} keys removed", { n: keys.length }));
-    };
-    return b;
-  };
-  const off = all.filter((k) => !k.on), dead = all.filter(keyDead);
-  const typed = String(keysOpen[p.id].q || "").trim() !== "";
-  for (const b of [
-    removeMany(t("Remove {n} turned off", { n: off.length }), off),
-    removeMany(t("Remove {n} failing", { n: dead.length }), dead),
-    typed ? removeMany(t("Remove the {n} matching", { n: fold.matched.length }), fold.matched) : null,
-  ]) if (b) bar.append(b);
-  bar.append(fewer);
-  if (!fold.matched.length) after.push(el("div", "hint keys-none", t("No key matches")));
-  else if (fold.matched.length > fold.shown.length) after.push(el("div", "hint keys-rest", t("{n} more — type to narrow them down", { n: fold.matched.length - fold.shown.length })));
-  return { before: [bar], after };
+  const more = el("button", "acc keys-more");
+  more.dataset.provider = p.id;
+  const ic = el("span", "dot");
+  ic.append(svg(CHEV, 10, 1.8));
+  const on = all.filter((k) => k.on).length, dead = all.filter(keyDead).length;
+  more.append(ic, el("span", "n", t("All {n} keys", { n: all.length })),
+    el("span", "plan", [t("{n} in use", { n: on }), dead ? t("{n} failing", { n: dead }) : ""].filter(Boolean).join(" · ")));
+  more.onclick = () => toggle(more, true);
+  return { before: [], after: [more] };
+
 }
 
 // splitKeys is the keys in text pasted at once, as provider.SplitKeys
@@ -22401,6 +22316,8 @@ async function show(v) {
   if (v === "settings") $("#prefs").setAttribute("aria-current", "page"); else $("#prefs").removeAttribute("aria-current");
   navSubs();
   for (const id of ["agents", "providers", "plugins", "settings", ...magpie.pages()]) $("#view-" + id).hidden = v !== id;
+  // the room in the title bar, on the page's head too (app.js tools)
+  if (mode === "window" && sideNav()) self.sideTools?.();
   // back to where the reader was in it, and again once it has what it loads
   const back = () => backAfterLoad($("#view-" + v));
   requestAnimationFrame(back);
@@ -22906,6 +22823,7 @@ function layoutNav() {
   $("#crumb").hidden = !on;
   if (on) {
     side.addEventListener("pointerover", () => import("./navlamp.js").catch(() => {}), { once: true });
+    import("./navglide.js").catch(() => {});
     side.querySelector(".side-top").append(btn, brand);
     side.querySelector(".side-scroll").append(nav);
     side.querySelector(".side-foot").prepend(prefs);
@@ -23142,7 +23060,7 @@ function navSubGlide(box, row) {
 // the open page's row is marked by one shape too (.nav-top-hl), sent on a
 // spring; a press that changes its mind turns it with the speed it has
 var NAV_SPRING = { response: 0.42, damping: 0.84 }; // seconds, fraction: SwiftUI's terms
-var navTop = { row: null, y: 0, h: 0, vy: 0, vh: 0, at: 0, raf: 0, seen: false };
+var navTop = { row: null, y: 0, h: 0, vy: 0, vh: 0, raf: 0, plan: null, seen: false };
 const navTopOn = () => $("#nav")?.querySelector("button[data-view].on") || null;
 function navTopHl() {
   const nav = $("#nav");
@@ -23161,8 +23079,13 @@ function navTopDraw(hl) {
   hl.style.height = navTop.h + "px";
 }
 function navTopPut(hl, row) {
+  navTopHalt();
   Object.assign(navTop, { y: row.offsetTop, h: row.offsetHeight, vy: 0, vh: 0 });
   navTopDraw(hl);
+}
+function navTopHalt() {
+  for (const a of navTop.plan?.runs || []) a.cancel();
+  navTop.plan = null;
 }
 // navTopGo sends the shape to row, still unless glide
 function navTopGo(row, glide) {
@@ -23173,7 +23096,7 @@ function navTopGo(row, glide) {
   // the same row at rest, or the window opening: put there, not sent
   if (to && ((to === navTop.row && !navTop.raf) || !navTop.seen)) glide = false;
   navTop.row = to;
-  if (!to) { cancelAnimationFrame(navTop.raf); navTop.raf = 0; hl.hidden = true; return; }
+  if (!to) { cancelAnimationFrame(navTop.raf); navTop.raf = 0; navTopHalt(); hl.hidden = true; return; }
   const appearing = hl.hidden;
   hl.hidden = false;
   if (!navTop.seen) requestAnimationFrame(() => requestAnimationFrame(() => { navTop.seen = !hl.hidden; }));
@@ -23185,7 +23108,12 @@ function navTopGo(row, glide) {
     if (appearing && glide && !navCalm()) hl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: NAV_EASE });
     return;
   }
-  if (!navTop.raf) { navTop.at = performance.now(); navTop.raf = requestAnimationFrame(navTopStep); }
+  // on its way there already; sent by navglide.js (layoutNav brings it
+  // in), or put there until it has come
+  if (navTop.raf && navTop.plan?.row === to) return;
+  if (!self.navTopSend) return navTopPut(hl, to);
+  navTopSend(hl, to);
+  if (!navTop.raf) navTop.raf = requestAnimationFrame(navTopStep);
 }
 // where row comes to rest once a list above it has folded (小李 on Discord):
 // one folding, or the open page's, which folds when row is picked; aimed
@@ -23199,28 +23127,23 @@ function navTopLands(row) {
   }
   return y;
 }
+// on the way until the spring has run and nothing above the row still
+// folds or is yet to fold; then put on the row, or sent the last of the way
+// where the row came to rest a little off where the fold was to leave it.
+// Reads no layout before the spring has run
 function navTopStep(now) {
   const nav = $("#nav"), hl = nav?.querySelector(":scope > .nav-top-hl"), row = navTop.row;
-  if (!hl || !row?.isConnected) { navTop.raf = 0; return; }
-  const dt = Math.min(1 / 30, Math.max(0, (now - navTop.at) / 1000));
-  navTop.at = now;
-  const k = (2 * Math.PI / NAV_SPRING.response) ** 2, c = 4 * Math.PI * NAV_SPRING.damping / NAV_SPRING.response;
-  const ty = navTopLands(row), th = row.offsetHeight;
-  // a few small steps a frame keep the spring true at any frame rate
-  for (let i = 0, d = dt / 4; i < 4; i++) {
-    navTop.vy += (k * (ty - navTop.y) - c * navTop.vy) * d;
-    navTop.y += navTop.vy * d;
-    navTop.vh += (k * (th - navTop.h) - c * navTop.vh) * d;
-    navTop.h += navTop.vh * d;
-  }
-  const still = Math.abs(ty - navTop.y) < 0.25 && Math.abs(navTop.vy) < 4 && Math.abs(th - navTop.h) < 0.25 && Math.abs(navTop.vh) < 4;
-  // at rest once there, and nothing above it still folding or yet to fold
-  if (still && ty === row.offsetTop && !nav.querySelector(".nav-sub.moving, .nav-sub.leaving")) {
+  if (!hl || !row?.isConnected) { navTopHalt(); navTop.raf = 0; return; }
+  if (now >= (navTop.plan?.end || 0) && !nav.querySelector(".nav-sub.moving, .nav-sub.leaving") && navTopLands(row) === row.offsetTop) {
+    if (navTop.plan && self.navTopSend && Math.abs(navTop.y - row.offsetTop) > 0.5) {
+      navTopSend(hl, row);
+      navTop.raf = requestAnimationFrame(navTopStep);
+      return;
+    }
     navTopPut(hl, row);
     navTop.raf = 0;
     return;
   }
-  navTopDraw(hl);
   navTop.raf = requestAnimationFrame(navTopStep);
 }
 function navSubEnter(box) {
@@ -23354,14 +23277,28 @@ if (mode === "window") {
   // measured on the next frame, not inside the observer's callback, which
   // would ask for a second layout of the same frame
   let toolsAt = 0;
+  // the heads app.css puts up in the title bar, which read the room
+  const TOOLS_UP = "#view-library .lib-head, #view-plugins .pm-head, #view-settings .set-head, #view-agents > .ag-head, .view .afloat";
+  // the room last measured, put at once on a head that has just come up,
+  // so its first frame isn't at the stylesheet's fallback
+  const roomAt = {};
+  const putRoom = (e) => { for (const k in roomAt) if (e.style.getPropertyValue(k) !== roomAt[k]) e.style.setProperty(k, roomAt[k]); };
   const tools = () => {
+    for (const e of $$(TOOLS_UP)) putRoom(e);
     if (toolsAt) return;
     toolsAt = requestAnimationFrame(() => {
       toolsAt = 0;
       const top = $(".top"), crumb = $("#crumb"), a = $(".actions").getBoundingClientRect();
-      const st = document.documentElement.style, body = document.body;
-      const set = (k, v) => { if (st.getPropertyValue(k) !== v) st.setProperty(k, v); };
-      set("--top-h", top.offsetHeight + "px");
+      const body = document.body, root = document.documentElement.style;
+      // the room is written on what reads it, the title and the heads up in
+      // the bar, not on <html>: a value there is every element's, so each
+      // page's own title width restyled the whole open page a second time
+      // on every switch, Routing's ~12ms (jimlee0824v2 on X). The bar's
+      // height, read by dialogs too, stays there; it changes with the zoom
+      const room = [crumb, ...$$(TOOLS_UP)];
+      const set = (k, v) => { roomAt[k] = v; for (const e of room) if (e.style.getPropertyValue(k) !== v) e.style.setProperty(k, v); };
+      const h = top.offsetHeight + "px";
+      if (root.getPropertyValue("--top-h") !== h) root.setProperty("--top-h", h);
       set("--tools-r", Math.ceil(innerWidth - a.left + 8) + "px");
       // the room the title and the tools share (#2625): the title whole and
       // the tools with their words; else the tools as icons; else the title

@@ -389,6 +389,7 @@ magpie provider key deepseek sk-…       # replace the key
 pbpaste | magpie provider key deepseek -   # read it from stdin, out of the shell's history (--stdin too; add takes - as well)
 magpie provider rm deepseek
 magpie provider budget deepseek day 5    # past $5 a day (week, month; ¥140 in yuan; off) routing passes it over
+magpie provider budget deepseek day 100m tokens  # past 100M tokens a day, from any agent or key (--cache-reads; tokens off)
 magpie models                           # the catalog agents see
 magpie models infinitary                # what one agent is shown, and the address magpie writes it
 magpie claude deepseek/deepseek-chat    # use it
@@ -748,14 +749,16 @@ sharing is on. Create a named key for each client and copy it from its row.
 To move from another gateway without touching its clients, enter the key they
 already send in **Your own key (optional)** (8–256 characters, no spaces, not
 starting with `sk-magpie-`, unlike any other key); left empty, magpie makes
-one. The list shows only its last four characters, and it is counted,
+one. A value that is one of your providers' API keys is taken only after you
+confirm it, since whoever has the gateway key can then use that provider's
+account directly, without magpie. The list shows only its last four characters, and it is counted,
 limited and restricted as any other key, from this computer too.
 Rename, disable, rotate or remove keys independently; rotation and removal
 ask for confirmation. Rotation keeps the name, enabled state, limits and usage
 history; other keys are unchanged. Its dialog takes an optional value of
 your own, checked as a new key's is (8–256 printable ASCII characters, no
-spaces, not starting with `sk-magpie-`, no other gateway key's and none of
-your providers' API keys); left empty, magpie makes one. While sharing is on, **Gateway → Connect**
+spaces, not starting with `sk-magpie-`, no other gateway key's, and one of
+your providers' API keys only once confirmed); left empty, magpie makes one. While sharing is on, **Gateway → Connect**
 offers loopback and shared addresses, plus enabled gateway keys, for all
 connection examples. With sharing off, Connect keeps the original **API key**
 field and local `magpie` token, without a gateway-key picker. Its arbitrary
@@ -1611,7 +1614,9 @@ starts with `claude-` is asked on Anthropic's Messages API in your project
 `:rawPredict` for one answer whole, `count-tokens:rawPredict` for Claude
 Code's token counts), as Claude Code asks it with `CLAUDE_CODE_USE_VERTEX`.
 Every agent can use it, whatever API it speaks. `global` lists the current
-models under the ids Claude Code gives them for Vertex AI; an older one goes
+models under the ids Claude Code gives them for Vertex AI, and a newer one
+once models.dev's `google-vertex` entry has it (Claude Opus 5.6 and Sonnet 5.6
+as `claude-opus-5-6` and `claude-sonnet-5-6`); an older one goes
 under Vertex's id with its date, such as `claude-sonnet-4-5@20250929`, typed
 in as any model is. At another location (`us-east5`, `europe-west1`), type in
 the Claude models it serves. Turn each Claude model on in Model Garden first,

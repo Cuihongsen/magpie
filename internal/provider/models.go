@@ -4061,6 +4061,13 @@ func tariffOf(s settings.Settings, p Provider, known bool, model string) (catalo
 		// hours: the user's is the off-peak one, as its list price is, so
 		// setting one keeps the split (treeman on Discord)
 		pr.Peak = p.PeakOf(model)
+		// a key's own rate (KeyPriceRates) bills against it too: one
+		// price for the model can't be what two keys at 0.08 and 0.15
+		// both pay (cxzlw on Discord); the provider's rate leaves it as
+		// set
+		if p.ownKeyRate > 0 {
+			pr = pr.Times(p.ownKeyRate)
+		}
 		return pr, true
 	}
 	if !known {
@@ -4484,9 +4491,10 @@ func grokBuildBase(l string) (string, bool) {
 // agyGeminiNames are Antigravity's ids of Gemini models whose Gemini API
 // id names no generation, by that id. yapechan on Discord: Usage showed
 // gemini-4-helium with tokens and no cost. Antigravity lists it beside
-// gemini-4-hydrogen and gemini-4-neon; Google's Gemini API, and models.dev's
-// google and google-vertex entries, name it gemini-helium (released
-// 2026-12-18, $1.50 in, $7.50 out, $0.075 cached, as Gemini 4 Hydrogen).
+// gemini-4-hydrogen and gemini-4-neon; Google's Gemini API and Vertex AI,
+// and models.dev's google entry, name it gemini-helium (released
+// 2026-12-18, $1.50 in, $7.50 out, $0.075 cached, as Gemini 4 Hydrogen;
+// models.dev's google-vertex entry had no Helium on 12-22).
 var agyGeminiNames = map[string]string{
 	"gemini-4-helium": "gemini-helium",
 }
@@ -4746,6 +4754,11 @@ type Entry struct {
 	// Shared are a group's levels its members have in common: its Efforts,
 	// unless the group names its own (Group.Levels).
 	Shared []string `json:"-"`
+	// LevelsNamed is set on a routing group whose levels the user named
+	// (Group.Levels): its Efforts are theirs, which Codex isn't offered
+	// Persistent beside, nor Ultra unless max is among them (codexcat's
+	// ultraHere and persistentHere), as the group's own list isn't
+	LevelsNamed bool `json:"-"`
 	// Reasoning is set on a model that thinks, levels or not: one with a
 	// thinking switch alone has it and no Efforts (a group's: a member
 	// thinks).
