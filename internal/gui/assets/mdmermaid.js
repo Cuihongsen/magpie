@@ -9,15 +9,33 @@
 // The drawing is shown as a picture, an <img> of its SVG: whatever a README
 // writes, nothing in it runs, links or asks for anything. A block Mermaid
 // can't read keeps its source, as written.
-let mermaid = null;
+// Mermaid draws in a frame of its own, out of sight, whose policy lets it
+// run Mermaid and nothing else: no picture, style sheet, font or request
+// leaves it. Drawn in the window itself, a README asked other hosts for
+// pictures while it was drawn (one of the window's own requests, so the
+// host learned who read it and when): a label's <img> once a %%{init}%%
+// turned htmlLabels back on, an @{ img: "…" } shape (Mermaid's own
+// new Image()), and a themeCSS url(). The README itself shows no pictures
+// for that reason (pluginmd.js).
+let mermaid = null, frame = null;
 function load() {
   mermaid ||= new Promise((ok, no) => {
-    const s = document.createElement("script");
-    s.src = "vendor/mermaid/mermaid.min.js";
-    s.onload = () => (window.mermaid?.render ? ok(window.mermaid) : no(new Error("mermaid did not load")));
-    s.onerror = () => no(new Error("mermaid did not load"));
-    document.head.append(s);
-  }).catch((e) => { mermaid = null; throw e; });
+    const nonce = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const src = new URL("vendor/mermaid/mermaid.min.js", document.baseURI).href;
+    frame = document.createElement("iframe");
+    frame.className = "pm-mermaid-frame";
+    frame.setAttribute("aria-hidden", "true");
+    frame.tabIndex = -1;
+    // drawn at a page's size, so Mermaid measures its words as the window would
+    frame.style.cssText = "position:fixed;left:-10000px;top:0;width:1600px;height:1200px;border:0;visibility:hidden;pointer-events:none";
+    frame.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'"><body><script nonce="${nonce}" src="${src.replace(/[&"<>]/g, (c) => "&#" + c.charCodeAt(0) + ";")}"></script></body>`;
+    frame.onload = () => {
+      let mm = null;
+      try { mm = frame.contentWindow.mermaid; } catch {}
+      mm?.render ? ok(mm) : no(new Error("mermaid did not load"));
+    };
+    document.body.append(frame);
+  }).catch((e) => { frame?.remove(); frame = null; mermaid = null; throw e; });
   return mermaid;
 }
 
@@ -80,13 +98,25 @@ function picture(svg) {
   return img;
 }
 
+// placed waits, a while, for root to be put in the page: a README is made
+// before it is shown, and plugins.js puts it in only once its card's bounce
+// has ended. With motion on, the diagrams waited for nothing and were
+// never drawn (only reduced motion showed them).
+async function placed(root) {
+  for (const end = performance.now() + 30000; !root.isConnected; await new Promise((r) => setTimeout(r, 50))) {
+    if (performance.now() > end) return false;
+  }
+  return true;
+}
+
 let n = 0;
 // mdMermaid draws root's diagrams one at a time, giving the window back
-// between them; it stops once root is gone
+// between them, once root is in the page; it stops once root is gone
 window.mdMermaid = async function (root) {
   const blocks = [...root.querySelectorAll("pre.pm-mermaid")];
   if (!blocks.length) return;
-  const mm = await load();
+  const [mm, there] = await Promise.all([load(), placed(root)]);
+  if (!there) return;
   mm.initialize({
     startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true,
     theme: "base", themeVariables: theme(root), htmlLabels: false, flowchart: { htmlLabels: false },
@@ -106,8 +136,9 @@ window.mdMermaid = async function (root) {
       pre.replaceWith(fig);
     } catch {
       // kept as written; Mermaid leaves its half-drawn box behind
-      document.getElementById("d" + id)?.remove();
-      document.getElementById(id)?.remove();
+      const doc = frame?.contentDocument;
+      doc?.getElementById("d" + id)?.remove();
+      doc?.getElementById(id)?.remove();
     }
     await new Promise((r) => setTimeout(r));
   }
