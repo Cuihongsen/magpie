@@ -10371,7 +10371,7 @@ function drawEditor(p, presetID) {
   const addressOf = (k) => (draft[k] ?? (isNew && pr ? pr[k] : "")) || "";
   const addresses = () => ["chat", "responses", "anthropic", "gemini", "decide", "decisions"].map(addressOf);
   // the Decisions URL, its row in decisionsurl.js (provider.TakesDecisions, #5749)
-  if (p ? p.takesDecisions : pr?.id === "openai") { const at = new Comment(), of = draft; advIn.append(at); import("./decisionsurl.js").then(() => draft === of && decisionsRow(draft, p, at, addressOf("chat")), statusErr); }
+  if (p ? p.takesDecisions : pr?.id === "openai") { const at = new Comment(), of = draft; advIn.append(at); import("./decisionsurl.js").then(() => draft === of && decisionsRow(draft, p, at, addressOf("chat"), () => refreshEndpoints()), statusErr); }
   // another magpie masks by its own Settings (CrazyMouse_TT on X)
   const remote = (p?.preset || pr?.id) === "remote-magpie";
   advIn.append(...unmaskRow(t(remote ? "The other magpie gets requests as written and masks them by its own Settings › Privacy & Security. Off, they are masked here first." : "For a model running on this computer or your local network: secrets, personal data and your masked words go to it as written. Leave it off for a local relay or proxy that passes requests on to a vendor."), () => remote ? [] : addresses()));
@@ -10659,6 +10659,8 @@ function drawEditor(p, presetID) {
         for (const x of row) x.hidden = !src.gemini;
       }
       Object.assign(src, address && movedURLs(draft));
+      // its Decisions API, tested with them (new_niu_ma on X; decisionsurl.js)
+      self.decisionsAt?.(draft, p, src);
       // its Test asks the form as it stands before a Save too (formtests.js)
       ebox.replaceChildren(renderEndpoints(p || { id: "" }, src));
     };
@@ -11211,6 +11213,9 @@ function renderEndpoints(p, src) {
   const eps = el("div", "eps");
   const slots = {};
   const urls = src || {};
+  // an OpenAI key's Decisions API too, tested with the others (new_niu_ma
+  // on X): its row is added to PROTOS by decisionsurl.js, which an editor
+  // with one loads
   for (const [proto, label, hint] of PROTOS) {
     if (!urls[proto]) continue;
     const e = el("div", "ep");
@@ -11339,24 +11344,7 @@ function detectAPIs(p, base, use) {
   const out = el("div", "eps detect-out");
   out.hidden = true;
   box.append(row, out);
-  // the APIs by row: each one's URL and how it answered
-  const byAPI = (results) => {
-    for (const x of results) {
-      const e = el("div", "ep");
-      e.dataset.api = x.protocol;
-      const [, label, hint] = PROTOS.find(([k]) => k === x.protocol) || [x.protocol, x.protocol, ""];
-      const pl = el("span", "pl", label);
-      pl.title = t(hint);
-      const res = el("span", "res " + (x.ok ? "ok" : "bad"));
-      res.append(svg(x.ok ? CHECK : CROSS, 10, 2));
-      const why = testSaid(x);
-      res.append(el("span", "", x.ok ? ledTook(x.ms) : why));
-      res.title = (x.model ? t("model {model}", { model: x.model }) : "") + (x.ok ? "" : "\n" + why);
-      e.append(pl, el("code", "", x.base || "—"), res);
-      if (!x.ok) e.append(copyBtn(why, t("Error")));
-      out.append(e);
-    }
-  };
+
   // what is missing, or what went wrong, said here under the buttons
   // rather than in the toast at the top (#1545)
   const say = (msg, kind) => { out.hidden = false; out.replaceChildren(el("span", "hint detect-say " + kind, msg)); };
@@ -11387,6 +11375,8 @@ function detectAPIs(p, base, use) {
       if (!p && draft.copyOf) Object.assign(body, { new: true, copyOf: draft.copyOf });
       for (const k of ["chat", "responses", "anthropic", "gemini"]) if (body[k] === typedBase) body[k] = "";
       const r = await api("provider/detect", body);
+      // its rows drawn in formtests.js (detectRows)
+      await import("./formtests.js");
       out.replaceChildren();
       return r;
     } catch (e) { say(e.message, "err"); return null; }
@@ -11397,7 +11387,7 @@ function detectAPIs(p, base, use) {
     // no model typed: one of those the form has picked, else the vendor's
     const r = await ask(go, m ? { model: m } : { model: "", picked: picked().slice(0, DETECT_MAX) });
     if (!r) return;
-    byAPI(r.results);
+    detectRows(out, r.results);
     const ok = r.results.filter((x) => x.ok);
     const acts = el("div", "detect-acts");
     if (!ok.length) acts.append(noneAnswered());
@@ -11442,7 +11432,7 @@ function detectAPIs(p, base, use) {
     if (!ids.length) { say(t("Pick models first, or type one and press Detect APIs"), "warn"); return; }
     const r = await ask(each, { detectModels: ids });
     if (!r) return;
-    byAPI(r.results);
+    detectRows(out, r.results);
     // the APIs asked: those with a URL
     const asked = r.results.filter((x) => x.base).map((x) => x.protocol);
     const grid = el("div", "detect-grid");
@@ -12510,7 +12500,7 @@ const ROUTINGS = [
   // picked as Use before expiry picks, kept as Until used up keeps
   // (guhailin3 on X; routes.PaceDrain)
   ["pace-drain", "Before expiry, one by one", "Requests go to the subscription with the most left per hour until it is lost, as Use before expiry picks, and stay on it until it is used up or fails; then the next is picked the same way."],
-  ["rotate", "In turn", "Each message you send goes to the next one, round the list; the agent's tool calls for it stay on the same one. A move costs some prompt cache; with Stays on Session, a whole conversation stays on one instead."],
+  ["rotate", "In turn", "Each message you send goes to the next one, round the list; its tool calls stay on the same one. A move costs some prompt cache, so with Stays on Auto a DeepSeek conversation stays while DeepSeek has it cached; on Session, every conversation stays."],
   ["usage", "Least used first", "Each request goes to the one used least: a subscription by the share of its allowance used, a key by the tokens it served in the last hours."],
   ["pace", "Use before expiry", "Each request goes to the subscription with the most left per hour until it is lost, at its reset or as credits expire, counting no more than its five hours still let through before they renew; one at 90% of its five hours waits until the others can't answer, a week at 90% is still spent before its reset. A key goes by the tokens it served in the last hours."],
   ["weight", "By weight", "Requests spread over the keys or accounts by the weight set beside each: one weighing 3 takes three requests for every one weighing 1 takes, evenly over a few requests. One that fails is passed over while it rests, and the others share its requests; a conversation stays with it as Stays says."],
@@ -12524,7 +12514,7 @@ const drawRotFig = (b, on, a) => (b.hidden = !on) ? b.replaceChildren() : (drawR
 // (plugins/rotation): off, their options leave the page (data-feature),
 // and Smart is left — one in use keeps it on. A group's own ones are
 // added by the routing plugin (routing/client.js GROUP_ROUTE_OPTS).
-const ROTATION = new Set(["order", "drain", "pace-drain", "rotate", "usage", "pace", "weight", "free", "fast"]);
+const ROTATION = new Set(ROUTINGS.map((r) => r[0]).filter(Boolean));
 // jsRoutings: the routings JS gateway plugins serve now ("<plugin>/<name>",
 // plugins/middleware's: the state's jsRoutings, which the Routing and
 // Plugins pages' own reads bring up to date too), and saved, a routing
