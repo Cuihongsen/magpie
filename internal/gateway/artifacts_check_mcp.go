@@ -406,6 +406,17 @@ func artifactPreviewHandler(art *artifact.Artifact, v *artifact.Version, theme s
 			w.Write(artifact.WithRuntime(b, rt))
 			return
 		}
+		if !page && artifact.IsTranspilableScript(p) && r.URL.Query().Get("raw") != "1" {
+			f, err := os.Open(where)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			defer f.Close()
+			if serveCompiledScript(w, r, p, f) {
+				return
+			}
+		}
 		http.ServeFile(w, r, where)
 	}), home, nil
 }

@@ -491,6 +491,19 @@ talks to it as it talks to `-p`: stream-json in and out. The helper:
   taking out any invisible character, so such a message goes without its
   format characters (`heldBare`, `noFormat`). C1 controls go too, and
   U+2028 and U+2029 become line breaks;
+- is given the caller's message as text only
+  ([claude_words.go](../../internal/gateway/claude_words.go)): the request
+  Claude Code makes holds what the caller sent, and nothing is added to
+  it. The first message, a later one and words queued beside tool results
+  (`subscriptionRun.queue`) all pass through `callerWords`, for every
+  caller alike, one on this computer or not. A `-p` run has the words as
+  the caller wrote them: a rule in its settings sees to it
+  (`textOnlyRule`), from the oldest Claude Code it was measured on
+  (`textRuleFrom`); an older one, one in WSL and one of unknown version
+  have `callerWords` too. The interactive mode can't have the rule, which
+  would refuse the images it pastes as files. A new place that tells
+  Claude Code a caller's words passes them through `run.words`
+  (`TestClaudeRunToldTextOnly`);
 - types a message's words in parts (`parts`, `typeText`), each a
   bracketed paste Claude Code takes as typed: at most 780 UTF-16 units (a
   tab counts four), two line breaks and 1000 bytes with its marks. Claude
@@ -1532,7 +1545,8 @@ that can't load its session does): a new Claude Code told the whole
 conversation waits on the same thing, and the turn was answered 502 after
 twice 45s (sowhynot). `TestClaudeTUINoPromptNotTriedAgain` holds both.
 A Claude Code that drew nothing in that time (0 bytes read) is said with
-what it runs meanwhile, from `ps` (`undrawn`, macOS and Linux): its
+what it runs meanwhile, asked of the kernel (`undrawn`, macOS and Linux;
+not of `ps`, whose answer can come after the caller is gone, #11233): its
 Keychain read of its sign-in, `security find-generic-password`, has no
 time limit in Claude Code, and one held by a Keychain window or a locked
 keychain is named with what to do; any other command is named by its

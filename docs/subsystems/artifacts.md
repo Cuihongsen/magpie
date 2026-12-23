@@ -36,6 +36,10 @@ Rules:
   one removes it. With `Base` set, a publish over a newer version is
   refused (`ErrConflict`), so an agent never writes over a change it
   didn't read.
+- A file given now is written only where none is (`writeNew`, `copyIn`).
+  Where names differing by case are one file (macOS, Windows), writing
+  `DATA.json` beside a kept `data.json` would write through its link, over
+  every version that has it; it is refused (`ErrInvalid`).
 - The title is the page's own `<title>` (`PageTitle`), else the one given.
 - Sizes: a page up to `MaxPage` (16 MiB), an HTML file beside it the
   same (both are read whole to put the runtime in each time they are
@@ -438,11 +442,23 @@ Declaring:
   and the user, and a click-through window is refused, below `app`.
   Commands (`artifacts_desktop_proc.go`) run in a `proc.Tree`, 64 at most,
   and end when Full is taken back, when the artifact is deleted, or a minute
-  after its last tab closes. In Magpie's Wails v3 desktop build
+  after its last tab closes. A global shortcut has Command, Control or
+  Option, or is a function key (`parseMacAccelerator`): with plain keys a page
+  would read what is typed in every app. In Magpie's Wails v3 desktop build
   (`internal/gui/artifact_desktop.go`), `install.request()` opens a real
   native standalone `WebviewWindow` controlled via `DesktopWindowController`,
   once the viewer says so: the shell asks first (`askDesktopInstall`), as it
   does for a tier, and not again until magpie restarts.
+  While any shell asks the viewer something (`armAsk`, `holdPlain` in
+  shell.js; `ask` in `artifacts_desktop_ask.go`), every artifact's window is
+  held plain: opaque, not on top of others, whole on the screen, taking
+  clicks, and not moved, shown or hidden by its page (EBUSY). A file dialog
+  (`artifacts_desktop_dialog.go`, one at a time) is closed first, so none
+  lies over the question. The question's
+  buttons answer once the gateway says the windows are, and a tier that gives
+  more needs the id of a question of that artifact's which is up. A window
+  is 360 by 280 at least, so a question shows in it. A shell that is gone
+  holds them for two minutes at most.
   The window shows the shell from the gateway; the app's own address
   (`wails://localhost`) answers nothing asked from it (`appPageOnly`, see
   [plugin-runtime.md](plugin-runtime.md), "The window's address").
@@ -803,7 +819,8 @@ Sending to the agent:
   inherits them, and nothing is put in their place.
 - The prompt (`sendPrompt`) names no product. The thread's spot, label
   and quote come from the page, so they are quoted as data; the comments
-  are the viewer's. Every agent takes it on stdin (`codex exec -`; `pi
+  are the viewer's. All of it is text to the agent (`callerWords`, see
+  [the bridge](claude-subscription-bridge.md)). Every agent takes it on stdin (`codex exec -`; `pi
   -p`, `opencode run` and dsh's headless profile read a piped stdin as
   the message; agy a stream-json user event), never as an argument: it
   has line breaks, which cmd.exe can't be handed for the batch file an
@@ -980,25 +997,44 @@ own browser context supports recording before exposing dictation.
 `mcp` lets a page call the tools of MCP servers in the Library, as the
 viewer ([internal/gateway/artifacts_pagemcp.go](../../internal/gateway/artifacts_pagemcp.go)),
 served only in the shell.
-- The manifest is `{"servers": [{"server", "tools"}]}` (`MCPConfig`,
-  checked at publish: 1 to 32 servers, 1 to 128 tools each, names of
-  `[A-Za-z0-9_.-]`). `server` is a Library server's name, or
+- The manifest is `{"servers": [{"server", "tools", "resources"?,
+  "prompts"?}]}` (`MCPConfig`, checked at publish: 1 to 32 servers, 1 to
+  128 tools each, names of `[A-Za-z0-9_.-]`). `resources: true` and
+  `prompts: true` say that the page reads the server's resources and
+  prompts, all of them, since neither has names to list; with either,
+  `tools` may be empty. An `artifactServers` entry has tools only. `server` is a Library server's name, or
   `host:<name>` for the server whose name, with anything outside
   `[A-Za-z0-9_-]` as `_`, reads so (`libraryServerOf`). Every server here
   is on this computer, so `host:` and plain names reach the same ones.
 - Consent is the viewer's, once for each server and artifact, kept in the
-  shell's `localStorage` (`magpie.artifact.<id>.mcp:<server>`). The first
+  shell's `localStorage` (`magpie.artifact.<id>.mcp:<server>`) as what
+  they were told: `{g, kind, artifact, tools, resources, prompts}`, `g`
+  being `granted` (all that the manifest said), `some` (Always allow of
+  single tools) or `denied`. The shell sends it with each call as
+  `allowed`, and the gateway runs nothing outside it
+  (`pageMCPAllowed.covers`), so a later version that adds tools,
+  resources or prompts, or names another artifact, is asked about again.
+  A plain `granted` from before counts for the tools of a Library server
+  and is rewritten with the manifest of the day it is next read. The first
   `callTool` on a server not asked about yet asks "Let “name” use
-  server?", naming up to six of its tools. Don't allow is kept
+  server?", naming up to six of its tools, the called one first (all of
+  them in its title), and saying so when it can read the server's
+  resources or prompts; an artifact is named by its title. The question
+  names only what the manifest says: a tool, resource or prompt outside it
+  is `not_in_manifest` before anything is asked. Don't allow is kept
   (`not_in_manifest` from then on); a dialog closed unanswered, or one
   that can't open while another is up, is `upstream_error` with
   `retryable` and `retryAfterMs`, and the call never ran. A watch never
   asks (`approval_required`); `permissions.request(["mcp:<server>"])`
   asks for several in one dialog, and the Permissions panel has a row per
-  manifest server. `describeTool` answers only once the server is
+  manifest server, and one more for what stays allowed of a server that is
+  back at Ask. The shell has one question of any kind up at a time. `describeTool` answers only once the server is
   allowed.
 - The route, `POST <page>/_api/mcp`, takes the shell's token alone, from
   this computer, for a version whose manifest names the server and tool.
+  A resource or prompt read (`pageMCPPrimitive`) is held as a call is: the
+  key's rules, the usage record, the input cap and the rate limit. A key
+  held to some tools of a server reads none of its resources or prompts.
   `list` answers the manifest's servers found in the Library with the
   tools the manifest lists (no schemas), and the manifest itself, so the
   shell lists a server not asked about yet from it (`authStatus:
@@ -1029,8 +1065,9 @@ served only in the shell.
   and calls again with `files: true` (a watch never asks: it hears
   `approval_required`). The MCP approval dialog also offers
   "Allow once" alongside "Allow" and "Don't allow": it is for the call that
-  asked, and one that waited on the same question asks again. Claude's own
-  artifact-scoped servers (`kind: "artifact"`) are not served yet.
+  asked, and one that waited on the same question asks again.
+  Artifact-scoped servers (`kind: "artifact"`) are another artifact's
+  endpoints, see the Runtime Edge APIs entry.
 
 ### Files
 
@@ -1320,26 +1357,37 @@ share`, or asks an agent to, which calls `share_artifact`. Its
 description and the server's instructions say to share or stop sharing
 only when the user asks, and what goes public (the page, its files and
 assets, and a db page's data). Publish never shares. A shared artifact
-opens for anyone with its link on usemagpie.ai ([internal/artifact/share.go](../../internal/artifact/share.go),
+opens for anyone with its link on magpieusercontent.com ([internal/artifact/share.go](../../internal/artifact/share.go),
 [site/shares.js](../../site/shares.js)).
 
 The site:
 
+- Shared pages are strangers' pages, so they are on a domain that holds
+  nothing else (`PAGES`, magpieusercontent.com): browsers and mail filters
+  block a whole domain for one page reported as phishing, and usemagpie.ai is
+  the site, the downloads and the mail. That domain answers `/a/…`,
+  `/api/shares…` and `/api/visitors…`, sends `/` to the site, and is a 404 for
+  the rest. `/api/shares` answers on usemagpie.ai too, where a magpie shares.
+  Links were `https://usemagpie.ai/a/<id>` before (and their content on
+  a.usemagpie.ai): both are a 301 to the same page there now (`moved`), and a
+  browser carries `#owner=` and `#invite=` along. A magpie from before the
+  move takes an owner's link only at the link it holds, so the site keeps
+  which one a share was given (`shares.pages`) and answers `/owner` with that.
 - `POST /api/shares` takes a version as multipart: a `meta` part
   (`title`, `description`, `files`: the paths, the page first) and part
   `i` holding `files[i]`. It answers `{id, url, token, version}`: the id
-  is 16 base32 characters, the link `https://usemagpie.ai/a/<id>`.
+  is 16 base32 characters, the link `https://magpieusercontent.com/a/<id>`.
   `PUT /api/shares/<id>` with `Authorization: Bearer <token>` puts a new
   version at the same link; `DELETE` takes it down (the token, or the
   site's `SHARE_ADMIN` for a reported page). The site keeps the token
   only as a SHA-256 hash, holds a version to 32 MB and 256 files, and each
   address (hashed, for an hour) to 30 creates and updates an hour.
-- The link is a page of the site's own: a slim bar with the title, a
+- The link is a page of ours: a slim bar with the title, a
   link to magpie (its bird, `/img/magpie-small.svg` from the site, which
   the bar's CSP lets in, beside the name) and Report, over a frame of the content host
-  `a.usemagpie.ai/<id>/<version>/`, which serves the files under the same
-  CSP sandbox as the gateway's pages (an opaque origin, so a page can't
-  reach usemagpie.ai's cookies or storage). A content address opened as a
+  `a.magpieusercontent.com/<id>/<version>/`, which serves the files under the
+  same CSP sandbox as the gateway's pages (an opaque origin, so a page can't
+  reach the link's page's storage, where a viewer's sign-in is). A content address opened as a
   page is sent to the link, so a shared page is never shown without the
   bar. Only the current version is served; R2 holds `<id>/<n>/<path>` and
   D1 the shares. Both the link and the content say `Cache-Control:
@@ -1397,6 +1445,9 @@ magpie:
   about it (a new version, its assets, its access, taking it down) goes
   there: its token is never sent to another site, and changing the site
   moves new shares only. One from before `site` was kept has it in its link.
+- A link kept from before pages moved off usemagpie.ai reads as the one it
+  has now (`movedLink`), so it is shown and copied there; its calls still go
+  to usemagpie.ai.
 - `shareAsk` asks over https, or plain http to this computer and the local
   network by the address's own words (`shareReachable`), and follows no
   redirect to another host or scheme. An answer over `maxShareAnswer` is an
@@ -1639,7 +1690,7 @@ usemagpie.ai, so its visitors use it together
     page and `og.svg` say "Shared page" and nothing of the title,
     description or files; the frame is empty until `POST
     /api/shares/<id>/session` answers `{title, content}`. `content` is
-    `https://a.usemagpie.ai/<id>/<version>-<key>/`: the key is an HMAC
+    `https://a.magpieusercontent.com/<id>/<version>-<key>/`: the key is an HMAC
     (`LIVE_KEY`) of the share, the version and its `epoch`, and the content
     host answers 404 without it. Without `LIVE` or `LIVE_KEY` an invited
     share shows nothing. An uploaded asset stays at `/_blob/<id>`: its
@@ -1683,9 +1734,24 @@ usemagpie.ai, so its visitors use it together
   - Seven built-in starter studios matching Claude Artifacts' type
     ecosystem: `docs`, `slides`, `design`, `sheets`, `data`, `whiteboard`,
     and `3d` — each with recommended capabilities, real upstream gzip-embedded
-    offline libraries (`Chart.js 4.5.0`, `Grid.js 5.0.2 + CSS`, `Mermaid 11.17.2`,
+    offline libraries (`React 18.3.1`, `ReactDOM 18.3.1`, `Sucrase 3.35.0` JSX/TSX
+    compiler + `<script type="text/tsx">` runner + `LucideReact` proxy,
+    `Twind 1.0.8` Tailwind CSS v3, `Lucide 0.469.0`, `D3 7.9.0`, `Three.js r170`,
+    `KaTeX 0.16.21`, `Chart.js 4.5.0`, `Grid.js 5.0.2 + CSS`, `Mermaid 11.17.2`,
     `Marked 15.0.12`) and SIL OFL fonts (`Inter`, `DM Sans`, `Space Grotesk`),
     design conventions, and working zero-CDN interactive starter studios.
+  - Server-side `.jsx`/`.tsx`/`.ts` transpilation (`internal/artifact/jsx.go`,
+    powered by embedded Sucrase inside in-process `moejs` with SHA-256 caching)
+    compiles supporting `.jsx`/`.tsx`/`.ts` files on serve and auto-wraps
+    standalone React `.jsx`/`.tsx` `file_path` publishes into offline React +
+    Tailwind + Lucide HTML apps.
+    A page, a stranger's imported one too, may ask for any number of these at
+    once, so two compile at a time (`jsxTurns`; the rest wait, at most 15 s),
+    a compile ends with its request, a source is at most 2 MiB (413; `?raw=1`
+    has the file itself), and what is kept is at most 32 MiB of code, with
+    the sources that don't compile. A `.ts` that isn't text is a video's
+    segment and is served as it is (`serveCompiledScript`). A component's
+    text never ends the inline script it is wrapped in.
   - Exposed through `artifact_guide` (`type` / `capabilities: ["types"]`),
     `publish_artifact` (`type`), `POST /api/artifacts/new`, `magpie
     artifacts types` / `magpie artifacts new <type> [title]`, and Work ›
@@ -1693,12 +1759,19 @@ usemagpie.ai, so its visitors use it together
 
 ## Deep-Parity Capabilities (Phases 7–12)
 
-- **Native `desktop` OS APIs & Unix PTY (`internal/gateway/artifacts_desktop*.go`,
+- **Native `desktop` OS APIs & Cross-Platform PTY (`internal/gateway/artifacts_desktop*.go`,
   `internal/gui/artifact_desktop*.go`)**:
   - Real Unix PTY allocation (`/dev/ptmx` via `golang.org/x/sys/unix` with
-    `TIOCSWINSZ` resize and clean signal/FD shutdown), OS notifications via
-    argv-only `proc.CommandContext`, macOS AppKit window/screen/dock/menu/drag-region
-    and Carbon global hotkey bridge, and tier-downgrade cleanup.
+    `TIOCSWINSZ` resize) and native Windows ConPTY (`CreatePseudoConsole` +
+    `ResizePseudoConsole` + kill-on-close Job Object via `golang.org/x/sys/windows`),
+    argv/env-only native OS notifications, native file dialogs (`desktop.dialog`:
+    `showOpenDialog`/`showSaveDialog`, App tier) and clipboard (`desktop.clipboard`:
+    `writeText` Default tier, `readText`/`clear`/`readImage` App tier; below
+    Full the shell lets a page write only on the viewer's click, and read only
+    on one and with paste's grant, `desktopClipboard` in `shell.js`),
+    macOS AppKit/Carbon + Windows Win32 (`SetLayeredWindowAttributes`,
+    `RegisterHotKey`/`WM_HOTKEY` loop, `TrackPopupMenuEx`, `FlashWindowEx`) +
+    Linux D-Bus Unity badge/`xdotool`/`zenity` native host bridges, and tier-downgrade cleanup.
 - **Shared Viewer Shell Parity, Shared `sample` & GUI Access Manager
   (`site/shares.js`, `site/live.js`, `internal/artifact/share.go`,
   `internal/gui/artifacts.go`, `plugins/library/artifacts.js`)**:
@@ -1709,37 +1782,104 @@ usemagpie.ai, so its visitors use it together
     keeping static shares zero-script.
   - `POST /api/shares/<id>/rt/sample` enables shared-page AI sampling (NDJSON,
     `interact`+ role gate, 20/hr rate limit) when `SHARE_SAMPLE_URL` and
-    `SHARE_SAMPLE_KEY` are configured.
+    `SHARE_SAMPLE_KEY` are configured; `POST /api/shares/<id>/rt/reads` serves
+    read-only cross-share DB lookups (`get`/`query`) against public sibling shares,
+    read as anyone with the other share's link: never as the visitor, whose id is
+    the same on every share, so what they keep there for themselves
+    (`data/users/<id>`, a `{self}` rule) stays on that share;
+    `GET /api/oembed?url=...` and `?embed=1` enable rich external embeds for
+    public shares while setting `frame-ancestors 'none'` on invited shares.
   - Work › Artifacts includes a full "Manage access…" dialog (`DecideShareRequest`,
     `RevokeShareInviteLink`) in all 6 languages.
-- **`endpoints` In-Process `moejs` Sandbox (`env.json`) & `server` OT / Sub-modules
-  (`internal/artifact/endpoints.go`, `endpoints_env.go`, `server_sync.go`, `runtime.js`,
+- **`endpoints` In-Process `moejs` Sandbox (`eventloop` + `webapi` + `env.json`) & `server` OT / Sub-modules
+  (`internal/artifact/endpoints.go`, `endpoints_webapi.go`, `endpoints_env.go`, `server_sync.go`, `runtime.js`,
   `site/live.js`)**:
   - `_endpoints.js` and `run_script` execute strictly inside Magpie's
-    in-process `moejs` engine (no host Node/Bun runtime or module imports),
-    exposing `db` access and per-artifact secrets `ctx.env`
-    (`<artifact>/env.json` mode `0600`, managed via `list_env`/`set_env`/`delete_env`).
+    in-process `moejs` engine (`moejs/eventloop` + `moejs/webapi`, zero host
+    Node/Bun runtime or module imports), exposing `db`, per-artifact secrets
+    `ctx.env` (`<artifact>/env.json` mode `0600`), timers (`setTimeout`/`setInterval`),
+    Web Crypto (`crypto.randomUUID`/`getRandomValues`/`subtle.digest` & HMAC
+    `sign`/`verify`), `URL`/`URLSearchParams`/`TextEncoder`/`TextDecoder`/`atob`/`btoa`,
+    and SSRF-safe `fetch` restricted strictly to declared `capabilities.network.origins`
+    and public addresses: `internal/netguard`'s rule, as for the gateway's
+    image downloads, so an IPv4 address inside an IPv6 one (NAT64, 6to4,
+    Teredo) is refused too. A fake-IP resolver's answer (Clash's TUN) is
+    dialled; the same address written in the URL is not. Each redirect is
+    judged again. An `env.json` that can't be read fails the call.
+    A page's own publish can't add, change or remove any file the endpoints
+    may run (`endpointHandlers`: `entry`, then the usual names), declared or
+    not: it would read `ctx.env` through it (`pageMayWrite`, `ErrAgentsFile`,
+    `not_granted`). An agent's publish can.
   - `server` supports `baseSeq` Operational Transformation for concurrent text
     splices (local + Cloudflare ShareLive), plus `server.lazy`, `server.digest`,
     `server.capture`, and `server.follow`. Shared `rt/endpoints` adds query
     filtering/sorting/pagination and OpenAPI `requestBody` schema validation.
 - **Full-Duplex Realtime WebSocket Voice (`internal/gateway/artifacts_call_ws.go`,
-  `internal/artifact/shell.js`)**:
-  - `GET /a/{ref}/_api/call/ws` (ShellToken-gated) bridges browser PCM16 24kHz
-    audio and barge-in cancellation directly to OpenAI/Qwen/OpenRouter Realtime
-    or Gemini Live `BidiGenerateContent`, falling back seamlessly to `mode: "pipeline"`.
+  `internal/artifact/shell.js`, `internal/artifact/runtime.js`)**:
+  - `GET /a/{ref}/_api/call/ws` (ShellToken-gated, classified under `keyModelRoutes`)
+    turns the shell's PCM16 24kHz audio (preferring `AudioWorkletNode` with
+    `ScriptProcessorNode` fallback), continuous `call.share` screen/camera/canvas
+    JPEG frame streaming (1 fps deduplicated), `holdTurn`/`endTurn` VAD toggling,
+    text and barge-in into the events of OpenAI/Qwen/OpenRouter Realtime
+    or Gemini Live `BidiGenerateContent`; a call with no such model is
+    `mode: "pipeline"`.
+  - It dials no provider itself. `callUpstream` opens the session at this
+    gateway's own `/v1/realtime`, in process, so a page's voice is
+    [a Realtime session](gateway-routing.md#a-realtime-session) like any
+    client's: models and providers turned off (`callRealtimeTarget` offers
+    none of them either), account rests, the provider's proxy and rate limit,
+    the usage ledger, and privacy masking that fails closed. Gemini Live is
+    known by `geminiLive(ctx)`, which only a call sets: its frames are masked
+    too, all but one that is microphone audio and nothing else (`liveAudio`),
+    and a Google sign-in isn't sent there (`geminiLiveURL`).
+    `TestCallVoiceMasked`, `TestCallVoiceModelOff`, `TestCallVoiceUsage`.
+  - A session is asked for in OpenAI's current Realtime API: no `OpenAI-Beta`
+    header, `session.type: "realtime"`, `audio.input` / `audio.output`, the
+    viewer's words written down by `gpt-transcribe`. OpenAI closes one that
+    asks for the beta (`beta_api_shape_disabled`), so `currentAPI` says yes for
+    its host, for a relay's GPT model, for Azure (which keeps `whisper-1`) and
+    for OpenRouter, where only a model that takes a transcript or OpenAI's
+    voices is asked for them. DashScope documents the beta's flat shape and
+    keeps it, as any other vendor's model does. Events are read under both
+    names. A voice is sent once, and not after the model has spoken: OpenAI
+    refuses the whole update for it, so a `setVoice` then waits for the next
+    call. `TestCallVoiceOpenAICurrentAPI`, `TestCallVoiceSettingsOnceItSpoke`,
+    `TestCallVoiceOtherVendors`, `TestCallVoiceCurrentAPI`.
+  - A page's turn (text, a tool's result, `commit`) counts in the 60 AI calls
+    a minute an artifact may make (`artifactSamples`); frames and notes have
+    limits of their own, and each message a size (`callBridge.refused`,
+    `TestCallVoiceTurnsAreCounted`, `TestCallVoiceSizes`). The viewer's own
+    speech is not counted: the vendor's turn detection answers it.
+  - One socket a call (a second is a 409). It ends with the call, the page's
+    deletion, the gateway, and after an hour (`artifactCallMost`,
+    `TestCallVoiceEnds`). A vendor's error reaches the page as a plain
+    sentence and its code, since its own words can name the account
+    (`TestCallVoiceErrorNamesNoAccount`).
 - **Runtime Edge APIs, `artifact_repl` & Real-Visit Telemetry
   (`internal/artifact/runtime.js`, `shell.js`, `comments_watch.go`,
   `internal/gateway/artifacts_{self,pagemcp_artifact,telemetry,repl_mcp,check_mcp}.go`)**:
-  - `artifact.edit({edits})` surgical self-patching, `artifact.sync(fn)` for
-    `kind: "live_doc"`, `db.onSnapshot` >50/sec storm detection & throttling,
-    `mcp.artifactServers` (`kind: "artifact"` exposing another artifact's
-    `endpoints` as MCP tools) and per-tool MCP approval (`Always allow <tool>`).
+  - `artifact.edit({edits})` surgical self-patching, block-level
+    `<artifact-sync id="...">` diffing in `artifact.sync(fn)` for
+    `kind: "live_doc"`, `db` IndexedDB-backed offline write queue
+    (`db.pendingCount()` / `db.flush()` + auto-replay on `online`),
+    `db.onSnapshot` >50/sec storm detection & throttling, `mcp.artifactServers`
+    (`kind: "artifact"` exposing another artifact's `endpoints` as MCP tools),
+    MCP `resources` & `prompts` primitives (`listResources`/`readResource`/
+    `listPrompts`/`getPrompt` via `HubPrimitives`) with `auth_required` OAuth
+    sign-in hints, and per-tool MCP approval (`Always allow <tool>`); what a grant covers is
+    under [MCP](#mcp).
+    A tool of an artifact server runs its own endpoint only: a path parameter
+    that holds a separator, or makes a path written out for another endpoint,
+    is refused before the handler (`artifact.EndpointPath`,
+    `TestArtifactServerToolStaysOnItsEndpoint`), and a path two templates fit
+    is the one written out furthest (`matchEndpoint`).
   - Non-always-loaded `artifact_repl` MCP tool (`eval`, `query`, `click`,
-    `type`, `state`) running against live read-only DB, `/_blob/` assets, and
-    `/a/_libs/*`; persistent `artifact_comments` `unwatch`/`resume_replies`;
-    real-visit error telemetry (`POST /a/{ref}/_api/telemetry`) surfaced in
-    `artifact_check`; and `publish_artifact` `force`/`overwrite_unread`.
+    `type`, `state`, `close`) backed by a bounded stateful CDP browser session
+    pool (up to 4 tabs, 5m idle TTL, version-bump invalidation, `reset: true`)
+    running against live read-only DB, `/_blob/` assets, and `/a/_libs/*`;
+    persistent `artifact_comments` `unwatch`/`resume_replies`; real-visit error
+    telemetry (`POST /a/{ref}/_api/telemetry`) surfaced in `artifact_check`;
+    and `publish_artifact` `force`/`overwrite_unread`.
 
 ## Verification
 
