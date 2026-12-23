@@ -22360,7 +22360,6 @@ function setGatewayMode(on, why) {
   if (mode !== "window") return;
   navHides();
   if (gatewayHides(view)) show("providers");
-  else if (!sideNav()) slide($("#nav"), "nav");
   navSubs();
 }
 // offView: v, or the page a plugin switched off sends it to (yyddbds)
@@ -22379,6 +22378,9 @@ function navHides() {
   // the reader's own order (navorder.js), imported only once there is one
   window.navArrange ? navArrange() : navList("Order").length && import("./navorder.js").then(navHides, () => {});
   for (const b of $("#nav").querySelectorAll("button[data-view]")) b.hidden = gatewayHides(b.dataset.view) || featureHides(b) || navMine().includes(b.dataset.view) || useForOff.has(b.dataset.view);
+  // the header is fitted to the tabs left, which may have room in the middle
+  // again (煮酒 on Discord), and the thumb goes where the page's tab now is
+  if (!sideNav()) { fitTop(); slide($("#nav"), "nav"); }
 }
 function applyFeatures(list) {
   if (!Array.isArray(list)) return;
@@ -22392,7 +22394,6 @@ function applyFeatures(list) {
   navHides();
   window.routingGroupsHome?.();
   if (offView(view) !== view) show(offView(view));
-  else if (!sideNav()) slide($("#nav"), "nav");
   setSetTab(setTab);
   navSubs();
 }
