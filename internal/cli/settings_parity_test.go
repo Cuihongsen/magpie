@@ -547,6 +547,7 @@ var notYet = map[string]string{
 	"GET /api/library/check/plugins":             L,  // library.go: the plugin check's findings (gandli on X); no command yet
 	"GET /api/library/check/subagents":           L,  // library.go: the prompt check's findings (gandli on X); no command yet
 	"GET /api/library/check/commands":            L,  // library.go: the prompt check's findings (gandli on X); no command yet
+	"GET /api/library/check/found-skills":        L,  // library.go: the skill check of the skills outside the library (Hexguu on X); `skill take-over` says its warnings
 	"POST /api/library/check/market-server":      L,  // library.go: a market MCP server's check before it is added
 	"POST /api/library/market/translate":         L,  // library.go: Discover's descriptions in the GUI's language
 	"POST /api/library/mcp-account":              L,  // library.go
@@ -604,6 +605,10 @@ var notYet = map[string]string{
 	"GET /api/omarchy/widget":                    W,  // omarchy.go
 	"POST /api/omarchy/widget":                   W,  // omarchy.go
 	"GET /api/plugin-pages":                      W,  // pluginpage.go
+	"GET /api/skydive":                           W,  // skydive.go: the use of this Mac's screen, answered to the app's own windows alone
+	"POST /api/skydive/on":                       W,  // skydive.go
+	"POST /api/skydive/prefs":                    W,  // skydive.go
+	"POST /api/skydive/do":                       W,  // skydive.go
 	"GET /api/plugin-panels":                     W,  // pluginpage.go
 	"POST /api/plugin-pages/image":               W,  // pageimage.go
 	"POST /api/image":                            W,  // pageimage.go: the window's own pictures (Routing's savings card)

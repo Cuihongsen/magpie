@@ -102,8 +102,10 @@ type Provider struct {
 	// for: a relay that hands out one key for Anthropic and another for
 	// OpenAI (see KeyAccount.Protocol).
 	KeyProtocol Protocol `json:"keyProtocol,omitempty"`
-	// KeyWeight is the first key's weight (see KeyAccount.Weight).
-	KeyWeight int `json:"keyWeight,omitempty"`
+	// KeyWeight is the first key's weight, KeyWeightTenths one with a
+	// decimal (see KeyAccount.Weight).
+	KeyWeight       int `json:"keyWeight,omitempty"`
+	KeyWeightTenths int `json:"keyWeightTenths,omitempty"`
 	// KeyPlan is the first key's plan (see KeyAccount.Plan).
 	KeyPlan string `json:"keyPlan,omitempty"`
 
@@ -303,7 +305,10 @@ type Provider struct {
 	// Weighted routing, by its name in lower case (rubbzha on X: a Max
 	// account and a Pro one shared by how much more one allows); one not
 	// in it weighs 1. A key's weight is its own (KeyAccount.Weight).
-	AccountWeights map[string]int `json:"accountWeights,omitempty"`
+	// AccountWeightTenths holds, in tenths, those with a decimal
+	// (weight.go).
+	AccountWeights      map[string]int `json:"accountWeights,omitempty"`
+	AccountWeightTenths map[string]int `json:"accountWeightTenths,omitempty"`
 	// QueueLimit is how many requests may wait for a slot of each key or
 	// account at once (#892); one more is turned away as the queue being
 	// full. 0 is no bound.
@@ -1000,9 +1005,10 @@ type Provider struct {
 	// didn't have them, on an account offered only what its list has
 	// (Account.listedOnly, Account.unusable): they are offered all the same,
 	// where a pick made from the list that dropped it since isn't (#4772).
-	// ChatGPT answers for some models it lists for nobody (sleepy_bin_cat
-	// on X: gpt-5.6-sol). Whoever saves the picks says which were typed;
-	// byHandWith keeps those the list lacks. See by_hand.go.
+	// ChatGPT answers for some models it offers nobody (sleepy_bin_cat
+	// on X: gpt-5.6-sol, hidden in its list). Whoever saves the picks says
+	// which were typed; byHandWith keeps those the list lacks. See
+	// by_hand.go.
 	ByHand []string `json:"byHand,omitempty"`
 	// RefreshEvery, for a provider of the user's own, is how often the
 	// gateway fetches its model list by itself ("6h", "1d"; none, only when
@@ -1431,7 +1437,7 @@ func (p Provider) clone() Provider {
 		p.AccountWindowAmounts = m
 	}
 	p.AccountConcurrency = maps.Clone(p.AccountConcurrency)
-	p.AccountWeights = maps.Clone(p.AccountWeights)
+	p.AccountWeights, p.AccountWeightTenths = maps.Clone(p.AccountWeights), maps.Clone(p.AccountWeightTenths)
 	p.Contexts = maps.Clone(p.Contexts)
 	p.MaxImages = maps.Clone(p.MaxImages)
 	p.AccountModelsAll = maps.Clone(p.AccountModelsAll)
@@ -1641,7 +1647,7 @@ func accountSettings(a, pk Provider) Provider {
 	a.MaxConcurrency, a.PinUpstream = pk.MaxConcurrency, pk.PinUpstream
 	a.MaxAccounts = pk.MaxAccounts
 	a.AccountConcurrency, a.QueueLimit, a.QueueWait, a.NoQueue = pk.AccountConcurrency, pk.QueueLimit, pk.QueueWait, pk.NoQueue
-	a.AccountWeights = pk.AccountWeights
+	a.AccountWeights, a.AccountWeightTenths = pk.AccountWeights, pk.AccountWeightTenths
 	a.MaxRPM = pk.MaxRPM
 	a.MaxSessions = pk.MaxSessions
 	a.MaxImages = pk.MaxImages
@@ -2285,7 +2291,7 @@ func AddCopy(p Provider, from string) (string, error) {
 		return "", fmt.Errorf("%s is a signed-in account, which can't be copied", src.Name)
 	}
 	if p.Key == "" {
-		p.Key, p.KeyName, p.KeyProtocol, p.KeyWeight, p.KeyPlan = src.Key, src.KeyName, src.KeyProtocol, src.KeyWeight, src.KeyPlan
+		p.setFirst(src.first())
 		p.Keys = slices.Clone(src.Keys)
 		p.Routing, p.Sink, p.Affinity = src.Routing, src.Sink, src.Affinity
 		// the balance token belongs to the account the keys sign in to, so it
@@ -2788,7 +2794,7 @@ func normalize(p Provider) Provider {
 		// hand are dropped. It has one key, or none.
 		p.Chat, p.Responses, p.Decisions, p.Anthropic, p.Gemini, p.Decide, p.MediaURL = "", "", "", "", "", "", ""
 		p.Key = strings.TrimSpace(p.Key)
-		p.KeyName, p.Keys, p.KeyProtocol, p.KeyWeight, p.KeyPlan = "", nil, "", 0, ""
+		p.KeyName, p.Keys, p.KeyProtocol, p.KeyWeight, p.KeyWeightTenths, p.KeyPlan = "", nil, "", 0, 0, ""
 		if p.Key == "" && p.Vertex != nil && p.Vertex.BaseURL != "" {
 			// no key to go with it: Google's token must not go there
 			v := *p.Vertex
@@ -2900,7 +2906,7 @@ func normalize(p Provider) Provider {
 		p.MaxAccounts = &v
 	}
 	p.AccountConcurrency = normalAccountConcurrency(p.AccountConcurrency)
-	p.AccountWeights = normalAccountWeights(p.AccountWeights)
+	p.AccountWeights, p.AccountWeightTenths = normalAccountWeights(p.AccountWeights, p.AccountWeightTenths)
 	p.QueueLimit, p.QueueWait = min(max(p.QueueLimit, 0), MaxQueueLimit), min(max(p.QueueWait, 0), MaxQueueWait)
 	p.MaxRPM = min(max(p.MaxRPM, 0), MaxRPMLimit)
 	p.MaxSessions = min(max(p.MaxSessions, 0), MaxSessionsLimit)

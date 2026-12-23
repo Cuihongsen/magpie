@@ -494,7 +494,7 @@ func (g *Group) RenameMember(from, to string) {
 		}
 		return m
 	})
-	g.Weights = renamedWeights(g.Weights, func(m string) string {
+	g.renameWeights(func(m string) string {
 		if m == from {
 			return to
 		}

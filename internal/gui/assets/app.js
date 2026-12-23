@@ -9099,7 +9099,9 @@ function modalBackground(inert) {
     modalBackgroundElements = [...document.body.children, ...foot.children].filter((element) =>
       element !== modal && element !== pop && element !== foot && element !== status && element.tagName !== "SCRIPT" && !element.inert);
     for (const element of modalBackgroundElements) element.inert = true;
+    status.classList.add("past"); // said before it opened: takes no clicks from it (#8294)
   } else {
+    $("#status").classList.remove("past");
     for (const element of modalBackgroundElements) element.inert = false;
     modalBackgroundElements = [];
   }
@@ -12825,6 +12827,13 @@ function importSay(agent) {
   if (pl) return { from: inLang(pl.importFroms, pl.importFrom) || t("Import accounts from a file…") };
   return { from: t("Bring in accounts exported from Antigravity Cockpit, Antigravity Manager or CLIProxyAPI") };
 }
+// importLink: an account another tool, or another magpie, is signed in to
+// comes in from its file. On every sheet a sign-in starts with (Moer on
+// Discord: adding the first one offered only signing in)
+const importLink = (sub, cls = "link", words = t("Import from a file instead…")) => Object.assign(el("button", cls, importSay(sub.agent).instead || words), {
+  title: importSay(sub.agent).from,
+  onclick: () => startImport(sub.agent),
+});
 const importPlugin = (agent) => !/^(factory|codex|claude|antigravity)$/.test(agent) && pluginSubs().find((x) => x.agent == agent && x.importable)?.plugin;
 // the sign-in under way: { id, agent, url, state, installing, error }
 let signing = null;
@@ -13058,10 +13067,12 @@ function renderPluginAsk(sub) {
   const flow = signing;
   const close = el("button", "text", t("Cancel"));
   close.onclick = cancelSignIn;
+  const acts = el("span", "acts");
+  if (sub.importable) acts.append(importLink(sub));
   if (signing.state === "method") {
     tt.append(el("span", "n", t("How do you sign in to {name}?", { name: sub.name })),
       el("span", "s", t("The plugin {spec} signs in and sends {name}'s requests; magpie only passes them on.", { spec: sub.plugin.spec, name: sub.name })));
-    signProxy(sub, tt);
+    signProxy(sub, tt, acts);
     const ch = el("div", "choices");
     box.append(close, ch);
     sub.plugin.methods.forEach((m, i) => {
@@ -13087,7 +13098,6 @@ function renderPluginAsk(sub) {
       ch.append(b);
     }
     if (sub.moved && sub.plugin.methods.length > 1 && !Object.keys(flow.inputs || {}).length) {
-      const acts = tt.appendChild(el("span", "acts"));
       const other = el("button", "link other-ways", t("Other ways to sign in…"));
       other.onclick = () => {
         signing = { agent: sub.agent, state: "method", forUser: flow.forUser, picked: flow.picked };
@@ -13095,6 +13105,7 @@ function renderPluginAsk(sub) {
       };
       acts.append(other);
     }
+    if (acts.firstChild) tt.append(acts);
     return box;
   }
   const key = flow.state === "key";
@@ -13130,6 +13141,7 @@ function renderPluginAsk(sub) {
   if (key && sub.plugin?.keysUrl) form.append(keyLink(sub.plugin.keysUrl));
   form.append(go);
   tt.append(form, why);
+  if (acts.firstChild) tt.append(acts);
   box.append(close);
   setTimeout(() => { if (inp.isConnected && !inp.disabled) inp.focus(NO_SCROLL); });
   return box;
@@ -13409,13 +13421,7 @@ function renderSigning(sub) {
     acts().append(codexWay(sub, signing.site === "device", o));
   const away = signing.state === "waiting" && !signing.linkOnly && awayWay(sub);
   if (away) acts().append(away);
-  if (sub.importable) {
-    // an account another tool is signed in to comes in from its file
-    const imp = el("button", "link", importSay(sub.agent).instead || t("Import from a file instead…"));
-    imp.title = importSay(sub.agent).from;
-    imp.onclick = () => startImport(sub.agent);
-    acts().append(imp);
-  }
+  if (sub.importable) acts().append(importLink(sub));
   if (sub.agent === "claude") {
     const tok = el("button", "link", t("Use a setup-token instead…"));
     tok.onclick = () => startClaudeToken();
@@ -13569,7 +13575,7 @@ function renderAccounts(a, p) {
   const againSite = (l) => !sub?.plugin && a.agent === "copilot" && String(l.user).includes("@") ? String(l.user).split("@").pop() : undefined;
   const several = ls.filter((l) => !unusable(l) && ((l.active && !l.paused) || l.on)).length > 1;
   // each one's weight (provider.AccountWeights), for its share
-  const isOn = (l) => !unusable(l) && !l.paused && (l.active || l.on), wOf = (l) => Math.max(p?.accountWeights?.[String(l.user).toLowerCase()] || 0, 1), weights = ls.filter(isOn).reduce((n, l) => n + wOf(l), 0);
+  const isOn = (l) => !unusable(l) && !l.paused && (l.active || l.on), wOf = (l) => p?.accountWeights?.[String(l.user).toLowerCase()] || 1, weights = ls.filter(isOn).reduce((n, l) => n + wOf(l), 0);
   // kept signed in to one (#524): the first is the order's
   const kept = keptLogin(p);
   const firstUser = firstLogin(a, p);
@@ -14250,6 +14256,17 @@ function quotaShown(q) {
   if (q.alias) return { text: q.alias, own: !!q.named };
   return shownOf(q.provider, q.user, "", q.name);
 }
+
+// boxKeys: the keys of a box typed in in place: Enter ends it kept, Escape
+// as it was. The redraw that follows can put the focus on what the box stood
+// for, and Enter's default would then press that and open the box again.
+function boxKeys(end) {
+  return (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") { e.preventDefault(); end(true); } else if (e.key === "Escape") end(false);
+  };
+}
+
 // renameIn: Enter saves, Escape keeps; the blur after a redraw does nothing (#3944)
 function renameIn(at, own, hint, save) {
   const i = input(own, hint);
@@ -14261,7 +14278,7 @@ function renameIn(at, own, hint, save) {
     else renderProviders();
   };
   i.className = "rename-in";
-  i.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") done(true); else if (e.key === "Escape") done(false); };
+  i.onkeydown = boxKeys(done);
   i.onblur = () => done(true);
   at.replaceWith(i);
   i.focus();
@@ -14398,7 +14415,7 @@ function pillNumber(at, val, ph, cls, label, parse, bad, own, set) {
     if (save && s && v !== own) set(v);
     else renderProviders();
   };
-  i.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") finish(true); else if (e.key === "Escape") finish(false); };
+  i.onkeydown = boxKeys(finish);
   i.onblur = () => finish(true);
   at.replaceWith(i);
   i.focus(NO_SCROLL);
@@ -14937,8 +14954,9 @@ function keyWeight(p, k, w, total, path = "keys/weight", body = { id: p.id, ref:
   b.onclick = () => {
     const i = input(String(w), "1");
     i.type = "number";
-    i.min = "1";
+    i.min = "0.1";
     i.max = "1000";
+    i.step = "any";
     i.className = "key-weight-in";
     i.setAttribute("aria-label", t(path[0] == "k" ? "Key weight" : "Account weight"));
     i.title = b.title;
@@ -14946,11 +14964,11 @@ function keyWeight(p, k, w, total, path = "keys/weight", body = { id: p.id, ref:
     const save = (keep) => {
       if (done) return;
       done = true;
-      const n = Math.round(Number(i.value));
-      if (keep && n >= 1 && n <= 1000 && n !== w) accountAction(path, { ...body, weight: n }, t("{key} weighs {n}", { key: keyShown(k), n }));
+      const n = Math.round(Number(i.value) * 10) / 10;
+      if (keep && n >= 0.1 && n <= 1000 && n !== w) accountAction(path, { ...body, weight: n }, t("{key} weighs {n}", { key: keyShown(k), n }));
       else renderProviders();
     };
-    i.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") save(true); else if (e.key === "Escape") save(false); };
+    i.onkeydown = boxKeys(save);
     i.onblur = () => save(true);
     b.replaceWith(i);
     i.focus(NO_SCROLL);
@@ -14968,7 +14986,7 @@ function renderKeyAccounts(p) {
   list.classList.toggle("weighted", (draft?.routing ?? (p.routing || "")) === "weight");
   const several = p.keyList.filter((k) => k.on).length > 1;
   // the weights of those on, for each one's share (#841)
-  const weightOf = (k) => Math.max(k.weight || 0, 1);
+  const weightOf = (k) => k.weight || 1;
   const weights = p.keyList.filter((k) => k.on).reduce((n, k) => n + weightOf(k), 0);
   // one key's row; opened, keysopen.js draws more of them as it scrolls
   const keyRow = (k) => {

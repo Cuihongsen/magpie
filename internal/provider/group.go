@@ -429,7 +429,10 @@ type Group struct {
 	// requests for every one a member weighing 1 takes. One not in it
 	// weighs 1. Kept while the group routes otherwise, for when it is by
 	// weight again.
-	Weights map[string]int `json:"weights,omitempty"`
+	// WeightTenths holds, in tenths, those with a decimal (weight.go):
+	// Weights then has the whole part.
+	Weights      map[string]int `json:"weights,omitempty"`
+	WeightTenths map[string]int `json:"weightTenths,omitempty"`
 	// Caps are, for the members (as Members spells them) held to some,
 	// how many of the group's requests each may have in flight at once
 	// (sloceanxc on X; MemberCap): one full is passed over for the next
@@ -710,7 +713,7 @@ func cloneGroups(gs []Group) []Group {
 			w.Days = slices.Clone(w.Days)
 			g.Windows[m] = w
 		}
-		g.Weights, g.Caps, g.GroupEfforts = maps.Clone(g.Weights), maps.Clone(g.Caps), maps.Clone(g.GroupEfforts)
+		g.Weights, g.WeightTenths, g.Caps, g.GroupEfforts = maps.Clone(g.Weights), maps.Clone(g.WeightTenths), maps.Clone(g.Caps), maps.Clone(g.GroupEfforts)
 		g.EffortMaps = renamedEffortMaps(g.EffortMaps, func(m string) string { return m })
 		if g.IntentSure != nil {
 			v := *g.IntentSure
@@ -836,7 +839,7 @@ func withoutRemoved(g Group, have map[string]bool) Group {
 	if gone(g.Review) || len(kept) < 2 {
 		g.Review = ""
 	}
-	g.Weights = renamedWeights(g.Weights, func(m string) string {
+	g.renameWeights(func(m string) string {
 		if gone(m) {
 			return ""
 		}
@@ -942,7 +945,7 @@ func (g Group) own() Group {
 	g.Keys = slices.Clone(g.Keys)
 	g.Seen = slices.Clone(g.Seen)
 	g.Former = slices.Clone(g.Former)
-	g.Weights = maps.Clone(g.Weights)
+	g.Weights, g.WeightTenths = maps.Clone(g.Weights), maps.Clone(g.WeightTenths)
 	g.Caps = maps.Clone(g.Caps)
 	g.GroupEfforts = maps.Clone(g.GroupEfforts)
 	g.EffortMaps = renamedEffortMaps(g.EffortMaps, func(m string) string { return m })
@@ -3706,7 +3709,7 @@ func RenameGroup(from, to string) error {
 			return m
 		}
 		f.Groups[i].Windows = renamedWindows(f.Groups[i].Windows, renamed)
-		f.Groups[i].Weights = renamedWeights(f.Groups[i].Weights, renamed)
+		f.Groups[i].renameWeights(renamed)
 		f.Groups[i].Caps = renamedWeights(f.Groups[i].Caps, renamed)
 		f.Groups[i].GroupEfforts = renamedGroupEfforts(f.Groups[i].GroupEfforts, renamed)
 		f.Groups[i].EffortMaps = renamedEffortMaps(f.Groups[i].EffortMaps, func(m string) string {
