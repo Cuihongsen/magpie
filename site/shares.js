@@ -35,7 +35,7 @@
 // after, so a viewer never meets half a version.
 
 import * as Live from "./live.js";
-import { madeOnce } from "./groups.js";
+import { madeOnce, callerOf } from "./groups.js";
 
 export const SITE = "https://usemagpie.ai";
 export const CONTENT = "a.usemagpie.ai";
@@ -47,6 +47,7 @@ export const RATE = 30; // shares and updates an address makes in an hour
 export const MAX_BLOBS = 256;
 export const MAX_BLOB_BYTES = 100 << 20;
 export const BLOB_RATE = 600; // asset uploads and deletes an address makes in an hour
+const BUNDLE_RATE = 120; // bundles an address downloads in an hour, each a whole share
 const BLOB_TYPES = {
   "image/png": 20 << 20, "image/jpeg": 20 << 20, "image/gif": 20 << 20, "image/webp": 20 << 20, "image/svg+xml": 2 << 20,
   "video/mp4": 20 << 20, "video/webm": 20 << 20, "application/pdf": 20 << 20,
@@ -89,6 +90,10 @@ const COLUMNS = [
   ["owner_name", "TEXT"],
   ["access", "TEXT NOT NULL DEFAULT 'anyone'"],
   ["default_role", "TEXT NOT NULL DEFAULT 'interact'"],
+  // counts the times the share's access was tightened: a session, and an
+  // invited share's content address, are good for the epoch they were
+  // given in (live.js)
+  ["epoch", "INTEGER NOT NULL DEFAULT 0"],
 ];
 async function migrate(db) {
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
@@ -163,9 +168,9 @@ export function same(a, b) {
 
 // held counts the caller's ask of a kind (shares, visitors: sign-ins
 // don't spend what sharing has), and reports whether it has made most
-// (RATE) this hour already. The caller is the address, or by: an email
+// (RATE) this hour already. The caller is callerOf, or by: an email
 // sign-in counts codes to one mailbox by its hash too
-export async function held(db, req, now, kind = "shares", most = RATE, by = req.headers.get("CF-Connecting-IP") || "") {
+export async function held(db, req, now, kind = "shares", most = RATE, by = callerOf(req)) {
   const who = (await sha256("magpie-" + kind + ":" + by)).slice(0, 24);
   const row = await db
     .prepare("INSERT INTO asks (who, hour, n) VALUES (?1, ?2, 1) ON CONFLICT (who, hour) DO UPDATE SET n = n + 1 RETURNING n")
@@ -312,7 +317,7 @@ export async function api(req, env, ctx, now = Date.now()) {
   }
   const id = one[1];
   if (req.method !== "PUT" && req.method !== "DELETE") return refuse(405, "PUT updates a shared page, DELETE takes it down");
-  const row = await db.prepare("SELECT token, version, caps FROM shares WHERE id = ?1").bind(id).first();
+  const row = await db.prepare("SELECT token, version, caps, access FROM shares WHERE id = ?1").bind(id).first();
   if (!row) return refuse(404, "no such shared page: it was taken down");
   if (!(await authorized(req, env, row))) return refuse(403, "that isn't this page's token");
   if (req.method === "DELETE") {
@@ -350,36 +355,63 @@ export async function api(req, env, ctx, now = Date.now()) {
   ctx.waitUntil(dropPrefix(bucket, `${id}/${row.version}/`));
   // every open view reloads to it; a share that has never been live has
   // no object to tell
-  if (Live.live(v.caps) || Live.live(capsOf(row))) ctx.waitUntil(Live.version(env, id, n, v.caps));
+  if (Live.live(v.caps) || Live.live(capsOf(row)) || row.access === "invited") ctx.waitUntil(Live.version(env, id, n, v.caps));
   return json({ id, url: shareURL(id), version: n });
 }
 
 // bundleAPI serves a portable JSON bundle of a share's files so users can
-// Remix / Copy a shared artifact back into their local Magpie.
+// Remix / Copy a shared artifact back into their local Magpie. An invited
+// share's takes its token or an invite link, and spends one of the link's
+// uses, as opening the page with it does. The files go out one by one: a
+// share is as large as a quarter of what a worker may hold, and base64
+// makes a third more of it.
 async function bundleAPI(req, env, now, id) {
   if (req.method !== "GET") return refuse(405, "GET reads a share's bundle");
   const db = env.SHARES_DB, bucket = env.SHARES;
   const row = await db.prepare("SELECT token, title, description, version, files, caps, access FROM shares WHERE id = ?1").bind(id).first();
   if (!row) return refuse(404, "no such shared page: it was taken down");
+  if (await held(db, req, now, "bundles", BUNDLE_RATE)) return refuse(429, `at most ${BUNDLE_RATE} downloads an hour; try again later`);
   if ((row.access || "anyone") === "invited") {
     const okTok = await authorized(req, env, row);
-    const inv = new URL(req.url).searchParams.get("invite") || req.headers.get("X-Magpie-Invite") || "";
-    const okInv = !okTok && inv && (await Live.validInviteLink(db, id, inv, now));
+    // the query is where magpies released before the header put it
+    const inv = req.headers.get("X-Magpie-Invite") || new URL(req.url).searchParams.get("invite") || "";
+    const okInv = !okTok && inv && (await Live.redeem(db, id, inv, now));
     if (!okTok && !okInv) return refuse(403, "access_required");
   }
   let fileList = [];
   try { fileList = JSON.parse(row.files || "[]"); } catch {}
-  const files = [];
-  for (const p of fileList) {
-    if (!cleanPath(p)) continue;
-    const obj = await bucket.get(`${id}/${row.version}/${p}`);
-    if (!obj) continue;
-    const bytes = typeof obj.arrayBuffer === "function" ? new Uint8Array(await obj.arrayBuffer()) : new Uint8Array(await new Response(obj.body).arrayBuffer());
-    let bin = "";
-    for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
-    files.push({ path: p, contentBase64: btoa(bin) });
+  const head = JSON.stringify({ id, title: row.title, description: row.description || "", version: row.version, capabilities: capsOf(row) });
+  async function* parts() {
+    yield head.slice(0, -1) + ',"files":[';
+    let sep = "";
+    for (const p of fileList) {
+      if (!cleanPath(p)) continue;
+      const obj = await bucket.get(`${id}/${row.version}/${p}`);
+      if (!obj) continue;
+      const bytes = new Uint8Array(await new Response(obj.body).arrayBuffer());
+      yield `${sep}{"path":${JSON.stringify(p)},"contentBase64":"`;
+      // a multiple of 3 at a time, so the parts' base64 joins into the
+      // whole's
+      for (let i = 0; i < bytes.length; i += 393216) {
+        let bin = "";
+        for (let j = i; j < Math.min(i + 393216, bytes.length); j += 8192) bin += String.fromCharCode(...bytes.subarray(j, Math.min(j + 8192, i + 393216)));
+        yield btoa(bin);
+      }
+      yield '"}';
+      sep = ",";
+    }
+    yield "]}";
   }
-  return json({ id, title: row.title, description: row.description || "", version: row.version, capabilities: capsOf(row), files });
+  const it = parts(), enc = new TextEncoder();
+  const body = new ReadableStream({
+    async pull(c) {
+      const { done, value } = await it.next();
+      if (done) c.close();
+      else c.enqueue(enc.encode(value));
+    },
+    cancel: () => it.return(),
+  });
+  return new Response(body, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
 // blobAPI answers a share's assets: GET lists them, PUT puts one up (its
@@ -484,17 +516,23 @@ function ogCard(row) {
   });
 }
 
+// HIDDEN is what an invited share's link says to anyone who hasn't opened
+// a session: that there is a page, not its name or what it is about
+const HIDDEN = { title: "Shared page", description: "", caps: "{}" };
+
 // page answers usemagpie.ai/a/<id>[/<path>]: the bar and the frame, or
-// null for another path
+// null for another path. An invited share's is the bar alone: its title
+// and the address of its content come with the session, which only those
+// invited are given.
 export async function page(req, env) {
   const url = new URL(req.url);
   const og = url.pathname.match(/^\/a\/([a-z2-7]{16})\/og\.svg$/);
   if (og && (req.method === "GET" || req.method === "HEAD")) {
     if (!env.SHARES_DB) return gone();
     await schema(env.SHARES_DB);
-    const row = await env.SHARES_DB.prepare("SELECT title, description, caps FROM shares WHERE id = ?1").bind(og[1]).first();
+    const row = await env.SHARES_DB.prepare("SELECT title, description, caps, access FROM shares WHERE id = ?1").bind(og[1]).first();
     if (!row) return gone();
-    const res = ogCard(row);
+    const res = ogCard(row.access === "invited" ? HIDDEN : row);
     return req.method === "HEAD" ? new Response(null, { status: res.status, headers: res.headers }) : res;
   }
   const m = url.pathname.match(/^\/a\/([a-z2-7]{16})(\/.*)?$/);
@@ -503,8 +541,12 @@ export async function page(req, env) {
   await schema(env.SHARES_DB);
   const row = await env.SHARES_DB.prepare("SELECT title, description, version, caps, access FROM shares WHERE id = ?1").bind(m[1]).first();
   if (!row) return gone();
+  const invited = row.access === "invited";
+  // who may see an invited share is settled by its session, so where none
+  // can be opened nothing is shown
+  if (invited && !(env.LIVE && env.LIVE_KEY)) return gone();
   // a page with data, room, endpoints, server, user, or invite-only access opens a session (live.js)
-  const live = !!env.LIVE && (Live.live(capsOf(row)) || (row.access || "anyone") === "invited");
+  const live = !!env.LIVE && (Live.live(capsOf(row)) || invited);
   const nonce = randomToken();
   // the frame's key: its runtime reads it from the address it was opened
   // at and says it with hello, so a page a link in the frame navigates to
@@ -512,9 +554,12 @@ export async function page(req, env) {
   const key = randomToken();
   const sub = (m[2] || "/").slice(1);
   if (sub && !cleanPath(sub)) return gone();
-  const src = `https://${CONTENT}/${m[1]}/${row.version}/${sub.split("/").map(encodeURIComponent).join("/")}${url.search}`;
+  const rest = sub.split("/").map(encodeURIComponent).join("/") + url.search;
+  const src = `https://${CONTENT}/${m[1]}/${row.version}/${rest}`;
+  const cfg = invited ? { id: m[1], key, path: rest } : { id: m[1], key };
   const report = `mailto:${REPORT_TO}?subject=${encodeURIComponent("Report a shared page: " + m[1])}&body=${encodeURIComponent(shareURL(m[1]) + "\n\nWhat's wrong with it:\n")}`;
-  const title = esc(row.title), desc = esc(row.description || "");
+  const said = invited ? HIDDEN : row;
+  const title = esc(said.title), desc = esc(said.description || "");
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -547,12 +592,12 @@ ${live ? LIVE_CSS : ""}</style>
 </head>
 <body>
 <header><h1 title="${title}">${title}</h1>${live ? `<span class="peers" hidden></span><button class="follow-tag" type="button" hidden></button><button class="cmt-btn" type="button" hidden>Comments</button><button class="remix-btn" type="button" hidden>Remix</button><button class="qr-btn" type="button" hidden>QR</button><button class="me" type="button" hidden></button>` : ""}<a class="brand" href="${SITE}/" target="_blank" rel="noopener"><img src="${SITE}/img/magpie-small.svg" alt="">magpie</a><a href="${esc(report)}">Report</a></header>
-<iframe src="${esc(live ? src + "#magpie-share=" + key : src)}" title="${title}" sandbox="${SANDBOX}" allow="clipboard-write; fullscreen" referrerpolicy="no-referrer"></iframe>
+<iframe${invited ? "" : ` src="${esc(live ? src + "#magpie-share=" + key : src)}"`} title="${title}" sandbox="${SANDBOX}" allow="clipboard-write; fullscreen" referrerpolicy="no-referrer"></iframe>
 ${live ? `<aside class="cmt-drawer" hidden><div class="cmt-head"><strong>Comments</strong><button class="cmt-close" type="button">×</button></div><div class="cmt-list"></div><form class="cmt-form"><input class="cmt-in" maxlength="2000" placeholder="Add a comment"><button type="submit">Post</button></form></aside>
 <div class="gate" hidden><div class="gate-card"><h2>Access required</h2><p class="gate-msg">This shared artifact is invite-only.</p><form class="gate-form"><input class="gate-note" maxlength="300" placeholder="Note for the owner (optional)"><button type="submit">Request access</button></form></div></div>
 <div class="qr-modal" hidden><div class="qr-card"><div class="qr-svg"></div><div class="qr-url"></div><button class="qr-close" type="button">Close</button></div></div>
 <form class="sheet" hidden><input class="nm" maxlength="40" autocomplete="nickname" placeholder="Name others see" required><input class="em" type="email" maxlength="254" autocomplete="email" placeholder="Email, to sign in on any device" hidden><input class="cd" maxlength="6" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" placeholder="Code from the email" hidden><button type="submit">Join</button><button class="out" type="button" hidden>Sign out</button></form>
-<script nonce="${nonce}">var __name = (f) => f;(${shell.toString()})(${JSON.stringify({ id: m[1], key })})</script>
+<script nonce="${nonce}">var __name = (f) => f, qrMatrix = ${qrMatrix.toString()};(${shell.toString()})(${JSON.stringify(cfg).replace(/</g, "\\u003c")})</script>
 ` : ""}</body>
 </html>
 `;
@@ -603,6 +648,111 @@ const LIVE_CSS = `.me,.cmt-btn,.remix-btn,.qr-btn,.follow-tag{flex:none;font:inh
 @media (prefers-reduced-motion:reduce){.sheet{transition:opacity .18s ease}.sheet.in{transform:none}}
 `;
 
+// A QR code (ISO/IEC 18004) of text: byte mode, error correction M,
+// versions 1 to 6, whose blocks are all of one length. Rows of booleans,
+// true for a dark module; null when text is over 106 bytes. The page's
+// script gets it as source, beside shell's, so it names nothing outside
+// itself.
+export function qrMatrix(text) {
+  const bytes = new TextEncoder().encode(text);
+  // by version: error correction codewords a block, blocks, data codewords a block
+  const TABLE = [[10, 1, 16], [16, 1, 28], [26, 1, 44], [18, 2, 32], [24, 2, 43], [16, 4, 27]];
+  const v = TABLE.findIndex(([, n, d]) => bytes.length + 2 <= n * d);
+  if (v < 0) return null;
+  const [ec, blocks, per] = TABLE[v], size = 21 + 4 * v;
+
+  const bits = [];
+  const put = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+  put(4, 4);
+  put(bytes.length, 8);
+  for (const b of bytes) put(b, 8);
+  put(0, 4);
+  const data = [];
+  for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(""), 2));
+  for (let pad = 0xec; data.length < blocks * per; pad ^= 0xec ^ 0x11) data.push(pad);
+
+  // Reed-Solomon over GF(256), 0x11d
+  const mul = (a, b) => { let r = 0; for (; b; b >>= 1) { if (b & 1) r ^= a; a = (a << 1) ^ ((a >> 7) * 0x11d); } return r; };
+  let gen = [1];
+  for (let i = 0, root = 1; i < ec; i++, root = mul(root, 2)) {
+    const next = [...gen, 0];
+    gen.forEach((g, j) => { next[j + 1] ^= mul(g, root); });
+    gen = next;
+  }
+  const parts = Array.from({ length: blocks }, (_, i) => data.slice(i * per, (i + 1) * per));
+  const checks = parts.map((part) => {
+    const rem = Array(ec).fill(0);
+    for (const b of part) {
+      const f = b ^ rem.shift();
+      rem.push(0);
+      for (let j = 0; j < ec; j++) rem[j] ^= mul(gen[j + 1], f);
+    }
+    return rem;
+  });
+  const words = [];
+  for (let i = 0; i < per; i++) for (const p of parts) words.push(p[i]);
+  for (let i = 0; i < ec; i++) for (const c of checks) words.push(c[i]);
+
+  const m = Array.from({ length: size }, () => Array(size).fill(null)); // null: a data module
+  const square = (cx, cy, r, light) => {
+    for (let y = Math.max(cy - r, 0); y <= Math.min(cy + r, size - 1); y++) for (let x = Math.max(cx - r, 0); x <= Math.min(cx + r, size - 1); x++) {
+      m[y][x] = !light.includes(Math.max(Math.abs(x - cx), Math.abs(y - cy)));
+    }
+  };
+  for (let i = 0; i < size; i++) m[6][i] = m[i][6] = i % 2 === 0;
+  square(3, 3, 4, [2, 4]);
+  square(size - 4, 3, 4, [2, 4]);
+  square(3, size - 4, 4, [2, 4]);
+  if (v) square(size - 7, size - 7, 2, [1]);
+  const format = (to, mask) => {
+    let rem = mask; // level M is 00
+    for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >> 9) * 0x537);
+    const f = ((mask << 10) | rem) ^ 0x5412;
+    for (let i = 0; i < 15; i++) {
+      const on = ((f >> i) & 1) === 1;
+      if (i < 8) { to[i < 6 ? i : i + 1][8] = on; to[8][size - 1 - i] = on; }
+      else { to[8][i === 8 ? 7 : 14 - i] = on; to[size - 15 + i][8] = on; }
+    }
+    to[size - 8][8] = true;
+  };
+  format(m, 0);
+
+  const MASKS = [(x, y) => (x + y) % 2, (x, y) => y % 2, (x) => x % 3, (x, y) => (x + y) % 3, (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2,
+    (x, y) => ((x * y) % 2) + ((x * y) % 3), (x, y) => (((x * y) % 2) + ((x * y) % 3)) % 2, (x, y) => (((x + y) % 2) + ((x * y) % 3)) % 2];
+  const drawn = MASKS.map((flip, mask) => {
+    const out = m.map((r) => r.slice());
+    let i = 0;
+    for (let right = size - 1; right > 0; right -= 2) {
+      if (right === 6) right = 5; // the timing column
+      const up = ((right + 1) & 2) === 0;
+      for (let k = 0; k < size; k++) for (const x of [right, right - 1]) {
+        const y = up ? size - 1 - k : k;
+        if (m[y][x] !== null) continue;
+        const bit = i < words.length * 8 && ((words[i >> 3] >> (7 - (i & 7))) & 1) === 1;
+        i++;
+        out[y][x] = bit !== (flip(x, y) === 0);
+      }
+    }
+    format(out, mask);
+    return out;
+  });
+  // the mask with the lowest penalty, as the standard scores it
+  const penalty = (q) => {
+    let score = 0, dark = 0;
+    for (const lines of [q, q.map((_, x) => q.map((r) => r[x]))]) for (const line of lines) {
+      const s = line.map((on) => (on ? "1" : "0")).join("");
+      for (const run of s.match(/0{5,}|1{5,}/g) || []) score += run.length - 2;
+      for (let i = 0; i + 11 <= size; i++) if (/^(10111010000|00001011101)/.test(s.slice(i, i + 11))) score += 40;
+    }
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      if (q[y][x]) dark++;
+      if (y && x && q[y][x] === q[y - 1][x] && q[y][x] === q[y][x - 1] && q[y][x] === q[y - 1][x - 1]) score += 3;
+    }
+    return score + Math.floor(Math.abs((dark * 20) / (size * size) - 10)) * 10;
+  };
+  return drawn.map((q) => [penalty(q), q]).reduce((a, b) => (b[0] < a[0] ? b : a))[1];
+}
+
 // shell runs in the link's page of a live share, as its own script (its
 // source is sent, so it reads nothing from here). It signs the viewer in
 // by name, or by a code emailed to them when the site sends mail (the
@@ -629,7 +779,9 @@ const LIVE_CSS = `.me,.cmt-btn,.remix-btn,.qr-btn,.follow-tag{flex:none;font:inh
 export function shell(cfg) {
   const ID = cfg.id, TAG = "artifact-share", BAR = "~";
   const frame = document.querySelector("iframe");
-  const base = frame.getAttribute("src").split("#")[0];
+  // the content's address: in the frame already, or for an invited share
+  // (cfg.path) with the session, which says its title too
+  let base = (frame.getAttribute("src") || "").split("#")[0];
   let key = cfg.key, reopened = [];
   const me = document.querySelector(".me"), peersEl = document.querySelector(".peers"), sheet = document.querySelector(".sheet");
   const field = sheet.querySelector(".nm"), mail = sheet.querySelector(".em"), digits = sheet.querySelector(".cd"), submit = sheet.querySelector("[type=submit]");
@@ -680,24 +832,18 @@ export function shell(cfg) {
     port = null;
   };
 
-  function renderQRSVG(text) {
-    const N = 21;
-    let h = 2166136261;
-    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-    const cells = [];
-    const finder = (ox, oy) => {
-      for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
-        const edge = x === 0 || y === 0 || x === 6 || y === 6 || (x >= 2 && x <= 4 && y >= 2 && y <= 4);
-        if (edge) cells.push(`<rect x="${ox + x}" y="${oy + y}" width="1" height="1"/>`);
-      }
-    };
-    finder(0, 0); finder(N - 7, 0); finder(0, N - 7);
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      if ((x < 8 && y < 8) || (x >= N - 8 && y < 8) || (x < 8 && y >= N - 8)) continue;
-      h = Math.imul(h ^ (x * 31 + y * 17 + text.charCodeAt((x + y) % text.length)), 16777619);
-      if ((h >>> 0) % 3 === 0) cells.push(`<rect x="${x}" y="${y}" width="1" height="1"/>`);
-    }
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="168" height="168" viewBox="-2 -2 ${N + 4} ${N + 4}" style="background:#fff;border-radius:8px;fill:#111">${cells.join("")}</svg>`;
+  // the page's address as a QR code; null when it is too long for one
+  function drawQR(text) {
+    const rows = window.qrMatrix(text);
+    if (!rows) return null;
+    const NS = "http://www.w3.org/2000/svg", n = rows.length + 8; // 4 modules of quiet zone
+    const pic = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
+    for (const [k, v] of [["width", 184], ["height", 184], ["viewBox", `-4 -4 ${n} ${n}`], ["shape-rendering", "crispEdges"], ["role", "img"], ["aria-label", "QR"]]) pic.setAttribute(k, v);
+    pic.style.cssText = "background:#fff;border-radius:8px";
+    path.setAttribute("fill", "#000");
+    path.setAttribute("d", rows.flatMap((r, y) => r.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : ""))).join(""));
+    pic.append(path);
+    return pic;
   }
 
   async function loadComments() {
@@ -740,7 +886,7 @@ export function shell(cfg) {
   if (qrBtn && qrModal) {
     qrBtn.addEventListener("click", () => {
       const u = location.origin + "/a/" + ID;
-      qrModal.querySelector(".qr-svg").innerHTML = renderQRSVG(u);
+      qrModal.querySelector(".qr-svg").replaceChildren(...[drawQR(u)].filter(Boolean));
       qrModal.querySelector(".qr-url").textContent = u;
       qrModal.hidden = false;
     });
@@ -776,14 +922,27 @@ export function shell(cfg) {
     invite = "";
     if (r.status === 404) return location.reload();
     if (r.status === 403) {
+      // shown before, and not to be seen any more
+      if (base) return location.reload();
       if (gate) gate.hidden = false;
       me.textContent = (v && v.name) || IN;
       me.hidden = false;
       return;
     }
     if (!r.ok) return later(open);
+    const got = await r.json();
+    // access changed since this page was made: it is made again. An
+    // invited share's content is at the address its session says, others'
+    // at the one the page came with.
+    if (base ? !!got.content && !base.startsWith(got.content) : !got.content) return location.reload();
     if (gate) gate.hidden = true;
-    session = await r.json();
+    session = got;
+    if (!base) {
+      const h = document.querySelector("h1");
+      document.title = h.textContent = h.title = frame.title = got.title;
+      base = got.content + cfg.path;
+      frame.src = base + "#magpie-share=" + key;
+    }
     if (cmtBtn) cmtBtn.hidden = false;
     if (remixBtn) remixBtn.hidden = false;
     if (qrBtn) qrBtn.hidden = false;
@@ -815,6 +974,8 @@ export function shell(cfg) {
   }
 
   function connect() {
+    if (session.socket === false) return;
+    let up = false;
     const url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/api/shares/" + ID + "/rt/live?t=" + encodeURIComponent(session.token);
     try {
       ws = new WebSocket(url);
@@ -822,6 +983,7 @@ export function shell(cfg) {
       return later(connect);
     }
     ws.onopen = () => {
+      up = true;
       wait = 1000;
       if (session.viewer.id) ws.send(JSON.stringify({ t: "join", room: BAR }));
       toFrame({ type: "live", msg: { t: "open" } });
@@ -845,7 +1007,9 @@ export function shell(cfg) {
       toFrame({ type: "live", msg: { t: "closed" } });
       if (e.code === 4000) return location.reload();
       if (e.code === 4001) return location.reload();
-      if (e.code === 4002 || lapsed()) return later(open);
+      // refused at once: the session may have been ended, so another is
+      // asked for
+      if (e.code === 4002 || lapsed() || !up) return later(open);
       later(connect);
     };
   }
@@ -1016,20 +1180,22 @@ export function shell(cfg) {
 }
 
 // content answers every request to the content host: a version's file,
-// in the sandbox
+// in the sandbox, at /<id>/<version>/<path>. An invited share's is at
+// /<id>/<version>-<key>/<path>, the key in the session of who may see it
+// (live.js contentKey), so what the page names beside itself has it too.
 export async function content(req, env) {
   const url = new URL(req.url);
-  const m = url.pathname.match(/^\/([a-z2-7]{16})\/([1-9][0-9]{0,8})\/(.*)$/);
+  const m = url.pathname.match(/^\/([a-z2-7]{16})\/([1-9][0-9]{0,8})(?:-([A-Za-z0-9_-]{32}))?\/(.*)$/);
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("not found", { status: 404 });
   const b = url.pathname.match(/^\/_blob\/([a-z2-7]{32})$/);
   if (b) return blobContent(req, env, b[1]);
   const bare = url.pathname.match(/^\/([a-z2-7]{16})\/?$/);
   if (bare) return Response.redirect(shareURL(bare[1]), 302);
   if (!m) return new Response("not found", { status: 404 });
-  const [, id, n] = m;
+  const [, id, n, key] = m;
   let path;
   try {
-    path = m[3] === "" ? PAGE : decodeURIComponent(m[3]);
+    path = m[4] === "" ? PAGE : decodeURIComponent(m[4]);
   } catch {
     return new Response("not found", { status: 404 });
   }
@@ -1045,15 +1211,16 @@ export async function content(req, env) {
   await schema(env.SHARES_DB);
   // a page taken down, or a version since replaced, is served no more,
   // whatever of its files is still being deleted
-  const row = await env.SHARES_DB.prepare("SELECT version FROM shares WHERE id = ?1").bind(id).first();
-  if (!row || row.version !== +n) return new Response("not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+  const row = await env.SHARES_DB.prepare("SELECT version, access, epoch FROM shares WHERE id = ?1").bind(id).first();
+  const invited = row?.access === "invited";
+  if (!row || row.version !== +n || (invited && !(await Live.opens(env, id, row, key)))) return new Response("not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   const obj = await env.SHARES.get(`${id}/${n}/${path}`);
   if (!obj) return new Response("not found", { status: 404 });
   return new Response(req.method === "HEAD" ? null : obj.body, {
     headers: {
       "Content-Type": typeOf(path),
       // a version's files never change: a new version is a new address
-      "Cache-Control": "public, max-age=3600, no-transform",
+      "Cache-Control": `${invited ? "private" : "public"}, max-age=3600, no-transform`,
       "Content-Security-Policy": `sandbox ${SANDBOX}`,
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
@@ -1065,17 +1232,20 @@ export async function content(req, env) {
 
 // blobContent serves an asset at /_blob/<id>, from the share holding it,
 // as magpie's artifactBlob does: its own type, and opened as a document
-// sandboxed (no scripts, not even an SVG's), a PDF left to the browser
+// sandboxed (no scripts, not even an SVG's), a PDF left to the browser.
+// The page names it from the content host's root, where no share's key is:
+// an asset's id, 160 random bits that only the page's own files and data
+// say, is what opens an invited share's.
 async function blobContent(req, env, aid) {
   if (!env.SHARES_DB || !env.SHARES) return new Response("not found", { status: 404 });
   await schema(env.SHARES_DB);
-  const row = await env.SHARES_DB.prepare("SELECT b.share, b.type FROM blobs b JOIN shares s ON s.id = b.share WHERE b.id = ?1 AND b.type != ''").bind(aid).first();
+  const row = await env.SHARES_DB.prepare("SELECT b.share, b.type, s.access FROM blobs b JOIN shares s ON s.id = b.share WHERE b.id = ?1 AND b.type != ''").bind(aid).first();
   if (!row) return new Response("not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   const obj = await env.SHARES.get(`${row.share}/_blob/${aid}`);
   if (!obj) return new Response("not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   const h = {
     "Content-Type": row.type,
-    "Cache-Control": "public, max-age=3600, no-transform",
+    "Cache-Control": `${row.access === "invited" ? "private" : "public"}, max-age=3600, no-transform`,
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Cross-Origin-Resource-Policy": "cross-origin",

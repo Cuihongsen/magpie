@@ -379,6 +379,7 @@ magpie providers                        # host, key, exposed models, who uses wh
 magpie provider deepseek                # one provider in detail
 magpie provider models deepseek         # re-fetch the vendor's list (add ids to choose which to expose)
 magpie provider models deepseek +deepseek-v4 -deepseek-chat   # expose one more, take one out; the rest stay
+magpie provider models codex +gpt-5.6-sol   # one ChatGPT's list no longer has is offered too, as you named it
 magpie provider models deepseek a b c   # the whole list of models to expose, replacing it (all: the default)
 magpie provider refresh deepseek        # re-fetch it, and drop picks it no longer has (the TUI: m)
 magpie provider models openrouter free  # serve only the models it lists free, as they change (best: the newest of each family)
@@ -410,6 +411,14 @@ Anthropic-compatible base), or both, plus `responses=` when the vendor has a
 separate Responses endpoint, `catalog=` to borrow a models.dev list, and
 `models=` to name the models to expose. Anything a preset does not know can
 be overridden the same way.
+
+`decisions=` is where OpenAI's Decisions API is asked with the provider's
+key, when that isn't where chat goes: a relay for chat, say, beside
+`magpie provider set relay decisions=https://api.openai.com/v1` (the
+editor's Decisions address). `magpie provider <id>` prints it, and an empty
+one asks where chat goes again. A sign-in, a plugin's provider, Azure
+OpenAI, Vertex AI and a Remote magpie are asked at their own address and
+refuse it.
 
 A model whose vendor answers that it is deprecated or retired (OpenCode
 Zen's 410 "Model exo-free has been deprecated.") leaves that provider's
@@ -1500,7 +1509,8 @@ conversation), and `questions`, each answered with a probability, a choice
 or a score. It takes the gateway's key, as chat does, and is sent as given,
 only `model` changed, to an OpenAI API key, to Azure OpenAI (at
 `/openai/v1/decisions`, the model your deployment's name) or to another
-magpie. Any other provider is refused with a 400 that says so. Only input
+magpie. An API key whose `decisions=` is set is asked there, whatever its
+chat URL. Any other provider is refused with a 400 that says so. Only input
 tokens are counted, cached ones apart.
 
 A decision model that answers System One instead (Qwen's

@@ -233,12 +233,13 @@ Declare {"endpoints": {"openapi": "3.1.0", "paths": {"/items": {"get": {}, "post
   const res = await ep.fetch("/items", {method: "POST", query: {filter: "open"}, body: {name: "Milk"}})   // standard Response
 Codes: invalid_request, tool_error, cancelled, upstream_error.`},
 	{"server", `server: local-first sync engine with journal, offline unsent queue, computed projections, collaborative text, and scoped files.
-Declare {"server": {}} (optional {"scope": "artifact" | "viewer" | "room", "entry": "_server.js"}).
+Declare {"server": {}} (optional {"entry": "_server.js"}). Everyone who has the page has the same state, and sees each op; what is one viewer's own goes in db, with rules. At most 256 KiB a text or file, and 8 MiB in all.
   const srv = await claude.use("server")
   await srv.journal.append({kind: "set", key: "count", value: 1})
   srv.computed.get("count"); srv.unsent.count(); await srv.sync()
   await srv.text.splice("notes", 0, 0, "Hello"); srv.text.onChange("notes", fn)
-  await srv.files.put("draft.txt", "hi"); await srv.files.list()`},
+  await srv.files.put("draft.txt", "hi"); await srv.files.list()
+An op refused for good (over a limit) leaves the queue, and srv.sync() fails with its code.`},
 	{"call", `call: full-duplex voice conversation session with page tools, audio/screen/camera sharing, and live events.
 Declare {"call": {}} (optional {"voice": "buttery" | "airy" | "glassy" | "rounded", "canShare": true}).
   const call = await claude.use("call")
@@ -252,7 +253,9 @@ Declare {"desktop": {}} (optional {"title": "...", "width": 1000, "height": 700}
   await d.notification.show({title: "Done", body: "Saved"}); await d.screen.getAllDisplays()
   await d.shell.openPath(p); await d.globalShortcut.register("CmdOrCtrl+Shift+K", fn)
   await d.Menu.setApplicationMenu([...]); await d.tray.set({title: "App"}); await d.app.dock.setBadge("3")
-  d.childProcess.exec("echo hi"); d.pty.spawn("sh", []); await d.install.request()`},
+  d.childProcess.exec("echo hi"); d.pty.spawn("sh", []); await d.install.request()
+A relative path is in the page's own folder (512 MiB), at every tier. App adds the project's folder of {"files": {}}: all of it but .git to read, no hidden file to write; shell.openPath opens pictures, media, PDF and text. Full adds every path, childProcess and pty; commands end when the viewer takes Full back or closes the page.
+A call the tier doesn't cover rejects with EPERM: ask with d.permissions.request("app" | "full"). install.request asks the viewer the first time; EPERM when they say no. desktop is null for a viewer on another computer.`},
 	{"permissions", `permissions: built in, never declared.
   const p = await claude.use("permissions")
   await p.state("db")          // "granted" for what the page declared, else "unavailable"

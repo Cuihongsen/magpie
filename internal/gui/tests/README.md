@@ -535,6 +535,17 @@ Off saves false, no click moves the page, and the row goes while masking is
 switched off. Every language at 900
 and 380 wide, in Chromium and WebKit, with the API faked.
 
+`redact-new-groups.test.cjs` checks how a new routing group starts masked
+(bxgz233 on X): New routing groups under Settings › Privacy & Security's
+Advanced, in the group editor's words with no description, saving
+`redactNewGroups` and nothing else of the page, gone while nothing is masked
+or routing groups are off, and opening Advanced once set; the new-group
+editor with Always masked already chosen, saved so untouched, Follow
+providers saved when picked, nothing said with the setting off, a group there
+is still following, and no unsaved change from the default alone. The row in
+every language, the editor in en, zh and zh-TW, at 1100 and 420 wide, in
+Chromium and WebKit, with the API faked.
+
 `local-address.test.cjs` checks the Address of a local server's provider
 (Ollama, LM Studio, oMLX, MLX-Serve): under the key in a Server address
 section, folded unless the provider is away from the preset's default or an address typed or
@@ -729,6 +740,15 @@ English and Chinese, Chromium and WebKit.
 `plugin-updates.test.cjs` checks the dot on Plugins while a plugin's update
 waits for the reader, gone once it's updated, and the "Auto-updated" chip on a
 plugin magpie updated by itself.
+
+`plugin-off-update.test.cjs` checks that a plugin turned off isn't offered in
+Installed's "newer version" banner nor counted by its Update all (swang20201
+on X). With updates out only for ones that are off there is no banner and no
+dot, and their rows keep "v1.3.8 out", "New commits" and What's new, after an
+Update all too; with one that is on behind as well, the banner names that one
+alone. Switching one on brings it back in. Every language, 980 and 420 wide,
+Chromium and WebKit; `BROWSER` narrows a run, `ARTIFACT_DIR` keeps
+screenshots.
 
 `plugin-signin.test.cjs` checks a provider an OpenCode plugin signs in to:
 the add sheet lists it under "From plugins"; its sign-in asks the way, the

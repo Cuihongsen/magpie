@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { api, page, content, prune, cleanPath, RATE, MAX_BYTES, CONTENT, MAX_BLOBS, BLOB_RATE } from "./shares.js";
+import { createHash } from "node:crypto";
+import { api, page, content, prune, cleanPath, RATE, MAX_BYTES, CONTENT, MAX_BLOBS, BLOB_RATE, qrMatrix } from "./shares.js";
 import worker from "./worker.js";
 import { bucket } from "./r2stub.mjs";
 import { d1 } from "./d1stub.mjs";
@@ -81,6 +82,26 @@ test("shares: a shared page shows in the frame of its link, its files from the s
   assert.equal(css.headers.get("Content-Type"), "text/css; charset=utf-8");
   // a file the page names that isn't there
   assert.equal((await content(req("GET", `/${got.id}/1/nope.js`, { host: CONTENT, dest: "script" }), s.env)).status, 404);
+});
+
+// The hashes are of codes macOS' own reader (Core Image's CIDetector) read
+// back as these texts, one of each version; the link's QR button showed a
+// made-up pattern no phone could read.
+test("shares: the link's QR code is one a scanner reads", () => {
+  for (const [text, size, sha] of [
+    ["https://a.io/b", 21, "043851ec46a42122"],
+    ["https://a.example/a/abcdef", 25, "591559deb9b41e3e"],
+    ["https://usemagpie.ai/a/abcdefghijklmnop", 29, "756c306308508502"],
+    ["https://share.my-company.example/a/abcdefghijklmnop234567", 33, "744d61c02c643177"],
+    ["https://artifacts.internal.my-company.example/a/abcdefghijklmnop?x=" + "y".repeat(17), 37, "697323b1965d7892"],
+    ["https://usemagpie.ai/a/" + "z".repeat(83), 41, "9136d9403d8fc095"],
+    ["http://127.0.0.1:51234/a/名字", 29, "055d849111ff083e"],
+  ]) {
+    const rows = qrMatrix(text).map((r) => r.map(Number).join(""));
+    assert.equal(rows.length, size, text);
+    assert.equal(createHash("sha256").update(rows.join("\n")).digest("hex").slice(0, 16), sha, text);
+  }
+  assert.equal(qrMatrix("z".repeat(107)), null, "over 106 bytes there is none, and the address stands alone");
 });
 
 test("shares: the content host opened at the top goes to the link, with the bar", async () => {
@@ -374,4 +395,31 @@ test("shares: OpenGraph preview SVG card and Remix portable bundle endpoint", as
   assert.equal(denied.status, 403);
   const okWithTok = await api(req("GET", `/api/shares/${got.id}/bundle`, { token: got.token }), s.env, s.ctx);
   assert.equal(okWithTok.status, 200);
+});
+
+test("shares: a bundle's files come back as they went up, whatever their size", async () => {
+  const s = setup();
+  const big = Buffer.alloc(3 * 393216 + 1000);
+  for (let i = 0; i < big.length; i++) big[i] = (i * 31 + (i >> 8)) & 255;
+  const got = await share(s, [["index.html", PAGE], ["big.bin", big], ["one\"quote.txt", "x"], ["empty.txt", ""]], { title: "Files" });
+  const r = await api(req("GET", `/api/shares/${got.id}/bundle`), s.env, s.ctx);
+  assert.equal(r.status, 200);
+  const files = Object.fromEntries((await r.json()).files.map((f) => [f.path, Buffer.from(f.contentBase64, "base64")]));
+  assert.ok(files["big.bin"].equals(big));
+  assert.equal(files["index.html"].toString(), PAGE);
+  assert.equal(files["empty.txt"].length, 0);
+});
+
+test("shares: bundles and shares an address asks for are counted by an IPv6 subscriber, not each address", async () => {
+  const s = setup();
+  const got = await share(s, [["index.html", PAGE]], { title: "Files" });
+  const ask = async (ip) => {
+    const r = req("GET", `/api/shares/${got.id}/bundle`);
+    r.headers.set("CF-Connecting-IP", ip);
+    return (await api(r, s.env, s.ctx)).status;
+  };
+  for (let i = 0; i < 120; i++) assert.equal(await ask(`2001:db8:1:2::${(i + 1).toString(16)}`), 200, String(i));
+  assert.equal(await ask("2001:db8:1:2:ffff::9"), 429);
+  assert.equal(await ask("2001:db8:1:3::1"), 200);
+  assert.equal(await ask("203.0.113.77"), 200);
 });

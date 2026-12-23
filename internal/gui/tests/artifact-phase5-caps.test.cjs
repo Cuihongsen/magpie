@@ -44,6 +44,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       texts: {},
       files: {},
       seenOps: new Set(),
+      batches: [],
       desktopTier: "default",
       desktopFiles: {},
       desktopCalls: [],
@@ -204,6 +205,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
             return sendJSON(200, { file: srvState.files[b.name] });
           }
           if (Array.isArray(b.ops)) {
+            srvState.batches.push({ n: b.ops.length, size: Buffer.byteLength(JSON.stringify(b)) });
+            if (b.ops.length > 200) return sendJSON(400, { error: { code: "invalid_argument", message: "at most 200 ops per sync" } });
+            if (b.ops.some((o) => o.key === "toobig")) return sendJSON(413, { error: { code: "limit_reached", message: "full" } });
             for (const op of b.ops) {
               if (srvState.seenOps.has(op.id)) continue;
               srvState.seenOps.add(op.id);
@@ -256,6 +260,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           if (b.module === "fs" && b.method === "readFile") return sendJSON(200, { ok: true, value: srvState.desktopFiles[b.args[0]] || "" });
           if (b.module === "window" && b.method === "setBounds") return sendJSON(200, { ok: true, value: b.args[0] });
           if (b.module === "window" && b.method === "setDraggableRegions") { srvState.dragRegions = b.args[0] || []; return sendJSON(200, { ok: true, value: true }); }
+          if (b.module === "install") {
+            if (b.method === "request") srvState.installed = true;
+            return sendJSON(200, { ok: true, value: srvState.installed ? "installed" : "available" });
+          }
           if (b.module === "childProcess" && b.method === "exec") {
             if (srvState.desktopTier !== "full") return sendJSON(403, { ok: false, error: { code: "EPERM", message: "Full Computer Access required" } });
             return sendJSON(200, { ok: true, value: { stdout: "granted\n", stderr: "", code: 0 } });
@@ -307,6 +315,25 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     const srvFlushed = await frame.evaluate(() => window.runServer("flush"));
     assert.equal(srvFlushed.unsent, 0, "unsent queue flushed once online");
     assert.equal(srvFlushed.state.queued, "later");
+
+    // a long queue goes in parts, each what a sync takes, and an op that is
+    // refused for good doesn't hold back the rest
+    srvState.offline = true;
+    await frame.evaluate(async () => {
+      const srv = await claude.use("server");
+      for (let i = 0; i < 450; i++) await srv.journal.append({ kind: "set", key: i === 300 ? "toobig" : "q" + i, value: i });
+      for (let i = 0; i < 4; i++) await srv.journal.append({ kind: "set", key: "large" + i, value: "é".repeat(200000) });
+    });
+    srvState.offline = false;
+    srvState.batches.length = 0;
+    const long = await frame.evaluate(async () => {
+      const srv = await claude.use("server");
+      let code = "";
+      try { await srv.sync(); } catch (e) { code = e.code; }
+      return { code, unsent: srv.unsent.count(), keys: Object.keys(srv.state()).filter((k) => /^(q|large)\d|toobig/.test(k)).length };
+    });
+    assert.deepEqual(long, { code: "limit_reached", unsent: 0, keys: 453 });
+    assert.ok(srvState.batches.every((b) => b.n <= 200 && b.size < 1 << 20), JSON.stringify(srvState.batches));
 
     // 3. call (tools + .call-bar + mute + end)
     const callRes = await frame.evaluate(() => window.runCallStart());
@@ -371,6 +398,29 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(await page.locator(".pop.save").count(), 0, what + " asked");
     }
     assert.deepEqual(srvState.desktopCalls.filter((c) => c.tier || c.method === "setTier"), [], "nothing the page sent carried a tier");
+
+    // A window of the page's own on the desktop opens when the viewer says
+    // so, and not before; once they did, it opens again without asking
+    const installs = () => srvState.desktopCalls.filter((c) => c.module === "install" && c.method === "request").length;
+    const install = () => frame.evaluate(() => claude.use("desktop").then((d) => d.install.request()).then((v) => v, (e) => e.code));
+    let ask = install();
+    await page.locator(".pop.save .ask").waitFor({ state: "visible" });
+    assert.match(await page.locator(".pop.save .ask").textContent(), /^Install “.+”\?$/);
+    assert.equal(await page.locator(".pop.save .acts .btn.primary").isDisabled(), true, "a click meant for the page doesn't answer");
+    assert.equal((await raw({ module: "permissions", method: "request", args: ["full"] })).code, "EBUSY", "another question while this one is up");
+    await page.waitForTimeout(420);
+    assert.equal(installs(), 0, "a window opened before the viewer answered");
+    await page.locator(".pop.save .acts .btn:not(.primary)").click();
+    assert.equal(await ask, "EPERM");
+    assert.equal(installs(), 0, "a window opened after the viewer said no");
+    await page.locator(".pop.save").waitFor({ state: "detached" });
+    ask = install();
+    await page.locator(".pop.save .acts .btn.primary:enabled").click();
+    assert.equal(await ask, "installed");
+    assert.equal(installs(), 1);
+    await page.locator(".pop.save").waitFor({ state: "detached" });
+    assert.equal(await install(), "installed");
+    assert.equal(installs(), 2, "asked once");
 
     // Request Full Computer Access -> consent alertdialog with red .dwarn appears
     const reqFullP = frame.evaluate(() => window.requestDesktopFull());

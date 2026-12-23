@@ -1387,8 +1387,9 @@ func (s *Server) Handler() http.Handler {
 	// a socket's turns go through all of it again (socketEntry); the
 	// agent's Retry-After is bounded on the way out (retryCapped); a
 	// caller the gateway is shared with isn't told how it was routed
-	// (routingUntold)
-	return socketEntry(s.dumpFirst(retryCapped(s.counted(headerLogged(holdCatalog(corsGuard(callerGuard(routingUntold(readOnlyGuard(mux, keySurfaceGuard(mux, withCaller(keptBodyRequests(keyLimited(remoteHeld(agentHeld(s.keySessions(mux, s.keySlots(mux, mux))))))))))))))))))
+	// (routingUntold); a voice call's id is out of the address before
+	// any of it can log one (takeVoiceCall)
+	return socketEntry(s.dumpFirst(voiceCallTaken(retryCapped(s.counted(headerLogged(holdCatalog(corsGuard(callerGuard(routingUntold(readOnlyGuard(mux, keySurfaceGuard(mux, withCaller(keptBodyRequests(keyLimited(remoteHeld(agentHeld(s.keySessions(mux, s.keySlots(mux, mux)))))))))))))))))))
 }
 
 // artifactAPIRoutes are an artifact page's runtime (its _api), which
@@ -1577,6 +1578,8 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("POST /audio/transcriptions", s.transcribe("/audio/transcriptions", "transcriptions"))
 	mux.HandleFunc("GET /v1/realtime", s.realtime)
 	mux.HandleFunc("GET /realtime", s.realtime)
+	// Codex joining a voice call, whose id takeVoiceCall took off the path
+	mux.HandleFunc("GET "+voiceLivePath, s.codexVoice)
 	mux.HandleFunc("POST /v1/audio/translations", s.transcribe("/audio/translations", "translations"))
 	mux.HandleFunc("POST /audio/translations", s.transcribe("/audio/translations", "translations"))
 	mux.HandleFunc("POST /v1/audio/speech", s.speak)
@@ -1623,7 +1626,7 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("POST "+interactionsPath, s.interactions)
 	mux.HandleFunc("POST "+interactionsQuotaPath, s.interactions)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, provider.Chat, http.StatusNotFound, "magpie serves /v1/chat/completions, /v1/responses, /v1/messages, /v1/systemone, /v1/images/generations, /v1/images/edits, /v1/videos, /v1/embeddings, /v1/rerank, /v1/decisions, /v1/audio/transcriptions, /v1/audio/translations, /v1/audio/speech, /v1/realtime (WebSocket), /v1beta/models/*, /v1beta/interactions and /v1beta/interactions:createPerUserQuota")
+		writeError(w, provider.Chat, http.StatusNotFound, "magpie serves /v1/chat/completions, /v1/responses, /v1/messages, /v1/systemone, /v1/images/generations, /v1/images/edits, /v1/videos, /v1/embeddings, /v1/rerank, /v1/decisions, /v1/audio/transcriptions, /v1/audio/translations, /v1/audio/speech, /v1/realtime (WebSocket), /v1/live (Codex's voice, WebSocket), /v1beta/models/*, /v1beta/interactions and /v1beta/interactions:createPerUserQuota")
 	})
 	return mux
 }
@@ -1652,7 +1655,7 @@ var catalogSize stamped[struct{}, int]
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"name": "magpie", "version": Version, "models": catalogSize.get(struct{}{}, func() int { return len(provider.Catalog()) }), "window": Window,
-		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, interactionsQuotaPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", provider.RemotePlanPath, StatuslinePath, "/v1/magpie/trace", OwnMCPPath, SearchMCPPath, VisionMCPPath, MemoryMCPPath, SessionsMCPPath, SettingsMCPPath, MailboxMCPPath, ArtifactsMCPPath, ImageMCPPath, BrowserMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
+		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, interactionsQuotaPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", voiceLivePath, "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", provider.RemotePlanPath, StatuslinePath, "/v1/magpie/trace", OwnMCPPath, SearchMCPPath, VisionMCPPath, MemoryMCPPath, SessionsMCPPath, SettingsMCPPath, MailboxMCPPath, ArtifactsMCPPath, ImageMCPPath, BrowserMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
 	// whether this is the magpie that asked (selfproof.go): told to anyone,
 	// as it proves nothing to one without the secret
 	if n := r.URL.Query().Get(SelfParam); n != "" && len(n) <= 128 {
@@ -2286,21 +2289,25 @@ var MediaPaths = map[string]string{
 	catalog.ServesRerank:        "/v1/rerank",
 	catalog.ServesTranscription: "/v1/audio/transcriptions",
 	catalog.ServesSpeech:        "/v1/audio/speech",
+	KindDecision:                "/v1/decisions",
 }
 
 // retrievalObjects are the models of kind's API other than chat, images
 // and video that magpie serves: embedding or rerank models on
 // /v1/embeddings or /v1/rerank (RetrievalModels), text-to-speech or
 // speech-to-text ones on /v1/audio/speech or /v1/audio/transcriptions
-// (provider.AudioModels, those Settings › Models › Speech offers), as a
-// client asks for them (?kind=embedding,rerank,speech,transcription,
-// listKinds) or another magpie does (provider.ServingHeader): "kind" is
-// the API's ("embedding", "rerank", "speech", "transcription"), each
-// provider's by "provider/model", the id the route takes.
+// (provider.AudioModels, those Settings › Models › Speech offers), an
+// OpenAI key's Decisions models on /v1/decisions
+// (provider.OpenAIDecisionModels), as a client asks for them
+// (?kind=embedding,rerank,speech,transcription,decision, listKinds) or
+// another magpie does (provider.ServingHeader; never the Decisions ones,
+// listModels): "kind" is the API's ("embedding", "rerank", "speech",
+// "transcription", "decision"), each provider's by "provider/model", the
+// id the route takes.
 // supported_endpoint_types is new-api's word for the route, which Cherry
 // Studio's new-api provider reads the model's kind from (listModels.ts
-// ENDPOINT_TYPE_ALIASES: "embeddings", "jina-rerank"); an audio model's
-// has no such word, and says none. Models disabled in magpie are left
+// ENDPOINT_TYPE_ALIASES: "embeddings", "jina-rerank"); an audio or
+// Decisions model's has no such word, and says none. Models disabled in magpie are left
 // out, and so are those unticked in their provider's editor
 // (provider.HiddenAPIModels; a request that names one is still served),
 // and a gateway key held to some models or accounts is told of those
@@ -2311,7 +2318,7 @@ func retrievalObjects(r *http.Request, kind string) []map[string]any {
 	switch kind {
 	case catalog.ServesRerank:
 		ends = []string{"jina-rerank"}
-	case catalog.ServesSpeech, catalog.ServesTranscription:
+	case catalog.ServesSpeech, catalog.ServesTranscription, KindDecision:
 		ends = nil
 	}
 	var out []map[string]any
@@ -2366,15 +2373,25 @@ func retrievalListed(r *http.Request, kind string) []listedModel {
 // them: its speech or transcription models as Settings › Models › Speech
 // offers them (AudioModels: the user's own, a plugin's own list's, the
 // vendor's list's and the preset's), its embedding or rerank models as
-// their routes take them (RetrievalModels).
+// their routes take them (RetrievalModels), an OpenAI key's Decisions
+// models as its editor's Decisions row has them ticked.
 func servedModels(p provider.Provider, kind string) []catalog.Model {
-	if kind != catalog.ServesSpeech && kind != catalog.ServesTranscription {
+	var out []catalog.Model
+	switch kind {
+	case KindDecision:
+		for _, id := range p.OpenAIDecisionModels() {
+			if p.OpenAIDecides(id) { // one unticked is served by no route
+				out = append(out, catalog.Model{ID: id})
+			}
+		}
+		return out
+	case catalog.ServesSpeech, catalog.ServesTranscription:
+	default:
 		return RetrievalModels(p, kind)
 	}
 	if p.ServesNone() {
 		return nil
 	}
-	var out []catalog.Model
 	for _, m := range p.AudioModels() {
 		if m.Serves == kind {
 			out = append(out, m)
@@ -2532,10 +2549,12 @@ func listKinds(r *http.Request) (k listKind, err error) {
 				k.speech = true
 			case "transcription":
 				k.transcription = true
+			case KindDecision:
+				k.decision = true
 			case "all":
-				k = listKind{chat: true, image: true, video: true, embedding: true, rerank: true, speech: true, transcription: true}
+				k = listKind{chat: true, image: true, video: true, embedding: true, rerank: true, speech: true, transcription: true, decision: true}
 			default:
-				return listKind{}, fmt.Errorf("kind %q: /v1/models lists the kinds chat, image, video, embedding, rerank, speech and transcription (or all), comma separated", kind)
+				return listKind{}, fmt.Errorf("kind %q: /v1/models lists the kinds chat, image, video, embedding, rerank, speech, transcription and decision (or all), comma separated", kind)
 			}
 		}
 	}
@@ -2544,7 +2563,7 @@ func listKinds(r *http.Request) (k listKind, err error) {
 
 // listKind is which kinds of model a /v1/models call lists (listKinds).
 type listKind struct {
-	chat, image, video, embedding, rerank, speech, transcription bool
+	chat, image, video, embedding, rerank, speech, transcription, decision bool
 }
 
 // cherryStudio is a request of Cherry Studio's: with the key magpie's link
@@ -2785,6 +2804,22 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request) {
 	if kinds.transcription || serving {
 		data = append(data, retrievalObjects(r, catalog.ServesTranscription)...)
 	}
+	// an OpenAI key's Decisions models, only when asked for by kind: the
+	// row another magpie reads as "decision" is a model it never chats
+	// with (catalog's DecidersHeader), and gpt-6-luna chats too. For the
+	// same reason one already listed to chat with isn't listed twice: a
+	// client that keeps one row an id would ask it on /v1/decisions alone
+	if kinds.decision {
+		listed := map[any]bool{}
+		for _, m := range data {
+			listed[m["id"]] = true
+		}
+		for _, m := range retrievalObjects(r, KindDecision) {
+			if !listed[m["id"]] {
+				data = append(data, m)
+			}
+		}
+	}
 	if r.Header.Get(provider.DecidersHeader) != "" {
 		// the decision models its own pickers offer: of a provider with
 		// picks (OpenRouter's twenty-odd), the picked ones, so another
@@ -2876,8 +2911,8 @@ func (s *Server) model(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// an image, video, embedding, rerank, speech or transcription model,
-	// as /v1/models?kind= lists it, of those the key may use: a client
+	// an image, video, embedding, rerank, speech, transcription or
+	// Decisions model, as /v1/models?kind= lists it, of those the key may use: a client
 	// that looks a model up by the id it was given found none and took
 	// it for gone (hanzai on Discord)
 	if o, ok := otherKindModel(r, id); ok {
@@ -2900,6 +2935,7 @@ func otherKindModel(r *http.Request, id string) (map[string]any, bool) {
 		func() []map[string]any { return retrievalObjects(r, catalog.ServesRerank) },
 		func() []map[string]any { return retrievalObjects(r, catalog.ServesSpeech) },
 		func() []map[string]any { return retrievalObjects(r, catalog.ServesTranscription) },
+		func() []map[string]any { return retrievalObjects(r, KindDecision) },
 	} {
 		for _, o := range list() {
 			if o["id"] == id {
@@ -4812,6 +4848,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			return
 		}
 	}
+	// nor is a ChatGPT account whose plan's refusal of the model another of
+	// the provider's was given already (not one pinned: it is alone)
+	cands, pl = alikeLeft(cands, pl, time.Now())
 	// a member whose model is known to take less than the request isn't
 	// asked: it would only refuse it. Those left out are the last resort,
 	// once every one with room is out of its allowance (small, below)
@@ -7660,10 +7699,25 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		if !held && hw.failed() && !hw.passing && unservedTry(c, hw.code(), hw.errBody()) {
 			// it doesn't serve the model: remembered, for it to go behind
 			// those that may (lacking)
-			noteLacks(c, time.Now())
+			now := time.Now()
+			noteLacks(c, now)
 			if len(unlisted) > 0 {
 				unservedBy[c.p.ID+"/"+c.model] = true
 			}
+			// the ChatGPT accounts its refusal goes for as well, on its
+			// plan and their lists without the model, aren't asked it: one
+			// typed in by hand (Provider.ByHand) would be refused by each
+			// in turn, a request at a time or all in one
+			// (sleepy_bin_cat). Another plan's, or another member, is
+			if next, _ := withoutAlike(cands[i+1:], nil, c, now); len(next) < len(cands)-i-1 {
+				cands = append(cands[:i+1:i+1], next...)
+				last = i == len(cands)-1
+			}
+			busyNow = slices.DeleteFunc(busyNow, func(b busyTry) bool { return refusedAlike(c, b.c, now) })
+			strictLeft, _ = withoutAlike(strictLeft, nil, c, now)
+			briefLeft, _ = withoutAlike(briefLeft, nil, c, now)
+			unlisted, unlistedW = withoutAlike(unlisted, unlistedW, c, now)
+			small, smallW = withoutAlike(small, smallW, c, now)
 			if last && len(strictLeft) > 0 && hw.mayAskAgain() {
 				// the one a strict conversation is kept on doesn't serve
 				// the model at all: what it cached is no use to a model it

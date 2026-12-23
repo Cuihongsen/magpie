@@ -342,9 +342,10 @@ Declaring:
   `customAnchors`, `room`'s `topics` / `followView`, `network`'s `origins`,
   `reads`' `sources` / `aliases`, `embed`'s `pins` / `frames`, `ui`'s
   `composer`, `session`'s `model` / `system`, `endpoints`' OpenAPI `paths`
-  / `entry`, `server`'s `scope` / `entry`, `call`'s `voice` / `language` /
-  `model` / `canShare`, and `desktop`'s window geometry/title options are
-  checked at publish.
+  / `entry`, `server`'s `entry` (its `scope` may only be `artifact`: nothing
+  keeps one viewer's or room's state from another's), `call`'s `voice` /
+  `language` / `model` / `canShare`, and `desktop`'s window geometry/title
+  options are checked at publish.
 - Cross-artifact read-only data (`reads`): `POST /a/<ref>/_api/reads`
   (`get`/`query`, never mutates) and `GET /a/<ref>/_api/reads/events` (SSE)
   serve live read-only snapshots of another local artifact's `db` declared
@@ -378,14 +379,33 @@ Declaring:
   journal, materialized `state`, `computed` projections (optionally via
   `_server.js` reducer in `moejs`), collaborative `texts` (set/splice), and
   scoped `files` in `<artifact>/server.json`; `runtime.js` queues offline
-  ops in `unsent` (`localStorage`) and flushes automatically. Shared copies
+  ops in `unsent` (`localStorage`) and flushes automatically. A text is at
+  most 256 KiB, `state`, `computed`, `texts` and `files` 8 MiB together
+  (`quota_exceeded`, nothing of the call kept), and the journal keeps its
+  newest 5000 ops or 4 MiB. The reducer runs without the store's lock:
+  syncs of one artifact go one after another, and a state that changed
+  meanwhile has the ops applied to it again. Scripts of artifacts (reducers,
+  endpoint handlers, `run_script`) run four at a time and are at most 1 MiB.
+  "Clear stored data" empties it with the database, its `seq` going on.
+  Shared copies
   on `usemagpie.ai` serve `POST /api/shares/<id>/rt/server` in `ShareLive`
-  SQLite and broadcast `{t: "server", seq}` over the live WebSocket.
+  SQLite and broadcast `{t: "server", seq}` over the live WebSocket. There a
+  text is at most 256 KiB, a file 512 KiB, state, texts and files 8 MiB
+  together (a call that would go over is undone whole, `limit_reached`), and
+  the journal keeps its newest 5000 ops or 4 MiB. The page sends at most 200
+  ops and about 900 KB a sync, one after another, and drops an op that is
+  refused for good, so it can't hold back the ones after it.
 - Full-duplex voice session (`call`): `POST /a/<ref>/_api/call`
   (shell-token-only) manages voice call sessions (`start`, `turn`,
   `toolResult`, `config`, `end`) over Magpie's STT/LLM/TTS pipeline with
   page tool calling and shared screen/camera frames; `shell.js` renders the
   active `.call-bar` (Mute / Hang up) and relays all 11 contract events.
+  A turn is the page asking a model, so it counts with `sample`'s calls and
+  waits in their queue, and tools, frames and text have `sample`'s sizes
+  (`callTurn`, `callToolsOK`). The history sent is the newest
+  `artifactSampleText` of text and two frames, cut at whole turns. A page
+  keeps `artifactCallPageSess` calls; its oldest ends for one more, never
+  another page's.
 - Native desktop bridge (`desktop`): `POST /a/<ref>/_api/desktop` and
   `GET /a/<ref>/_api/desktop/events` (SSE, shell-token-only) implement the
   `claude.use("desktop")` surface (`fs`, `os`, `shell`, `window`,
@@ -399,9 +419,26 @@ Declaring:
   question or its Permissions panel: it goes as the request's own `tier`
   field, sent alone. What the page asks for goes as `module`/`method`/`args`,
   which the shell relays with its token and the gateway never lets change the
-  tier. In Magpie's Wails v3 desktop build
+  tier. It is this computer's desktop: a browser signed in to magpie web
+  from elsewhere is refused, and its page isn't told of the capability.
+  `fs` and `shell` (`artifacts_desktop_fs.go`) open a folder below Full as
+  an `os.Root`, so no link leads out of it. In the project, `app` reads
+  anything but `.git` and writes no hidden file or folder: a git hook, an
+  agent's settings or an editor's tasks run commands, which is Full's.
+  `openPath` opens only what is shown (pictures, sound, video, PDF, text)
+  below Full, `trashItem` uses the system's trash and never deletes, and
+  `appdata/` holds 512 MiB. `os.info` leaves out the names of the computer
+  and the user, and a click-through window is refused, below `app`.
+  Commands (`artifacts_desktop_proc.go`) run in a `proc.Tree`, 64 at most,
+  and end when Full is taken back, when the artifact is deleted, or a minute
+  after its last tab closes. In Magpie's Wails v3 desktop build
   (`internal/gui/artifact_desktop.go`), `install.request()` opens a real
-  native standalone `WebviewWindow` controlled via `DesktopWindowController`.
+  native standalone `WebviewWindow` controlled via `DesktopWindowController`,
+  once the viewer says so: the shell asks first (`askDesktopInstall`), as it
+  does for a tier, and not again until magpie restarts.
+  The window shows the shell from the gateway; the app's own address
+  (`wails://localhost`) answers nothing asked from it (`appPageOnly`, see
+  [plugin-runtime.md](plugin-runtime.md), "The window's address").
 
 On the page:
 
@@ -1278,8 +1315,19 @@ magpie:
 - `shareMu` is held over each talk with the site, so a click and a publish
   at once never make two links; the store's own lock is taken only for
   share.json's write.
-- The site is `MAGPIE_SHARE_SITE`, else usemagpie.ai; in a test with no
-  `MAGPIE_SHARE_SITE` sharing is off, so a test never reaches the network.
+- A new share goes to `ShareSite`: `MAGPIE_SHARE_SITE`, else the site set in
+  share_site.json, else usemagpie.ai; in a test with neither, sharing is
+  off, so a test never reaches the network. A share_site.json that doesn't
+  read shares nowhere, rather than on the public site.
+- share.json keeps the `site` a share was made on, and every later call
+  about it (a new version, its assets, its access, taking it down) goes
+  there: its token is never sent to another site, and changing the site
+  moves new shares only. One from before `site` was kept has it in its link.
+- `shareAsk` asks over https, or plain http to this computer and the local
+  network by the address's own words (`shareReachable`), and follows no
+  redirect to another host or scheme. An answer over `maxShareAnswer` is an
+  error, never cut. Only a 404 that says "no such shared page" means the
+  share is gone; any other keeps its token.
 
 ### Live sharing
 
@@ -1416,11 +1464,33 @@ usemagpie.ai, so its visitors use it together
     one-time or bounded-use expiring invite links (`share_links`, redeemed
     atomically via `#invite=<token>` in `POST /api/shares/<id>/session`),
     and `POST /api/shares/<id>/requests` + `/requests/<reqId>` lets viewers
-    request access and owners approve/deny.
+    request access and owners approve/deny. A visitor has one request at a
+    share, an address makes 20 an hour, and a share keeps the newest 500.
+  - An invited share is shown only to who its session lets in. The link
+    page and `og.svg` say "Shared page" and nothing of the title,
+    description or files; the frame is empty until `POST
+    /api/shares/<id>/session` answers `{title, content}`. `content` is
+    `https://a.usemagpie.ai/<id>/<version>-<key>/`: the key is an HMAC
+    (`LIVE_KEY`) of the share, the version and its `epoch`, and the content
+    host answers 404 without it. Without `LIVE` or `LIVE_KEY` an invited
+    share shows nothing. An uploaded asset stays at `/_blob/<id>`: its
+    random id, named only in the page's own files and data, is what opens
+    it.
+  - `shares.epoch` goes up with the change (in its batch, or right after a
+    link's deletion) whenever access is taken away: anyone to invited, a lower default role, an ACL entry
+    lowered or removed, a used invite link deleted. Session tokens carry
+    the epoch (`k`), so those and the content addresses given before stop
+    working at once, and the open pages reload (socket code 4000). A page
+    already loaded that has no socket open keeps what it has downloaded.
+  - Redeeming an invite link, or approving a request, never lowers a role
+    the visitor has; only the owner's own `PATCH` does.
   - Shared live collaboration adds `POST /api/shares/<id>/rt/comments`
     (`share_comments` in `ShareLive` SQLite with real-time `{t: "comments"}`
-    WebSocket broadcast), Follow Me peer toggles on `.peers`, a **Remix**
-    button backed by `GET /api/shares/<id>/bundle`, an inline pure-SVG **QR**
+    WebSocket broadcast; 1000 a share, 300 written an hour from one
+    address), Follow Me peer toggles on `.peers`, a **Remix**
+    button backed by `GET /api/shares/<id>/bundle` (120 an hour from one
+    address; an invited share's needs its token or an invite link in
+    `X-Magpie-Invite`, one of whose uses it spends), an inline pure-SVG **QR**
     modal, and rich OpenGraph social preview cards at `GET /a/<id>/og.svg`
     (with `og:image`, `og:type`, `og:url`, `twitter:card`).
 - **Self-hosted sharing server & Remix import (`internal/artifact/share.go`,
@@ -1433,7 +1503,9 @@ usemagpie.ai, so its visitors use it together
   - `ImportShared` downloads `/api/shares/<id>/bundle` (supporting
     `#invite=<token>`) and imports it as a fresh local artifact (`POST
     /api/artifacts/import`, `magpie artifacts import`, and `share_artifact`
-    `action: "import"`).
+    `action: "import"`). The page is a stranger's, so it keeps only
+    `SharedCaps`, whatever the site says it declares: no `files`, `mcp`,
+    `sample`, `call` or `desktop`.
   - `GetShareAccess`, `SetShareAccess`, and `CreateShareInviteLink` expose
     ACL & one-time invite link management via `POST /api/artifacts/share-access`,
     `magpie artifacts share-access`, and `share_artifact`.
