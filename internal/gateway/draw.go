@@ -959,6 +959,7 @@ func (s *Server) imagesWithDefaultFormat(edit bool, format string) http.HandlerF
 			}
 			skipped = append(skipped, m.Provider.ID+"/"+m.Model+": "+err.Error())
 		}
+		code, err = agentLeft(r, code, err)
 		heard.into(w.Header())
 		p = drew
 		call.Fallback = strings.Join(skipped, "; ")
@@ -977,8 +978,11 @@ func (s *Server) imagesWithDefaultFormat(edit bool, format string) http.HandlerF
 		if err == nil {
 			cost = mediaCost(p, model, start, drawnUse(d, out))
 		}
-		appendUsage(r, usage.Record{RouteID: side.id(), Operation: "generate_content", Time: start, Agent: call.Agent, Via: call.Via, Provider: p.ID, Host: p.Where(), Model: model, Requested: call.Model, RoutingGroups: groups, ProviderKeyID: providerKeyID, ProviderKeyName: providerKeyName, ProviderAccount: accountOf(p),
-			Input: out.Input, Output: out.Output, Millis: call.Millis, Status: call.Status, Session: sessionOf(r.Header), OwnCost: cost})
+		rec := usage.Record{RouteID: side.id(), Operation: "generate_content", Time: start, Agent: call.Agent, Via: call.Via, Provider: p.ID, Host: p.Where(), Model: model, Requested: call.Model, RoutingGroups: groups, ProviderKeyID: providerKeyID, ProviderKeyName: providerKeyName, ProviderAccount: accountOf(p),
+			Input: out.Input, Output: out.Output, Millis: call.Millis, Status: call.Status, Session: sessionOf(r.Header), OwnCost: cost}
+		canceledOn(&rec, call.Status, err)
+		appendUsage(r, rec)
+
 		if err != nil {
 			call.Error = err.Error()
 			s.record(call)

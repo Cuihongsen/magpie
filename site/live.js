@@ -337,7 +337,7 @@ const rtError = (status, code, message) => cors(json({ error: { code, message } 
 // live answers whether a share with these capabilities has anything here
 // (user too: a page that asks who is viewing needs the session the link
 // page signs in)
-export const live = (caps) => !!(caps && (caps.db || caps.room || caps.user || caps.endpoints || caps.server));
+export const live = (caps) => !!(caps && (caps.db || caps.room || caps.user || caps.endpoints || caps.server || caps.sample));
 
 // commented answers whether a share's link takes comments. Its owner says
 // so (the comments a version or PATCH /access carries), and a link made
@@ -464,6 +464,13 @@ async function accessStateOf(db, id, row) {
   return { access: row.access || "anyone", defaultRole: row.default_role || "interact", comments: commented(row), acl, requests, links };
 }
 
+// isOwner reports whether key is an owner key issued for share id.
+export async function isOwner(db, id, key) {
+  if (!key) return false;
+  await liveSchema(db);
+  return !!(await db.prepare("SELECT 1 AS y FROM owners WHERE share = ?1 AND key = ?2").bind(id, await sha256(key)).first());
+}
+
 // redeem spends one use of an invite link, and is the role it gives; ""
 // is a link there isn't, one spent, or one past its time
 export async function redeem(db, id, token, now) {
@@ -481,10 +488,10 @@ export async function api(req, env, ctx, now = Date.now()) {
   const url = new URL(req.url);
   const path = url.pathname;
   const vis = /^\/api\/visitors(\/me|\/email|\/email\/verify)?$/.test(path);
-  const sm = path.match(/^\/api\/shares\/([a-z2-7]{16})\/(session|owner|data|access|links|requests(?:\/[a-z2-7]+)?|rt\/db|rt\/profiles|rt\/live|rt\/server|rt\/endpoints|rt\/comments)$/);
+  const sm = path.match(/^\/api\/shares\/([a-z2-7]{16})\/(session|owner|data|access|links|requests(?:\/[a-z2-7]+)?|rt\/db|rt\/profiles|rt\/live|rt\/server|rt\/endpoints|rt\/comments|rt\/sample)$/);
   if (!vis && !sm) return null;
   if (req.method === "OPTIONS")
-    return new Response(null, { status: 204, headers: { ...CORS, "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Max-Age": "86400" } });
+    return new Response(null, { status: 204, headers: { ...CORS, "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE", "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Owner-Key", "Access-Control-Max-Age": "86400" } });
   const db = env.SHARES_DB;
   if (!db || !env.LIVE || !env.LIVE_KEY) return refuse(503, "live sharing isn't set up here");
   await liveSchema(db);
@@ -816,7 +823,8 @@ export async function api(req, env, ctx, now = Date.now()) {
     const commentToken = comments ? await mint(env, { ...say, c: 1 }) : undefined;
     // a socket is for a page with something live, or a viewer the bar shows
     const socket = live(caps) || comments || !!viewer.id;
-    return json({ ...shown, socket, api: `${SITE}/api/shares/${id}/rt`, token, commentToken, version: row.version, exp, viewer, role: effRole, permissions: perms, comments, caps, access: accessMode, defaultRole: row.default_role || "interact", mail: !!env.EMAIL, ...(ownerKey ? { ownerKey } : {}) });
+    const sampleEnabled = !!(caps.sample && env.SHARE_SAMPLE_URL && env.SHARE_SAMPLE_KEY);
+    return json({ ...shown, socket, api: `${SITE}/api/shares/${id}/rt`, token, commentToken, version: row.version, exp, viewer, role: effRole, permissions: perms, comments, caps, access: accessMode, defaultRole: row.default_role || "interact", mail: !!env.EMAIL, ...(sampleEnabled ? { sampleEnabled: true } : {}), ...(ownerKey ? { ownerKey } : {}) });
   }
 
   // the frame's runtime: the token in the body, or for the socket in the
@@ -897,6 +905,41 @@ export async function api(req, env, ctx, now = Date.now()) {
     if (!caps.endpoints) return rtError(403, "not_granted", "the page doesn't declare endpoints");
     delete b.t;
     return cors(await toLive(env, id, "endpoints", { viewer, caps, body: JSON.stringify(b) }));
+  }
+  if (what === "rt/sample") {
+    if (!caps.sample) return rtError(403, "not_granted", "the page doesn't declare sample");
+    if (!env.SHARE_SAMPLE_URL || !env.SHARE_SAMPLE_KEY) return rtError(503, "sampling_disabled", "shared AI sampling is not configured on this server");
+    if (!viewer.agent && viewer.level < LEVEL.interact) return rtError(403, "not_permitted", "sign in to use AI on this shared page");
+    if (!viewer.agent && (await held(db, req, now, "sample", 20))) return rtError(429, "rate_limited", "at most 20 AI requests an hour on shared pages; try again later");
+    const turns = Array.isArray(b.messages) ? b.messages : [];
+    const prompt = typeof b.prompt === "string" ? b.prompt : "";
+    const msgs = [];
+    if (typeof b.system === "string" && b.system.trim()) msgs.push({ role: "system", content: b.system.slice(0, 8192) });
+    for (const m of turns.slice(-16)) {
+      if (!m || (m.role !== "user" && m.role !== "assistant")) continue;
+      const txt = typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.filter((c) => c && c.type === "text").map((c) => String(c.text || "")).join("\n") : "";
+      if (txt) msgs.push({ role: m.role, content: txt.slice(0, 16384) });
+    }
+    if (prompt && !msgs.some((m) => m.role === "user")) msgs.push({ role: "user", content: prompt.slice(0, 16384) });
+    if (!msgs.length) return rtError(400, "invalid_request", "a prompt or messages array is required");
+    const maxTokens = Math.min(2048, Math.max(16, Number(b.maxTokens) || 1024));
+    const model = String(env.SHARE_SAMPLE_MODEL || b.model || "gpt-4o-mini");
+    let up;
+    try {
+      up = await fetch(String(env.SHARE_SAMPLE_URL), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + String(env.SHARE_SAMPLE_KEY) },
+        body: JSON.stringify({ model, max_tokens: maxTokens, messages: msgs }),
+      });
+    } catch (e) {
+      return rtError(502, "upstream_error", "sampling upstream failed: " + String(e && e.message || e));
+    }
+    if (!up.ok) return rtError(up.status === 429 ? 429 : 502, up.status === 429 ? "rate_limited" : "upstream_error", "sampling upstream answered " + up.status);
+    let data;
+    try { data = await up.json(); } catch { return rtError(502, "upstream_error", "sampling upstream returned invalid JSON"); }
+    const text = String(data?.choices?.[0]?.message?.content ?? data?.content?.find?.((x) => x.type === "text")?.text ?? "");
+    const ndjson = JSON.stringify({ text }) + "\n" + JSON.stringify({ end: { stop: "end_turn", stopReason: "end_turn", model: data?.model || model, tier: typeof b.tier === "string" ? b.tier : "default" } }) + "\n";
+    return cors(new Response(ndjson, { status: 200, headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" } }));
   }
   if (!caps.db) return rtError(403, "not_granted", "the page doesn't declare db");
   delete b.t;
@@ -1261,22 +1304,51 @@ export class ShareLive {
           if (this.sql.exec("SELECT 1 FROM server_ops WHERE id = ?", oid).toArray().length) continue;
           const kind = String(item.kind || "set").slice(0, 32);
           const k = String(item.key || "").slice(0, 200);
+          if (kind === "text" && k && item.textOp && typeof item.textOp === "object") {
+            let cur = this.sql.exec("SELECT v FROM server_texts WHERE k = ?", k).toArray()[0]?.v || "";
+            let effTextOp = item.textOp;
+            if (typeof item.textOp.set === "string") cur = item.textOp.set;
+            else {
+              let idx = Math.max(0, item.textOp.index | 0);
+              let del = Math.max(0, item.textOp.delete | 0);
+              const baseSeq = Number(item.textOp.baseSeq) || 0;
+              if (baseSeq > 0) {
+                const prior = this.sql.exec("SELECT payload FROM server_ops WHERE kind = 'text' AND k = ? AND seq > ? ORDER BY seq ASC", k, baseSeq).toArray();
+                for (const pr of prior) {
+                  let po = null;
+                  try { po = JSON.parse(pr.payload)?.textOp; } catch {}
+                  if (!po || typeof po.set === "string") continue;
+                  const pIdx = Math.max(0, po.index | 0);
+                  const pDel = Math.max(0, po.delete | 0);
+                  const pIns = [...String(po.insert || "")].length;
+                  const pEnd = pIdx + pDel;
+                  const myEnd = idx + del;
+                  if (pEnd <= idx) idx += pIns - pDel;
+                  else if (pIdx >= myEnd) {}
+                  else if (pIdx <= idx && pEnd >= myEnd) { idx = pIdx + pIns; del = 0; }
+                  else if (pIdx < idx) { del = Math.max(0, del - (pEnd - idx)); idx = pIdx + pIns; }
+                  else { del = Math.max(0, del - (Math.min(myEnd, pEnd) - pIdx)); }
+                }
+              }
+              const runes = [...cur];
+              idx = Math.max(0, Math.min(runes.length, idx));
+              del = Math.max(0, Math.min(runes.length - idx, del));
+              const ins = String(item.textOp.insert || "");
+              cur = runes.slice(0, idx).join("") + ins + runes.slice(idx + del).join("");
+              effTextOp = { ...item.textOp, index: idx, delete: del, insert: ins };
+            }
+            if (enc(cur).length > MAX_SERVER_TEXT) throw new ServerFull(`a text is at most ${MAX_SERVER_TEXT >> 10} KiB`);
+            this.sql.exec("INSERT INTO server_ops (id, kind, k, payload, by_id, at) VALUES (?, ?, ?, ?, ?, ?)", oid, kind, k, JSON.stringify({ ...item, textOp: effTextOp }), viewer.id || "", now);
+            advanced = true;
+            this.sql.exec("INSERT INTO server_texts (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", k, cur);
+            continue;
+          }
           this.sql.exec("INSERT INTO server_ops (id, kind, k, payload, by_id, at) VALUES (?, ?, ?, ?, ?, ?)", oid, kind, k, JSON.stringify(item), viewer.id || "", now);
           advanced = true;
           if (kind === "set" && k) {
             this.sql.exec("INSERT INTO server_kv (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", k, JSON.stringify(item.value ?? null));
           } else if (kind === "delete" && k) {
             this.sql.exec("DELETE FROM server_kv WHERE k = ?", k);
-          } else if (kind === "text" && k && item.textOp && typeof item.textOp === "object") {
-            let cur = this.sql.exec("SELECT v FROM server_texts WHERE k = ?", k).toArray()[0]?.v || "";
-            if (typeof item.textOp.set === "string") cur = item.textOp.set;
-            else {
-              const idx = Math.max(0, Math.min(cur.length, item.textOp.index | 0));
-              const del = Math.max(0, Math.min(cur.length - idx, item.textOp.delete | 0));
-              cur = cur.slice(0, idx) + String(item.textOp.insert || "") + cur.slice(idx + del);
-            }
-            if (enc(cur).length > MAX_SERVER_TEXT) throw new ServerFull(`a text is at most ${MAX_SERVER_TEXT >> 10} KiB`);
-            this.sql.exec("INSERT INTO server_texts (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", k, cur);
           }
         }
         this.sql.exec("DELETE FROM server_ops WHERE seq <= (SELECT MAX(seq) FROM server_ops) - ?", MAX_JOURNAL);
@@ -1360,6 +1432,37 @@ export class ShareLive {
       const r = matchedOp["x-response"];
       return json({ status: Number(r.status) || 200, headers: cleanHeaders(r.headers), body: r.body ?? null });
     }
+    // Validate OpenAPI requestBody JSON schema (required + primitive property types) when declared
+    if ((method === "POST" || method === "PUT" || method === "PATCH") && plain(matchedOp?.requestBody?.content?.["application/json"]?.schema)) {
+      const schema = matchedOp.requestBody.content["application/json"].schema;
+      const bVal = body.body;
+      if (schema.type === "object" && !plain(bVal)) {
+        return json({ status: 400, headers: cleanHeaders(), body: { error: "invalid_request", message: "request body must be a JSON object" } });
+      }
+      if (Array.isArray(schema.required) && plain(bVal)) {
+        for (const reqField of schema.required) {
+          if (bVal[reqField] === undefined) {
+            return json({ status: 400, headers: cleanHeaders(), body: { error: "invalid_request", message: `missing required field: ${reqField}` } });
+          }
+        }
+      }
+      if (plain(schema.properties) && plain(bVal)) {
+        for (const [pk, ps] of Object.entries(schema.properties)) {
+          if (bVal[pk] === undefined || !plain(ps) || !ps.type) continue;
+          const v = bVal[pk];
+          const okType =
+            (ps.type === "string" && typeof v === "string") ||
+            (ps.type === "number" && typeof v === "number") ||
+            (ps.type === "integer" && Number.isInteger(v)) ||
+            (ps.type === "boolean" && typeof v === "boolean") ||
+            (ps.type === "array" && Array.isArray(v)) ||
+            (ps.type === "object" && plain(v));
+          if (!okType) {
+            return json({ status: 400, headers: cleanHeaders(), body: { error: "invalid_request", message: `field ${pk} must be ${ps.type}` } });
+          }
+        }
+      }
+    }
     // Store-backed OpenAPI REST dispatch over ShareLive SQLite Store (ep_<collection>/<id>)
     const col = "ep_" + (segs[0] || "root").replace(/[^A-Za-z0-9_-]/g, "_");
     const docId = segs.length >= 2 ? segs.slice(1).join("_").replace(/[^A-Za-z0-9_.-]/g, "_") : "";
@@ -1373,8 +1476,25 @@ export class ShareLive {
         return json({ status: 200, headers: cleanHeaders(), body: { id: docId, ...res.body.doc.data } });
       }
       const res = this.store.call(who, rules, { op: "query", collection: col }, now);
-      const items = (res.body?.docs || []).map((d) => ({ id: d.id, ...d.data }));
-      return json({ status: 200, headers: cleanHeaders(), body: { items, query: body.query || {}, params } });
+      let items = (res.body?.docs || []).map((d) => ({ id: d.id, ...d.data }));
+      const q = plain(body.query) ? body.query : {};
+      for (const [qk, qv] of Object.entries(q)) {
+        if (qk.startsWith("_")) continue;
+        items = items.filter((it) => String(it[qk] ?? "") === String(qv));
+      }
+      if (typeof q._sort === "string" && q._sort) {
+        const desc = q._sort.startsWith("-");
+        const field = desc ? q._sort.slice(1) : q._sort;
+        items.sort((a, b) => {
+          const av = a[field] ?? "", bv = b[field] ?? "";
+          return (av < bv ? -1 : av > bv ? 1 : 0) * (desc ? -1 : 1);
+        });
+      }
+      const total = items.length;
+      const offset = Math.max(0, parseInt(q._offset, 10) || 0);
+      const limit = Math.max(0, parseInt(q._limit, 10) || 0);
+      if (offset > 0 || limit > 0) items = limit > 0 ? items.slice(offset, offset + limit) : items.slice(offset);
+      return json({ status: 200, headers: cleanHeaders(), body: { items, total, query: q, params } });
     }
     if (method === "POST") {
       const id = docId || viewerID();

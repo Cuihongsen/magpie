@@ -74,7 +74,7 @@
   // made. It says hello even when it needs no session, since the link's page
   // may take comments on it.
   var linked = !!C.shared && window.parent !== window;
-  var waitsSession = linked && !!(C.caps.db || C.caps.room || C.caps.user || C.caps.endpoints || C.caps.server);
+  var waitsSession = linked && !!(C.caps.db || C.caps.room || C.caps.user || C.caps.endpoints || C.caps.server || C.caps.sample);
   function adopt(s) {
     if (!s || typeof s.api !== "string" || typeof s.token !== "string" || !s.viewer || typeof s.viewer !== "object") return;
     C.api = s.api;
@@ -83,8 +83,8 @@
     session = s;
     if (!first) return;
     var caps = s.caps && typeof s.caps === "object" ? s.caps : {};
-    C.caps = Object.assign({}, C.caps, { db: caps.db, room: caps.room, user: caps.user, endpoints: caps.endpoints, server: caps.server });
-    ["db", "room", "user", "endpoints", "server"].forEach(function (k) { if (!C.caps[k]) delete C.caps[k]; });
+    C.caps = Object.assign({}, C.caps, { db: caps.db, room: caps.room, user: caps.user, endpoints: caps.endpoints, server: caps.server, sample: caps.sample });
+    ["db", "room", "user", "endpoints", "server", "sample"].forEach(function (k) { if (!C.caps[k]) delete C.caps[k]; });
     C.viewer = { id: typeof s.viewer.id === "string" ? s.viewer.id : "", name: typeof s.viewer.name === "string" ? s.viewer.name : "", owner: !!s.viewer.owner, guest: !!s.viewer.guest };
     level = LEVELS[s.viewer.level] != null ? LEVELS[s.viewer.level] : LEVELS.view;
     served.db = !!C.caps.db;
@@ -93,6 +93,7 @@
     served.room = !!C.caps.room && !!C.viewer.id;
     served.endpoints = !!C.caps.endpoints;
     served.server = !!C.caps.server;
+    served.sample = !!C.caps.sample && !!s.sampleEnabled;
     whoAmI();
     sessionWait.splice(0).forEach(function (f) { f(); });
   }
@@ -129,6 +130,11 @@
         var d = e.data;
         if (!d || d.magpie !== ST) return;
         if (d.type === "session") adopt(d);
+        else if (d.type === "theme") {
+          var th = d.theme === "dark" || d.theme === "light" ? d.theme : "";
+          if (th) document.documentElement.dataset.theme = th;
+          else delete document.documentElement.dataset.theme;
+        }
         else if (d.type === "live" && fromShare && d.msg && typeof d.msg === "object") fromShare(d.msg);
         else pinsFromLink(d);
       };
@@ -314,10 +320,12 @@
     else if (typeof reportError === "function") reportError(e);
     else setTimeout(function () { throw e; }, 0);
   }
-  // listener: reads one at a time, again when asked mid-read
+  // listener: reads one at a time, again when asked mid-read, with write-storm
+  // detection (>50 refreshes/sec warns once per burst and debounces to 50ms)
   function reader(read, error) {
     var l = { busy: false, again: false, dead: false };
-    l.refresh = function () {
+    var winStart = 0, winCount = 0, stormWarned = false, stormTimer = 0;
+    function runRead() {
       if (l.dead) return;
       if (l.busy) { l.again = true; return; }
       l.busy = true;
@@ -333,6 +341,23 @@
         disconnect();
         fail(error, e);
       });
+    }
+    l.refresh = function () {
+      if (l.dead) return;
+      var now = Date.now();
+      if (now - winStart >= 1000) { winStart = now; winCount = 0; stormWarned = false; }
+      winCount++;
+      if (winCount > 50) {
+        if (!stormWarned) {
+          stormWarned = true;
+          try { console.warn("db.onSnapshot: high-frequency refresh storm detected (>50/sec); throttling listener"); } catch (e) {}
+        }
+        if (!stormTimer) {
+          stormTimer = setTimeout(function () { stormTimer = 0; runRead(); }, 50);
+        }
+        return;
+      }
+      runRead();
     };
     return l;
   }
@@ -684,14 +709,45 @@
     if (e && e.code === "conflict") reload();
     throw e;
   }
+  function serializeLiveDoc() {
+    var clone = document.documentElement.cloneNode(true);
+    var rm = clone.querySelectorAll("artifact-local, [data-artifact-local], style[data-magpie-sync]");
+    for (var i = 0; i < rm.length; i++) rm[i].remove();
+    var scripts = clone.querySelectorAll("script");
+    for (var j = 0; j < scripts.length; j++) {
+      var t = scripts[j].textContent || "";
+      if (t.indexOf("window.claude && window.claude.use") >= 0) scripts[j].remove();
+    }
+    return "<!doctype html>\n" + clone.outerHTML;
+  }
   var artifactNS = {
     publish: publish,
-    edit: function () { return Promise.reject(artifactError("not_granted", "a page here changes itself with publish")); },
+    edit: function (spec) {
+      if (!arguments.length || spec == null) return Promise.reject(artifactError("not_granted", "a page here changes itself with publish"));
+      if (!mayPublish) return Promise.reject(artifactError("not_granted", "the artifact declares artifact with publish: false"));
+      var edits = Array.isArray(spec) ? spec : (spec && Array.isArray(spec.edits) ? spec.edits : null);
+      if (!edits || !edits.length) return Promise.reject(artifactError("invalid_content", "edit takes an array of {old_str, new_str, path?, replace_all?} patches"));
+      var body = { t: C.token, base: version, edits: edits };
+      if (spec && typeof spec.label === "string" && spec.label) body.label = spec.label;
+      inflight++;
+      return post("publish", body, artifactError, "upstream_error").then(function (j) {
+        mine.add(+j.version);
+        settled();
+        reload();
+        return freeze({ version: j.version });
+      }, function (e) {
+        settled();
+        return lost(e);
+      });
+    },
     sync: function (fn) {
       if (typeof fn !== "function") return Promise.reject(artifactError("transform_error", "sync takes a function"));
       if (!mayPublish) return Promise.resolve().then(function () { return fn(); }).then(function () { throw artifactError("not_granted", "the artifact declares artifact with publish: false"); });
       return Promise.resolve().then(function () { return fn(); }).then(function () {
-        if (artifactKind === "live_doc" || document.querySelector("artifact-sync, [artifact-sync]")) throw artifactError("invalid_content", "artifact-sync saves nothing: publish the page instead");
+        if (artifactKind === "live_doc") {
+          return publish(serializeLiveDoc());
+        }
+        if (document.querySelector("artifact-sync, [artifact-sync]")) throw artifactError("invalid_content", "artifact-sync saves nothing: publish the page instead");
       });
     },
     metadata: function (refs) {
@@ -740,9 +796,33 @@
   if (served.artifact) {
     // claude.ai's elements for a sync no page here uses take no box
     var css = document.createElement("style");
+    css.setAttribute("data-magpie-sync", "1");
     css.textContent = "artifact-sync,artifact-local{display:contents}";
     (document.head || document.documentElement).appendChild(css);
     connect();
+  }
+  // Real-visit runtime error telemetry (local views only, capped at 10 beacons/session)
+  if (!C.shared && C.api && C.token && typeof addEventListener === "function") {
+    var telSent = 0;
+    var sendTel = function (kind, msg, src, line, col) {
+      if (telSent >= 10 || !msg) return;
+      telSent++;
+      try {
+        fetch(C.api + "/telemetry", {
+          method: "POST",
+          headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify({ t: C.token, kind: kind, message: String(msg).slice(0, 1000), source: String(src || "").slice(0, 300), line: line | 0, col: col | 0, version: version | 0 }),
+          keepalive: true,
+        }).catch(function () {});
+      } catch (e) {}
+    };
+    addEventListener("error", function (ev) {
+      sendTel("error", (ev && ev.message) || (ev && ev.error && ev.error.message) || "Script error", ev && ev.filename, ev && ev.lineno, ev && ev.colno);
+    });
+    addEventListener("unhandledrejection", function (ev) {
+      var r = ev && ev.reason;
+      sendTel("unhandledrejection", (r && r.message) ? r.message : String(r || "Unhandled rejection"), "", 0, 0);
+    });
   }
 
   // -- assets -------------------------------------------------------------
@@ -5102,7 +5182,30 @@
     var scope = cfg.scope || "artifact";
     var seq = 0, journal = [], state = {}, computed = {}, texts = {}, files = {}, unsent = [];
     var syncState = "idle", es = null, syncing = null;
-    var jSubs = new Set(), uSubs = new Set(), cSubs = new Set(), sSubs = new Set(), tSubs = {};
+    var jSubs = new Set(), uSubs = new Set(), cSubs = new Set(), sSubs = new Set(), tSubs = {}, fSubs = new Set();
+    var lazyCache = {}, followingPeer = null;
+    function canonJSON(v) {
+      if (v === null || typeof v !== "object") return JSON.stringify(v);
+      if (Array.isArray(v)) return "[" + v.map(canonJSON).join(",") + "]";
+      var ks = Object.keys(v).sort();
+      return "{" + ks.map(function (k) { return JSON.stringify(k) + ":" + canonJSON(v[k]); }).join(",") + "}";
+    }
+    function fnvHex(str) {
+      var h = 2166136261 >>> 0;
+      for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+      return ("00000000" + h.toString(16)).slice(-8);
+    }
+    function digestHash() {
+      var raw = canonJSON({ state: state, texts: texts, files: Object.keys(files).sort() });
+      if (typeof crypto !== "undefined" && crypto.subtle && typeof crypto.subtle.digest === "function") {
+        return crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw)).then(function (buf) {
+          var arr = new Uint8Array(buf), out = "";
+          for (var i = 0; i < arr.length; i++) out += (arr[i] < 16 ? "0" : "") + arr[i].toString(16);
+          return out;
+        });
+      }
+      return Promise.resolve("fnv_" + fnvHex(raw));
+    }
     var UKEY = "magpie.srv." + (C.id || "local") + ".unsent";
     try {
       var saved = localStorage.getItem(UKEY);
@@ -5276,7 +5379,7 @@
       text: freeze({
         get: function (k) { return texts[k] || ""; },
         set: function (k, v) { return enqueue({ kind: "text", key: String(k), textOp: { set: String(v) } }); },
-        splice: function (k, index, delCount, insert) { return enqueue({ kind: "text", key: String(k), textOp: { index: index | 0, delete: delCount | 0, insert: String(insert || "") } }); },
+        splice: function (k, index, delCount, insert) { return enqueue({ kind: "text", key: String(k), textOp: { index: index | 0, delete: delCount | 0, insert: String(insert || ""), baseSeq: seq } }); },
         onChange: function (k, fn) {
           k = String(k);
           (tSubs[k] = tSubs[k] || new Set()).add(fn);
@@ -5298,6 +5401,69 @@
             return !!(r && r.deleted);
           });
         }
+      }),
+      lazy: freeze({
+        load: function (key, loader) {
+          key = String(key);
+          if (Object.prototype.hasOwnProperty.call(lazyCache, key)) return lazyCache[key];
+          var p = (typeof loader === "function" ? Promise.resolve().then(function () { return loader(key); }) : doSync().then(function () {
+            return Object.prototype.hasOwnProperty.call(state, key) ? state[key] : (Object.prototype.hasOwnProperty.call(files, key) ? files[key] : null);
+          }));
+          lazyCache[key] = p;
+          return p;
+        },
+        loaded: function () { return Object.keys(lazyCache); },
+        invalidate: function (key) {
+          if (key === undefined) lazyCache = {};
+          else delete lazyCache[String(key)];
+        }
+      }),
+      digest: freeze({
+        hash: digestHash,
+        verify: function (expected) {
+          return digestHash().then(function (h) { return h === String(expected || ""); });
+        }
+      }),
+      capture: freeze({
+        snapshot: function () {
+          return deepFreeze({
+            seq: seq,
+            state: JSON.parse(JSON.stringify(state)),
+            computed: JSON.parse(JSON.stringify(computed)),
+            texts: JSON.parse(JSON.stringify(texts)),
+            files: JSON.parse(JSON.stringify(files)),
+            capturedAt: new Date().toISOString()
+          });
+        },
+        restore: function (snap) {
+          if (!snap || typeof snap !== "object") return Promise.reject(dbError("invalid_argument", "restore requires a snapshot object"));
+          var ops = [];
+          var targetState = snap.state && typeof snap.state === "object" ? snap.state : {};
+          Object.keys(state).forEach(function (k) {
+            if (!Object.prototype.hasOwnProperty.call(targetState, k)) ops.push({ kind: "delete", key: k });
+          });
+          Object.keys(targetState).forEach(function (k) {
+            ops.push({ kind: "set", key: k, value: targetState[k] });
+          });
+          var targetTexts = snap.texts && typeof snap.texts === "object" ? snap.texts : {};
+          Object.keys(targetTexts).forEach(function (k) {
+            ops.push({ kind: "text", key: k, textOp: { set: String(targetTexts[k]) } });
+          });
+          return ops.reduce(function (p, op) { return p.then(function () { return enqueue(op); }); }, Promise.resolve()).then(function () { return doSync(); });
+        }
+      }),
+      follow: freeze({
+        follow: function (peerId) {
+          followingPeer = peerId ? String(peerId) : null;
+          fSubs.forEach(function (fn) { try { fn(followingPeer); } catch (e) { fail(null, e); } });
+          return followingPeer;
+        },
+        unfollow: function () {
+          followingPeer = null;
+          fSubs.forEach(function (fn) { try { fn(null); } catch (e) { fail(null, e); } });
+        },
+        following: function () { return followingPeer; },
+        onFollow: function (fn) { fSubs.add(fn); return function () { fSubs.delete(fn); }; }
       })
     });
   })();
@@ -5751,7 +5917,7 @@
     name = String(name);
     if (!Object.prototype.hasOwnProperty.call(impls, name)) return later(function () { return null; });
     if (memo[name]) return memo[name];
-    var wait = C.shared && (name === "db" || name === "user" || name === "room" || name === "endpoints" || name === "server") ? whenSession(10000) : Promise.resolve();
+    var wait = C.shared && (name === "db" || name === "user" || name === "room" || name === "endpoints" || name === "server" || name === "sample") ? whenSession(10000) : Promise.resolve();
 
     if (name === "dictation" && C.caps.dictation) wait = whenShell();
     return (memo[name] = wait.then(function () {

@@ -1442,6 +1442,15 @@ What the link's page does with them (asked for by GeorgeGogoC on X), in
   that way. Comments show at once to everyone with the page open, over the
   share's socket (`{t: "comments", …}`), and are read whole only when it
   opens.
+- The name is asked for once. It stays in that browser's `localStorage`
+  (`magpie.visitor`, with the key the site knows them by), so it is there
+  on the next visit, under a newer version and on every other link of the
+  site; the page in the frame, of another origin and sandboxed, can't read
+  it. The name in the header changes it. A comment keeps the name it was
+  written under, and two visitors may use the same one. A browser that
+  blocks storage or has no room keeps the name, and the words being typed,
+  in the tab's history entry (`tab` in shares.js): a page that loads again
+  still has them, a later visit doesn't.
 - Who wrote one is the server's word: `owner`, from the session, is drawn
   before the name as its own mark, and everyone else is a visitor whatever
   they typed. Text goes in as text, a link in it included. A name loses
@@ -1464,7 +1473,8 @@ What the link's page does with them (asked for by GeorgeGogoC on X), in
   and a comment sent for a version the link has left is refused
   (409 `changed`) and stays in its box. The page loads again when a version
   comes; what was being written, the place picked and the open thread are
-  kept in `sessionStorage`. Older versions' comments fold under Other
+  kept in `sessionStorage`; words whose sending was under way are dropped
+  if they arrived (`settle`). Older versions' comments fold under Other
   versions.
 - Bounds (live.js): 2,000 characters a comment, 1,000 comments a link and
   200 of one visitor's, 300 writes an hour an address, 80 characters of a
@@ -1595,10 +1605,17 @@ usemagpie.ai, so its visitors use it together
     reopenable onboarding Guide toggle.
 - **Offline bundled libraries (`GET /a/_libs/{name}`,
   `internal/artifact/libs.go`)**:
-  - Serves zero-dependency Magpie-authored offline scripts
-    (`chart.js`, `grid.js`, `mermaid.js`, `marked.js`) and
-    `manifest.json` with CORS and `nosniff`, plus optional local disk
-    overrides placed in `~/.magpie/artifacts/_libs/`.
+  - Serves the upstream builds of Chart.js, Grid.js, Mermaid and Marked
+    (`chart.js`, `grid.js`, `mermaid.js`, `marked.js`, kept gzipped), web
+    fonts, and `manifest.json` with CORS and `nosniff`, plus optional local
+    disk overrides placed in `~/.magpie/artifacts/_libs/`.
+  - `marked.js` is served with `internal/artifact/marked_safe.js` after it.
+    Marked itself passes raw HTML and `javascript:` links through and leaves
+    an image's alt text unescaped, and what a page renders is often another
+    viewer's or a model's text, which would run with the page's grants. The
+    guard writes raw HTML as text (bare tags such as `<br>` aside) and drops
+    such links, in every `Renderer` and `Marked` a page makes. A page's own
+    renderer method answers for itself, and so does a `marked.js` in `_libs/`.
   - It is guarded as an artifact's files are: this computer's browser at
     its own name, or one elsewhere while magpie is on the network, and
     served under the page's sandbox CSP, so a file opened in its own tab
@@ -1662,15 +1679,67 @@ usemagpie.ai, so its visitors use it together
     ACL & one-time invite link management via `POST /api/artifacts/share-access`,
     `magpie artifacts share-access`, and `share_artifact`.
 - **Artifact Types Ecosystem (`internal/artifact/types.go`,
-  `internal/artifact/guide.go`)**:
-  - Seven built-in starter manifests matching Claude Artifacts' type
+  `internal/artifact/templates/*.html`, `internal/artifact/guide.go`)**:
+  - Seven built-in starter studios matching Claude Artifacts' type
     ecosystem: `docs`, `slides`, `design`, `sheets`, `data`, `whiteboard`,
-    and `3d` — each with recommended capabilities, offline bundled
-    libraries, design conventions, and working zero-CDN starter HTML.
+    and `3d` — each with recommended capabilities, real upstream gzip-embedded
+    offline libraries (`Chart.js 4.5.0`, `Grid.js 5.0.2 + CSS`, `Mermaid 11.17.2`,
+    `Marked 15.0.12`) and SIL OFL fonts (`Inter`, `DM Sans`, `Space Grotesk`),
+    design conventions, and working zero-CDN interactive starter studios.
   - Exposed through `artifact_guide` (`type` / `capabilities: ["types"]`),
     `publish_artifact` (`type`), `POST /api/artifacts/new`, `magpie
     artifacts types` / `magpie artifacts new <type> [title]`, and Work ›
     Artifacts' "New from template" picker.
+
+## Deep-Parity Capabilities (Phases 7–12)
+
+- **Native `desktop` OS APIs & Unix PTY (`internal/gateway/artifacts_desktop*.go`,
+  `internal/gui/artifact_desktop*.go`)**:
+  - Real Unix PTY allocation (`/dev/ptmx` via `golang.org/x/sys/unix` with
+    `TIOCSWINSZ` resize and clean signal/FD shutdown), OS notifications via
+    argv-only `proc.CommandContext`, macOS AppKit window/screen/dock/menu/drag-region
+    and Carbon global hotkey bridge, and tier-downgrade cleanup.
+- **Shared Viewer Shell Parity, Shared `sample` & GUI Access Manager
+  (`site/shares.js`, `site/live.js`, `internal/artifact/share.go`,
+  `internal/gui/artifacts.go`, `plugins/library/artifacts.js`)**:
+  - Live shared pages include a compact `⋯` header menu (Theme Auto/Dark/Light
+    synced into iframe `data-theme`, Viewport Width switcher, multi-file Source
+    viewer + Download HTML + Print, Owner Share Access Manager authenticated by
+    `X-Owner-Key`) and Remix modal (`magpie://` deep link + Copy CLI + Download),
+    keeping static shares zero-script.
+  - `POST /api/shares/<id>/rt/sample` enables shared-page AI sampling (NDJSON,
+    `interact`+ role gate, 20/hr rate limit) when `SHARE_SAMPLE_URL` and
+    `SHARE_SAMPLE_KEY` are configured.
+  - Work › Artifacts includes a full "Manage access…" dialog (`DecideShareRequest`,
+    `RevokeShareInviteLink`) in all 6 languages.
+- **`endpoints` In-Process `moejs` Sandbox (`env.json`) & `server` OT / Sub-modules
+  (`internal/artifact/endpoints.go`, `endpoints_env.go`, `server_sync.go`, `runtime.js`,
+  `site/live.js`)**:
+  - `_endpoints.js` and `run_script` execute strictly inside Magpie's
+    in-process `moejs` engine (no host Node/Bun runtime or module imports),
+    exposing `db` access and per-artifact secrets `ctx.env`
+    (`<artifact>/env.json` mode `0600`, managed via `list_env`/`set_env`/`delete_env`).
+  - `server` supports `baseSeq` Operational Transformation for concurrent text
+    splices (local + Cloudflare ShareLive), plus `server.lazy`, `server.digest`,
+    `server.capture`, and `server.follow`. Shared `rt/endpoints` adds query
+    filtering/sorting/pagination and OpenAPI `requestBody` schema validation.
+- **Full-Duplex Realtime WebSocket Voice (`internal/gateway/artifacts_call_ws.go`,
+  `internal/artifact/shell.js`)**:
+  - `GET /a/{ref}/_api/call/ws` (ShellToken-gated) bridges browser PCM16 24kHz
+    audio and barge-in cancellation directly to OpenAI/Qwen/OpenRouter Realtime
+    or Gemini Live `BidiGenerateContent`, falling back seamlessly to `mode: "pipeline"`.
+- **Runtime Edge APIs, `artifact_repl` & Real-Visit Telemetry
+  (`internal/artifact/runtime.js`, `shell.js`, `comments_watch.go`,
+  `internal/gateway/artifacts_{self,pagemcp_artifact,telemetry,repl_mcp,check_mcp}.go`)**:
+  - `artifact.edit({edits})` surgical self-patching, `artifact.sync(fn)` for
+    `kind: "live_doc"`, `db.onSnapshot` >50/sec storm detection & throttling,
+    `mcp.artifactServers` (`kind: "artifact"` exposing another artifact's
+    `endpoints` as MCP tools) and per-tool MCP approval (`Always allow <tool>`).
+  - Non-always-loaded `artifact_repl` MCP tool (`eval`, `query`, `click`,
+    `type`, `state`) running against live read-only DB, `/_blob/` assets, and
+    `/a/_libs/*`; persistent `artifact_comments` `unwatch`/`resume_replies`;
+    real-visit error telemetry (`POST /a/{ref}/_api/telemetry`) surfaced in
+    `artifact_check`; and `publish_artifact` `force`/`overwrite_unread`.
 
 ## Verification
 
