@@ -376,6 +376,13 @@ type Provider struct {
 	// upstreams, and a rest of half an hour held every request back until
 	// magpie restarted). Off by default: such a refusal rests it as ever.
 	LimitRestOff bool `json:"limitRestOff,omitempty"`
+	// RateRestOff rests them for a limit only once a quota is used up, as
+	// the vendor says it or a window read at 100% does: a 429 with quota
+	// left sets nothing aside (asterwyx on X: LimitRestOff, turned on for a
+	// vendor's passing 429s, left an account whose week was used up asked
+	// too). LimitRestOff stands over it. A magpie that doesn't know the
+	// field rests for both, as with neither set (RestsOnlySpent).
+	RateRestOff bool `json:"rateRestOff,omitempty"`
 	// LimitRestCap is the most, in minutes, one of its keys or accounts
 	// sits out once the vendor says it is out of quota or credit or rate
 	// limited, a time the vendor names included: a relay's "resets in 7
@@ -781,6 +788,13 @@ type Provider struct {
 	// Discord), by account and window as AccountWindowCaps. A window has
 	// one or the other.
 	AccountWindowAmounts map[string]map[string]float64 `json:"accountWindowAmounts,omitempty"`
+	// AccountWindowPaces is, for a subscription, the usage windows an
+	// account is held in once it has used more of them than the share of
+	// their time gone by (chet030714 on X), by account and window as
+	// AccountWindowCaps: true, or not there. A window may have a share or
+	// an amount beside it (cap_pace.go). An older magpie doesn't know the
+	// field and drops it when it saves the provider.
+	AccountWindowPaces map[string]map[string]bool `json:"accountWindowPaces,omitempty"`
 	// CapStop, for a subscription whose accounts are capped, ends there
 	// (plugins#349): while every account is held at its cap, a request is
 	// answered 429, as the vendor would, rather than sent on to Fallback.
@@ -1436,6 +1450,13 @@ func (p Provider) clone() Provider {
 		}
 		p.AccountWindowAmounts = m
 	}
+	if p.AccountWindowPaces != nil {
+		m := make(map[string]map[string]bool, len(p.AccountWindowPaces))
+		for k, v := range p.AccountWindowPaces {
+			m[k] = maps.Clone(v)
+		}
+		p.AccountWindowPaces = m
+	}
 	p.AccountConcurrency = maps.Clone(p.AccountConcurrency)
 	p.AccountWeights, p.AccountWeightTenths = maps.Clone(p.AccountWeights), maps.Clone(p.AccountWeightTenths)
 	p.Contexts = maps.Clone(p.Contexts)
@@ -1638,6 +1659,7 @@ func accountSettings(a, pk Provider) Provider {
 	a.Proxy, a.AccountProxies, a.AccountModels, a.AccountModelsAll, a.AccountModelsSeen = pk.Proxy, pk.AccountProxies, pk.AccountModels, pk.AccountModelsAll, pk.AccountModelsSeen
 	a.AccountAdded = pk.AccountAdded
 	a.AccountCaps, a.AccountWindowCaps, a.AccountWindowAmounts = pk.AccountCaps, pk.AccountWindowCaps, pk.AccountWindowAmounts
+	a.AccountWindowPaces = pk.AccountWindowPaces
 	a.AccountCapsPermille, a.AccountWindowCapsPermille = pk.AccountCapsPermille, pk.AccountWindowCapsPermille
 	a.CapStop, a.CapCareful = pk.CapStop, pk.CapCareful
 	a.UseFirst = pk.UseFirst
@@ -1660,6 +1682,8 @@ func accountSettings(a, pk Provider) Provider {
 	// while they keep failing (#2008); or not at all for a limit
 	a.QuotaRest, a.QuotaResetAt, a.RestCap, a.LimitRestOff = pk.QuotaRest, pk.QuotaResetAt, pk.RestCap, pk.LimitRestOff
 	a.ErrorCooldownSeconds = pk.ErrorCooldownSeconds
+	a.RateRestOff = pk.RateRestOff
+
 	// and the most they rest for a limit, and whether one is asked again
 	// in place (#1421)
 	a.LimitRestCap, a.RetryInPlaceOff = pk.LimitRestCap, pk.RetryInPlaceOff
@@ -2750,6 +2774,7 @@ func normalize(p Provider) Provider {
 	p.AccountCapsPermille = normalCapsPermille(p.AccountCapsPermille, p.AccountCaps)
 	p.AccountWindowCapsPermille = normalWindowCapsPermille(p.AccountWindowCapsPermille, p.AccountWindowCaps)
 	p.AccountWindowAmounts = normalWindowAmounts(p.AccountWindowAmounts)
+	p.AccountWindowPaces = normalWindowPaces(p.AccountWindowPaces)
 	p.AccountNames = normalAccountNames(p.AccountNames)
 	p.KeySpendCaps = normalKeySpendCaps(p.KeySpendCaps)
 	p.Budgets = normalBudgets(p.Budgets)
@@ -2917,6 +2942,7 @@ func normalize(p Provider) Provider {
 		p.RestCap = min(max(p.RestCap, 0), MaxQuotaRest)
 	}
 	p.LimitRestCap = min(max(p.LimitRestCap, 0), MaxQuotaRest)
+	p.RateRestOff = p.RestsOnlySpent()
 	p.BalanceEvery = min(max(p.BalanceEvery, 0), MaxBalanceEvery)
 	if _, err := ParseResetAt(p.QuotaResetAt); err != nil {
 		p.QuotaResetAt = ""

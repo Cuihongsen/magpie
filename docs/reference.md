@@ -2808,13 +2808,20 @@ each of these groups ordered by the share used.
   time window sends a member first at its hours, and a Pause rule leaves
   one out at its hours. The Routing page says why the first went first:
   "costs least on Ollama now — $0.150 in, $0.600 out a million tokens".
+- **Free quota by expiry** (routing groups only): the accounts on a free
+  plan, or whose model costs nothing there, go first, the one whose free
+  quota is lost soonest first: at its next reset, or when its credits
+  expire if sooner. For an account that also has weekly or monthly quota,
+  its 5-hour reset doesn't count. A paid one takes requests only when no
+  free one has quota left, the paid as Quota first orders them.
 - **Free, then cheapest** (routing groups only): the accounts on a free
   plan, or whose model costs nothing there, go first, the one whose free
-  quota is lost soonest first. Once no free one has quota left, the member
-  whose model costs least now goes first, priced as Cheapest first prices
-  it; of those that cost the same, the one whose allowance renews or
-  expires soonest. One with no known price goes after every priced one,
-  and a used-up one last. The Routing page says why the first went first:
+  quota is lost soonest first, as Free quota by expiry tells it. Once no
+  free one has quota left, the member whose model costs least now goes
+  first, priced as Cheapest first prices it; of those that cost the same,
+  the one whose allowance is lost soonest. One with no known price goes
+  after every priced one, and a used-up one last. The Routing page says
+  why the first went first:
   "its free quota is lost soonest, in 1d 2h", or "costs least on relay now
   — $0.500 in, $1.000 out a million tokens".
 - **Small context first** (routing groups only): each request goes to the
@@ -2897,7 +2904,13 @@ it as above. `magpie provider limit-rest-cap <id> 30m` bounds those last
 ones, out of quota or credit or rate limited, a reset time the vendor names
 included, so a key told it is back in five hours is asked again after
 half an hour (5 minutes up to 8 days; `default`, as long as the vendor
-says). The last key or account left is asked again in place after a 429, a
+says). `magpie provider limit-rest <id> quota` rests them only once a quota
+is used up: the vendor says so, a window magpie reads is at 100%, or the
+vendor names a wait of more than 5 minutes. A 429 with quota left, or with
+nothing to tell it by, then rests nothing, and the next request asks it
+again; `never` rests nothing for a limit at all, and `both` is the default.
+It is *Rests* in a provider's editor, under Advanced, for one you added and
+a plugin's. The last key or account left is asked again in place after a 429, a
 busy moment or a dropped connection before its error reaches the agent;
 `magpie provider retry-in-place <id> no` sends the agent that error at once,
 for an agent that retries and fails over by itself. A provider you added
@@ -3109,10 +3122,24 @@ an account near its usage cap is held from the next turn on (#1295). A
 usage cap is set on the account's row for each of its windows, and a
 window can have one of its own, set from its meter: a five-hour window at
 50% and a weekly one at 40%, or no cap on one window. The account is held
-while any window is past its own. A
-usage cap is still a stop on what magpie has read, not a guarantee: a turn
-already under way can take an account past it, so a 99% cap doesn't
-promise 1% is left. Claude is different: magpie never asks
+while any window is past its own. A window can also keep pace, set from
+the same meter (or `magpie provider account-cap <id> <account> --window
+<window> pace`): the account is held once it has used a larger share of
+the window than the share of its time gone by, the gray line on its bar,
+and goes on by itself once time is two points past what was used, so the
+window lasts until it resets. The first 5% of a window is always free to
+use, so the first requests of one that has just begun go through, on your
+only account too; and those two points mean it doesn't stop and start
+with every request after that. Nothing is held in the last 2% of the
+window's time, and a window whose length or reset isn't known can't keep
+pace. Where a row has no meter to turn it off on (its usage can't be
+read, or a key's with Usage switched off), its usage cap's menu does. A cap and the pace can both be set on one
+window; whichever comes first holds. A magpie older than this one
+doesn't know the setting and drops it when it saves the provider, on
+every computer that syncs with it. A usage cap is still a stop on what
+magpie has read, not a guarantee: a turn already under way can take an
+account past it, so a 99% cap doesn't promise 1% is left.
+Claude is different: magpie never asks
 Anthropic itself. It reads only the account Claude Code is signed in to,
 by running Claude Code's `/usage`:
 

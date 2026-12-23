@@ -162,7 +162,7 @@ call for good.
 | `read_artifact` | What it is (including `pinned`, `icon`, `session_context`, `contract`, assets and open comment count), its versions and files, its capabilities and how many documents its data holds, and the page as published, one file with `path`, up to 256 files with `paths`, or an uploaded asset with `asset_id`. Supports `out_dir` to write read files or assets to disk. |
 | `artifact_data` | The page's data, as its owner (or simulated at `as_level` `view`/`interact`/`admin`/`owner` with optional `as_user`): `get`, `list`, `query` (with `cursor` pagination), `set`, `update` (supports `{"__delete__": true}` at any object depth; rejected in `set` and arrays), `str_replace`, `delete`, `batch`, and `profiles` (`user_ids`). Supports `if_version` optimistic concurrency, `file_path` bulk import, and `out_dir` JSON export. A write is told to every open view of the page. |
 | `artifact_comments` | Reads, replies to, resolves, reopens, deletes, checks `status`, or long-poll `watch`es viewer comment threads on an artifact ([artifacts_comments_mcp.go](../../internal/gateway/artifacts_comments_mcp.go)). Single-thread reads include local file paths for comment image attachments. |
-| `artifact_check` | Verifies an artifact: `verify` runs static checks (doctype, title, script tag balance, JSON script blocks, broken relative/asset refs, undeclared `claude.use()` calls); `preview` also renders the page in a headless Chromium/Chrome browser over loopback CDP across `widths` and `theme` (`light`/`dark`), capturing console/page/network errors, broken images, horizontal overflow, and optional PNG screenshots in `out_dir`. The page is a model's, so Chrome keeps its own sandbox, and the preview's server, which every page open on this computer can ask, answers only at 127.0.0.1 under a random path (`artifactPreviewHandler`), with a token and a viewer of its own instead of the page's and the user's ([artifacts_check_mcp.go](../../internal/gateway/artifacts_check_mcp.go)). |
+| `artifact_check` | Verifies an artifact: `verify` runs static checks (doctype, title, script tag balance, JSON script blocks, broken relative/asset refs, undeclared `claude.use()` calls); `preview` also renders the page in a headless Chromium/Chrome browser over CDP across `widths` and `theme` (`light`/`dark`), capturing console/page/network errors, broken images, horizontal overflow, and optional PNG screenshots in `out_dir`. The page is a model's, so Chrome keeps its own sandbox, and the preview's server, which every page open on this computer can ask, answers only at 127.0.0.1 under a random path (`artifactPreviewHandler`), with a token and a viewer of its own instead of the page's and the user's. Every answer of it carries the sandbox of an artifact's page, and a page that sends the browser to any other address, magpie's own among them, ends the preview (`errLeftArtifact`): nothing of where it went is evaluated in, told or pictured ([artifacts_check_mcp.go](../../internal/gateway/artifacts_check_mcp.go)). |
 | `artifact_room` | Broadcasts a live event (`send`, `topic` + optional `data` + optional `room`) to all open views of an artifact declaring `room`, or lists live connected `peers` and their presence. |
 | `list_artifacts` | Newest first, with `scope` (`all`, `mine`, `shared`, `pinned`, `files`, `assets`), `query` over title/description/icon, `limit`, and `cursor` pagination. |
 | `open_artifact` | Opens it in the user's browser (`proc.OpenBrowser`). |
@@ -411,6 +411,14 @@ Declaring:
   `toolResult`, `config`, `end`) over Magpie's STT/LLM/TTS pipeline with
   page tool calling and shared screen/camera frames; `shell.js` renders the
   active `.call-bar` (Mute / Hang up) and relays all 11 contract events.
+  The live session's microphone is opened in the shell and only for a
+  viewer who allowed it, once for each artifact (`localStorage`
+  `magpie.artifact.<id>.call`, `callMic`): a grant of its own, since
+  `microphone`'s would put the raw microphone in the page's frame. Without
+  it the call goes on by text and shows Unmute, which asks again; the page
+  can't ask over a no, nor undo the viewer's own Mute. The microphone ends
+  with the call, with the page (a reload or another version) and as soon as
+  Permissions › Voice call takes it back.
   A turn is the page asking a model, so it counts with `sample`'s calls and
   waits in their queue, and tools, frames and text have `sample`'s sizes
   (`callTurn`, `callToolsOK`). The history sent is the newest
@@ -440,10 +448,21 @@ Declaring:
   below Full, `trashItem` uses the system's trash and never deletes, and
   `appdata/` holds 512 MiB. `os.info` leaves out the names of the computer
   and the user, and a click-through window is refused, below `app`.
-  Commands (`artifacts_desktop_proc.go`) run in a `proc.Tree`, 64 at most,
-  and end when Full is taken back, when the artifact is deleted, or a minute
-  after its last tab closes. A global shortcut has Command, Control or
-  Option, or is a function key (`parseMacAccelerator`): with plain keys a page
+  Commands (`artifacts_desktop_proc.go`) run in a `proc.Tree`, 64 at most.
+  What a page has going on the computer (commands, global shortcuts, a tray
+  icon, the badge and the icon it gave the Dock) ends when the artifact is
+  deleted or a minute after its last tab closes, and commands and shortcuts
+  when the tier that gave them is taken back, by this magpie or another
+  (`watch` in `artifacts_desktop_kept.go`). There is one Dock: a page takes
+  off it only what it put there. What any page may have the system draw is
+  bounded and paced (`artifacts_desktop_bounds.go`): a menu's items, depth
+  and labels, the tray's texts, the badge, how often a menu opens or a
+  notification shows. `Menu.popup` has the one dialog's place, so a question
+  of the shell's closes it. On Windows the menu likely never opens (#11287).
+  An icon is decoded by magpie and handed to the system as a PNG
+  (`decodeDesktopIcon`), never as the page sent it. A global shortcut has
+  Command, Control or Option, or is a function key (`parseMacAccelerator`):
+  with plain keys a page
   would read what is typed in every app. In Magpie's Wails v3 desktop build
   (`internal/gui/artifact_desktop.go`), `install.request()` opens a real
   native standalone `WebviewWindow` controlled via `DesktopWindowController`,
@@ -598,8 +617,9 @@ Sample (`sample`), the page asking a model:
   says so), else the tier's by name (`sampleTierOf`: Haiku and the other
   small ones `quick`, Sonnet `default`, Opus and the other large ones
   `complex`), Claude's first, one with allowance left before one out of
-  it, else the first. With images, only one that takes them. None at all
-  is `sampling_disabled`.
+  it, else the first. With images, only one that takes them; never a voice
+  model (Realtime, Gemini Live), named or not, since a chat request can't
+  reach it. None at all is `sampling_disabled`.
 - The system line is `sampleFraming`, which names no product and no
   vendor (it goes upstream); `json` and tools each add a sentence.
 - Tools run on the page: a round that stops for `tool_use` hands back the
@@ -1855,6 +1875,23 @@ usemagpie.ai, so its visitors use it together
     `TestCallVoiceEnds`). A vendor's error reaches the page as a plain
     sentence and its code, since its own words can name the account
     (`TestCallVoiceErrorNamesNoAccount`).
+  - When the socket closes before the call ends (a refusal, the hour, a lost
+    connection), the call goes on in typed turns, `POST /call`, and the page
+    gets `switch` with `mode: "pipeline"`. `stopCallMic` lets the microphone
+    go, since nothing hears it then, one allowed too late included. What was
+    typed or noted over the socket and not answered yet (`callSess.asked`) is
+    asked there again, in order, with the last frame shared
+    (`artifact-call-dropped.test.cjs`):
+    - An answer that had begun counts as one: what was typed before it isn't
+      asked again.
+    - Each is asked again once. One that fails ends it, and the page's
+      `onError` says why.
+    - Nothing is asked again after the viewer hung up or stopped the answer,
+      nor what magpie wouldn't send (`not_granted`).
+    - It is an ordinary turn, with the viewer's token, the minute's count and
+      the provider's budget (`TestCallVoiceGoesOnInTurns`).
+
+    The spoken part of the call, and its history, aren't carried over.
 - **Runtime Edge APIs, `artifact_repl` & Real-Visit Telemetry
   (`internal/artifact/runtime.js`, `shell.js`, `comments_watch.go`,
   `internal/gateway/artifacts_{self,pagemcp_artifact,telemetry,repl_mcp,check_mcp}.go`)**:
@@ -1875,8 +1912,17 @@ usemagpie.ai, so its visitors use it together
     is the one written out furthest (`matchEndpoint`).
   - Non-always-loaded `artifact_repl` MCP tool (`eval`, `query`, `click`,
     `type`, `state`, `close`) backed by a bounded stateful CDP browser session
-    pool (up to 4 tabs, 5m idle TTL, version-bump invalidation, `reset: true`)
-    running against live read-only DB, `/_blob/` assets, and `/a/_libs/*`;
+    pool (up to 4 browsers, the ones being started included; version-bump
+    invalidation, `reset: true`) running against live read-only DB, `/_blob/`
+    assets, and `/a/_libs/*`. A session closes by itself once it is unused for
+    5m, and all of them with the gateway. Each expression runs in the
+    artifact's own document or not at all: an agent away has this tool too,
+    and one expression can send the page to an address only this computer
+    reaches. The browser is spoken to over a pipe
+    ([artifacts_browser.go](../../internal/gateway/artifacts_browser.go)), so
+    no other account of the computer can drive it and it ends when magpie
+    does; on Windows it still listens on a loopback debugging port
+    ([#11273](https://github.com/yetone/magpie/issues/11273));
     persistent `artifact_comments` `unwatch`/`resume_replies`; real-visit error
     telemetry (`POST /a/{ref}/_api/telemetry`) surfaced in `artifact_check`;
     and `publish_artifact` `force`/`overwrite_unread`.

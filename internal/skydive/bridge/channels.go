@@ -16,6 +16,9 @@ const (
 	maxMessage = 16 << 20
 	// behind is how much waits for an end that is slower than the other.
 	behind = 1 << 20
+	// most is how many channels a session has at once. A client opens one;
+	// each is a buffer and what reads it, and an end could open 65535.
+	most = 16
 )
 
 // channels are the data channels open, each a stream of the client's and
@@ -34,6 +37,9 @@ type channel struct {
 	label string
 }
 
+// errChannels ends a session of more channels than most.
+const errChannels = "it opened too many channels"
+
 // accept takes the channels e opens, until e has left: one that says so
 // here may not say it again below.
 func (b *Bridge) accept(e *end) {
@@ -43,7 +49,11 @@ func (b *Bridge) accept(e *end) {
 			b.over(e, errLeft)
 			return
 		}
-		b.pair(e, s)
+		if b.alone {
+			b.take(s)
+		} else {
+			b.pair(e, s)
+		}
 	}
 }
 
@@ -65,6 +75,11 @@ func (b *Bridge) pair(e *end, s *sctp.Stream) {
 		case <-b.ctx.Done():
 		}
 		c.mu.Lock()
+	}
+	if len(c.on) >= most {
+		_ = s.Close()
+		b.end(nil, errChannels)
+		return
 	}
 	other := &b.client
 	if e == other {
@@ -146,7 +161,7 @@ func (b *Bridge) tell(ch *channel, up bool) {
 	}
 }
 
-// say tells the client msg on each channel, as if ChatGPT had.
+// say tells the client msg on each channel, as if the model's side had.
 func (c *channels) say(msg []byte) {
 	if len(msg) == 0 {
 		return
@@ -183,6 +198,9 @@ func (ch *channel) opened(p []byte) {
 		how = sctp.ReliabilityTypeTimed
 	}
 	for _, s := range []*sctp.Stream{ch.client, ch.far} {
+		if s == nil {
+			continue
+		}
 		s.SetReliabilityParams(p[1]&0x80 != 0, how, binary.BigEndian.Uint32(p[4:]))
 	}
 }

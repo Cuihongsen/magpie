@@ -141,6 +141,10 @@ const providerUsage = `usage:
   magpie provider account-cap <id> <account> --window <name> [percent|none|default]
                                           a share for one window alone (e.g. "5 hours" 50): none is no cap on it,
                                           default has it follow the account's cap
+  magpie provider account-cap <id> <account> --window <name> pace|no-pace
+                                          keep a window to its pace, with or without a share: past its first 5%,
+                                          the account stops while more of it is used than its time gone by, and
+                                          goes on once time has caught up (no-pace: no longer)
   magpie provider account-cap <id> <account> --window <name> --amount <n|off>
                                           a fixed amount of a window counted in a unit (e.g. "Daily credits" 300),
                                           by the vendor's count, spending outside magpie included
@@ -218,6 +222,10 @@ const providerUsage = `usage:
                                           off: one that fails without saying why (a relay's 5xx) doesn't
                                           rest at all, while out of quota, its key refused or rate limited
                                           still rests it
+  magpie provider limit-rest <id> [both|quota|never]
+                                          what sets a key or account aside: out of quota or rate limited
+                                          (both, the default), only once its quota is used up, so a 429 with
+                                          quota left doesn't, or never; for a provider you added or a plugin's
   magpie provider limit-rest-cap <id> [5m|30m|2h|1d|default]
                                           the most a key or account sits out once the vendor says it is out of
                                           quota or credit or rate limited, a reset time it names included
@@ -893,6 +901,8 @@ func providerCmd(args []string) error {
 		return quotaRestCmd(rest)
 	case "rest-cap":
 		return restCapCmd(rest)
+	case "limit-rest":
+		return limitRestCmd(rest)
 	case "limit-rest-cap":
 		return limitRestCapCmd(rest)
 	case "retry-in-place":
@@ -1324,6 +1334,9 @@ func showProviderAsking(p provider.Provider, ask bool) error {
 		kv("stream", "off"+muted.Render("  replies asked whole and streamed to the agent"))
 	} else if p.AsksStreamOnly() {
 		kv("stream", "only"+muted.Render("  non-streaming requests asked streamed and gathered into JSON"))
+	}
+	if v := p.LimitRests(); v != provider.LimitRestBoth {
+		kv("limit-rest", v+muted.Render("  "+limitRestSaid(v)))
 	}
 	if p.MagpieUserAgent {
 		kv("user-agent", "magpie's"+muted.Render("  not the one the agent gave"))
@@ -2682,10 +2695,11 @@ func keyLabel(k provider.KeyInfo) string {
 // accountCapCmd shows, or sets with a share or off, the usage cap of a
 // subscription's accounts: the share of each window one is used to at most
 // (provider.AccountCaps); with --window <name>, the share of that window
-// alone (provider.AccountWindowCaps); with --amount too, a fixed amount of
+// alone (provider.AccountWindowCaps), or pace and no-pace, whether it is
+// kept to its pace too (provider.AccountWindowPaces); with --amount too, a fixed amount of
 // that window's own unit, credits or requests (provider.AccountWindowAmounts).
 func accountCapCmd(rest []string) error {
-	usage := fmt.Errorf("magpie provider account-cap <id> [account [percent|off]]\n       magpie provider account-cap <id> <account> --window <name> [percent|none|default]\n       magpie provider account-cap <id> <account> --window <name> --amount <n|off>")
+	usage := fmt.Errorf("magpie provider account-cap <id> [account [percent|off]]\n       magpie provider account-cap <id> <account> --window <name> [percent|none|default|pace|no-pace]\n       magpie provider account-cap <id> <account> --window <name> --amount <n|off>")
 	window, windowSet := "", false
 	amount, amountSet := "", false
 	for i := 0; i < len(rest); i++ {
@@ -2735,7 +2749,14 @@ func accountCapCmd(rest []string) error {
 		}
 	}
 	if len(rest) > 2 {
-		if windowSet {
+		if pace, ok := parseWindowPace(rest[2]); ok {
+			if !windowSet {
+				return fmt.Errorf("a pace is kept window by window: name one with --window, e.g. --window weekly pace")
+			}
+			if err := provider.SetWindowPace(p.ID, rest[1], window, pace); err != nil {
+				return err
+			}
+		} else if windowSet {
 			cap, err := parseWindowCap(rest[2])
 			if err != nil {
 				return err
@@ -2776,7 +2797,7 @@ func accountCapCmd(rest []string) error {
 		caps := p.CapsOf(r)
 		if caps.All > 0 {
 			fmt.Printf("%s · capped at %s%% of each usage window\n", name, provider.FormatCap(caps.All))
-		} else if len(caps.Windows) > 0 || len(caps.Amounts) > 0 {
+		} else if len(caps.Windows) > 0 || len(caps.Amounts) > 0 || len(caps.Paces) > 0 {
 			fmt.Println(name, muted.Render("· no cap on its other windows: used to 100%"))
 		} else {
 			fmt.Println(name, muted.Render("· no cap: used to 100%"))
@@ -2790,6 +2811,9 @@ func accountCapCmd(rest []string) error {
 		}
 		for _, w := range slices.Sorted(maps.Keys(caps.Amounts)) {
 			fmt.Printf("  %s · capped at %s of its unit\n", w, strconv.FormatFloat(caps.Amounts[w], 'f', -1, 64))
+		}
+		for _, w := range slices.Sorted(maps.Keys(caps.Paces)) {
+			fmt.Printf("  %s · kept to its pace\n", w)
 		}
 	}
 	return nil
@@ -2809,6 +2833,18 @@ func parseWindowAmount(s string) (float64, error) {
 	return n, nil
 }
 
+// parseWindowPace reads whether a window is kept to its pace as the CLI
+// takes it; ok is false for any other value.
+func parseWindowPace(s string) (on, ok bool) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "pace":
+		return true, true
+	case "no-pace":
+		return false, true
+	}
+	return false, false
+}
+
 // parseWindowCap reads a window's own share as the CLI takes it: "50",
 // "50%", "99.9", none (off, 100) for no cap on that window, default (-) to
 // follow the account's cap.
@@ -2821,7 +2857,7 @@ func parseWindowCap(s string) (float64, error) {
 	}
 	n, err := provider.ParseCap(s)
 	if err != nil {
-		return 0, fmt.Errorf("a window's cap is a share from %s to %s (percent), with one decimal place at most, none for no cap on it, or default to follow the account's cap, not %q", provider.FormatCap(provider.MinCap), provider.FormatCap(provider.MaxCap), s)
+		return 0, fmt.Errorf("a window's cap is a share from %s to %s (percent), with one decimal place at most, none for no cap on it, default to follow the account's cap, or pace or no-pace to keep it to its pace or not, not %q", provider.FormatCap(provider.MinCap), provider.FormatCap(provider.MaxCap), s)
 	}
 	return n, nil
 }
@@ -3220,6 +3256,39 @@ func restCapCmd(rest []string) error {
 		fmt.Printf("%s · a key or account that keeps failing sits out at most 10 minutes, 30 when rate limited (magpie's own)\n", p.Name)
 	}
 	return nil
+}
+
+// limitRestCmd sets or shows what a provider's keys and accounts rest for
+// (provider.LimitRests).
+func limitRestCmd(rest []string) error {
+	if len(rest) < 1 || len(rest) > 2 {
+		return fmt.Errorf("magpie provider limit-rest <id> [both|quota|never]")
+	}
+	p, err := provider.Find(rest[0])
+	if err != nil {
+		return err
+	}
+	if len(rest) > 1 {
+		if err := provider.SetLimitRests(p.ID, strings.ToLower(rest[1])); err != nil {
+			return err
+		}
+		if p, err = provider.Find(p.ID); err != nil {
+			return err
+		}
+	}
+	fmt.Printf("%s · %s\n", p.Name, limitRestSaid(p.LimitRests()))
+	return nil
+}
+
+// limitRestSaid says what a provider's keys and accounts rest for.
+func limitRestSaid(v string) string {
+	switch v {
+	case provider.LimitRestQuota:
+		return "a key or account rests only once its quota is used up: rate limited with quota left, the next request asks it as usual"
+	case provider.LimitRestNever:
+		return "a key or account never rests for a limit: the next request asks it as usual"
+	}
+	return "a key or account rests when it is out of quota or rate limited (magpie's own)"
 }
 
 // limitRestCapCmd sets or shows the most a provider's keys and accounts

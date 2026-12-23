@@ -14,6 +14,10 @@ package gateway
 // what is typed and done, and masks what is typed. It can neither mask the
 // picture nor count what a session uses, so what asks for one of those is
 // refused here (skydiveBarred).
+//
+// All that is of ChatGPT's own models, sd-*. An offer that names another
+// one goes to no vendor: the gateway is the session's far end itself, and
+// that model works the screen (skydive_models.go).
 
 import (
 	"bytes"
@@ -69,12 +73,12 @@ func (s *Server) skydive(w http.ResponseWriter, r *http.Request) {
 		turnAway(http.StatusForbidden, "Skydive is off in magpie: turn it on in magpie's Skydive page")
 		return
 	}
-	if msg := skydiveBarred(access.Caller(r.Context())); msg != "" {
-		turnAway(http.StatusForbidden, msg)
-		return
-	}
 	if code, msg := skydiveSpent(w, access.Caller(r.Context())); code != 0 {
 		turnAway(code, msg)
+		return
+	}
+	if err := s.skydives.room(skydiveWhose(r)); err != nil {
+		turnAway(skydiveRefusal(err), err.Error())
 		return
 	}
 	body, admitted := s.requestBody(w, r, provider.Chat)
@@ -83,11 +87,15 @@ func (s *Server) skydive(w http.ResponseWriter, r *http.Request) {
 	}
 	named, ok := skydiveNamed(body)
 	if !ok {
-		turnAway(http.StatusBadRequest, `name the model in the offer's session.model: "sd-fast" or "sd-ultrafast"`)
+		turnAway(http.StatusBadRequest, `name the model in the offer's session.model: "sd-fast" or "sd-ultrafast" for ChatGPT's own, or the id of any other model magpie serves that sees images`)
 		return
 	}
 	if !provider.SkydiveModel(named) {
-		turnAway(http.StatusBadRequest, fmt.Sprintf("%q isn't a Skydive model: session.model is \"sd-fast\" or \"sd-ultrafast\"", named))
+		s.skydiveByModel(w, r, &call, named, body, turnAway)
+		return
+	}
+	if msg := skydiveBarred(access.Caller(r.Context())); msg != "" {
+		turnAway(http.StatusForbidden, msg)
 		return
 	}
 	asked := "codex/" + named
@@ -143,10 +151,7 @@ func (s *Server) skydive(w http.ResponseWriter, r *http.Request) {
 		// (key_model_fields.go)
 		sess, err := s.skydives.begin(r, side, c, heldBody(r, c.p, provider.Chat, c.model, body))
 		if err != nil { // magpie's own: this account isn't asked
-			st := http.StatusBadGateway
-			if no := (skydiveRefused{}); errors.As(err, &no) {
-				st = no.status
-			}
+			st := skydiveRefusal(err)
 			side.end(c.p, c.model, st, err, Usage{})
 			call.Fallback, call.refused = strings.Join(skipped, "; "), i == 0
 			refuse(st, err.Error())

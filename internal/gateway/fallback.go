@@ -189,6 +189,9 @@ type capHold struct {
 	window string
 	own    bool
 	spends string
+	// pace: held by the pace that window is kept to (provider.CapHold.Pace):
+	// cap is then the share of its time gone by, back when time catches up
+	pace bool
 }
 
 // capHoldOf is the hold h of the account a, its caps caps, puts on it:
@@ -197,8 +200,8 @@ type capHold struct {
 func capHoldOf(h *provider.CapHold, a *provider.Account, caps provider.WindowCaps) *capHold {
 	id, plugin := strings.CutPrefix(a.UsageAgent(), "plugin:")
 	wallet := plugin && provider.WalletPastPlan(id)
-	out := &capHold{cap: h.Cap, used: h.Used, back: h.Back, noCredits: h.Credits, extra: h.Credits && a.Agent == "claude", wallet: h.Credits && wallet, amount: h.Amount, count: h.Count, unit: h.Unit, window: h.Window, own: h.Own}
-	if !h.Credits && !caps.Credits {
+	out := &capHold{cap: h.Cap, used: h.Used, back: h.Back, noCredits: h.Credits, extra: h.Credits && a.Agent == "claude", wallet: h.Credits && wallet, amount: h.Amount, count: h.Count, unit: h.Unit, window: h.Window, own: h.Own, pace: h.Pace}
+	if !h.Credits && !h.Pace && !caps.Credits {
 		switch {
 		case a.Agent == "codex":
 			out.spends = "credits"
@@ -263,7 +266,12 @@ func keyCapHeld(p provider.Provider, k provider.KeyAccount, model string, now ti
 	if h == nil {
 		return nil
 	}
-	return &capHold{cap: h.Cap, used: h.Used, back: h.Back, amount: h.Amount, count: h.Count, unit: h.Unit}
+	out := &capHold{cap: h.Cap, used: h.Used, back: h.Back, amount: h.Amount, count: h.Count, unit: h.Unit}
+	if h.Pace {
+		// which window is told: nothing else says what it is ahead in
+		out.window, out.own, out.pace = h.Window, true, true
+	}
+	return out
 }
 
 // label names a candidate in a call's record: the provider, and the
@@ -1255,7 +1263,8 @@ func capsSet(p provider.Provider) provider.Provider {
 }
 
 // capHeld is how the account acct of p is held at its usage cap for
-// model at now — a window at or past its own cap, else the account's — or
+// model at now — a window at or past its own cap, else the account's, or
+// ahead of the pace it is kept to — or
 // at 100% as a Codex account set not to spend its credits or a Claude
 // account not to spend extra usage; nil when
 // nothing holds it or every window is below its share. Its windows
@@ -1279,7 +1288,7 @@ func capHeld(p, acct provider.Provider, model string, now time.Time) *capHold {
 	m := acct.OwnModelID(model)
 	h := al.CapHeld(m, caps, now)
 	if h == nil {
-		if p.CapCareful {
+		if p.CapCareful && caps.HoldsAt() {
 			// what can't be told is not spent (plugins#349)
 			if why := carefulDoubt(a, al, known, m, caps, now); why != "" {
 				used, _ := al.For(m, now)
@@ -1342,11 +1351,11 @@ func cappedError(model string, ws []Weighed, now time.Time) (string, time.Time) 
 	}
 	switch {
 	case !noCredits:
-		return fmt.Sprintf("usage cap reached: every account that serves %q is held at the usage cap set on it in magpie — %s. magpie uses it again once that window renews; %s", model, strings.Join(held, "; "), heldAdvice(ws)), soonest
+		return fmt.Sprintf("usage cap reached: every account that serves %q is held at the usage cap set on it in magpie — %s. magpie uses it again once %s; %s", model, strings.Join(held, "; "), heldUntil(ws, "that window"), heldAdvice(ws)), soonest
 	case !capped:
 		return fmt.Sprintf("usage limit reached: every account that serves %q has used up its allowance and is set in magpie not to spend %s — %s. magpie uses it again once that window renews; %s", model, notSpent(ws), strings.Join(held, "; "), heldAdvice(ws)), soonest
 	}
-	return fmt.Sprintf("usage limit reached: every account that serves %q is held by magpie — %s. magpie uses it again once that window renews; %s", model, strings.Join(held, "; "), heldAdvice(ws)), soonest
+	return fmt.Sprintf("usage limit reached: every account that serves %q is held by magpie — %s. magpie uses it again once %s; %s", model, strings.Join(held, "; "), heldUntil(ws, "that window"), heldAdvice(ws)), soonest
 }
 
 // checkpointCappedError is cappedError for a request whose native
@@ -1362,9 +1371,28 @@ func checkpointCappedError(model string, cp checkpointWriter, ws []Weighed, now 
 		if len(held) > 1 {
 			which, them, window = "every account", "them", "a window"
 		}
-		return fmt.Sprintf("usage limit reached on %s this conversation can go to — %s. The conversation was compacted natively by %s, and only that account, or another account of the same subscription, can read the compaction it sealed, so magpie doesn't send it to another provider that serves %q, which would refuse it; the routing mode and how conversations stay don't change that. magpie uses %s again once %s renews; %s, or start a new conversation", which, strings.Join(held, "; "), provider.RestShown(cp.Who), model, them, window, heldAdvice(ws)), soonest
+		return fmt.Sprintf("usage limit reached on %s this conversation can go to — %s. The conversation was compacted natively by %s, and only that account, or another account of the same subscription, can read the compaction it sealed, so magpie doesn't send it to another provider that serves %q, which would refuse it; the routing mode and how conversations stay don't change that. magpie uses %s again once %s; %s, or start a new conversation", which, strings.Join(held, "; "), provider.RestShown(cp.Who), model, them, heldUntil(ws, window), heldAdvice(ws)), soonest
 	}
-	return fmt.Sprintf("usage limit reached on the one account this conversation can go to — %s. The conversation was compacted natively by %s, and only that key or account can read the compaction it sealed, so magpie doesn't send it to another account that serves %q, which would refuse it; the routing mode and how conversations stay don't change that. magpie uses it again once that window renews; %s, or start a new conversation", strings.Join(held, "; "), provider.RestShown(cp.Who), model, heldAdvice(ws)), soonest
+	return fmt.Sprintf("usage limit reached on the one account this conversation can go to — %s. The conversation was compacted natively by %s, and only that key or account can read the compaction it sealed, so magpie doesn't send it to another account that serves %q, which would refuse it; the routing mode and how conversations stay don't change that. magpie uses it again once %s; %s, or start a new conversation", strings.Join(held, "; "), provider.RestShown(cp.Who), model, heldUntil(ws, "that window"), heldAdvice(ws)), soonest
+}
+
+// heldUntil is what lets the accounts of ws held go on, as a refusal says
+// it after "once": window renewing, for those at a share, time catching up
+// with what was used for those ahead of their pace.
+func heldUntil(ws []Weighed, window string) string {
+	share, pace := false, false
+	for _, w := range ws {
+		if w.Capped > 0 {
+			share, pace = share || !w.CapPace, pace || w.CapPace
+		}
+	}
+	switch {
+	case !pace:
+		return window + " renews"
+	case !share:
+		return "time has caught up with its use"
+	}
+	return window + " renews, or time has caught up with its use"
 }
 
 // heldReasons is what holds each account of ws held at a share, and the
@@ -1384,6 +1412,9 @@ func heldReasons(ws []Weighed, now time.Time) ([]string, time.Time) {
 		s := fmt.Sprintf("%s (%s) is at %s%% of %s, past its %s%% cap", w.Name, w.shown(), capUsedText(w.Used, w.capShare()), of, capText)
 		if w.CapTurn > 0 && w.Used < w.capShare() {
 			s = fmt.Sprintf("%s (%s) is at %s%% of %s, and its next turn would take it past its %s%% cap: %s", w.Name, w.shown(), capUsedText(w.Used, w.capShare()), of, capText, capTurnWhy(w.CapTurn, w.CapAhead))
+		}
+		if w.CapPace {
+			s = fmt.Sprintf("%s (%s) is at %s%% of %s and kept to its pace, with %s%% of its time gone by", w.Name, w.shown(), capUsedText(w.Used, w.capShare()), of, capText)
 		}
 		var spends string
 		if w.CapSpends != "" && !w.NoCredits && w.SpendCap == 0 && !w.Budget && w.Unread == "" {
@@ -1527,6 +1558,9 @@ func capAdvice(ws []Weighed) string {
 			who = shellWord(w.Who)
 		}
 		where, cmd := "Providers → the account's Usage cap", fmt.Sprintf("magpie provider account-cap %s %s <percent|off>", w.Provider, who)
+		if w.CapPace {
+			return fmt.Sprintf("turn off Keep pace on that window in magpie (Providers → the account's %s meter, or magpie provider account-cap %s %s --window %s no-pace)", strconv.Quote(w.CapWindow), w.Provider, who, shellWord(w.CapWindow))
+		}
 		if w.CapOwn {
 			where = fmt.Sprintf("Providers → the account's %s meter", strconv.Quote(w.CapWindow))
 			cmd = fmt.Sprintf("magpie provider account-cap %s %s --window %s <percent|none>", w.Provider, who, shellWord(w.CapWindow))
@@ -1715,7 +1749,7 @@ func barredOf(cs []candidate, q provider.Provider, fallback bool, from provider.
 			w.Capped, w.CapShare = traceCap(h.cap)
 			w.Used, w.NoCredits, w.ExtraUsage, w.Wallet, w.Unread, w.CapTurn, w.CapAhead = h.used, h.noCredits, h.extra, h.wallet, h.unread, h.turn, h.ahead
 			w.CapAmount, w.CapCount, w.CapUnit = h.amount, h.count, h.unit
-			w.CapWindow, w.CapOwn, w.CapSpends = h.window, h.own, h.spends
+			w.CapWindow, w.CapOwn, w.CapSpends, w.CapPace = h.window, h.own, h.spends, h.pace
 			if sp := h.spend; sp != nil {
 				w.SpendCap, w.Spent, w.SpendPeriod = sp.usd, sp.spent, sp.period
 				w.SpendAmount, w.SpendCur, w.SpendRate = sp.amount, sp.cur, sp.rate
@@ -3728,6 +3762,7 @@ type holdWriter struct {
 	stream     bool      // a stream held until its first content
 	since      time.Time // when it began
 	scanned    int       // how much of held has been read as events
+	unended    int       // how much after it no event ends in (eventUnended)
 	failure    int       // the status the stream's error stands for
 	failMsg    string
 	sharedPool bool // an OpenRouter upstream pool rejected this attempt
@@ -4431,11 +4466,12 @@ func (s *Server) thoughtRefused(c candidate) {
 func (h *holdWriter) scan() {
 	for {
 		rest := h.held.Bytes()[h.scanned:]
-		end := eventEnd(rest)
+		end := eventEndFrom(rest, h.unended)
 		if end < 0 {
+			h.unended = eventUnended(rest)
 			break
 		}
-		h.scanned += end
+		h.scanned, h.unended = h.scanned+end, 0
 		if h.review && !h.reviewCalls && callBegins(rest[:end]) {
 			// a tool call, which streamEvent can take for the reply's
 			// lead: no answer to review, and the rest goes as it comes
@@ -4493,7 +4529,7 @@ func (h *holdWriter) scan() {
 			// filter's own finish code is — for an agent on any protocol,
 			// where #5075's handover after the line went out reaches
 			// only one reading Chat chunks
-			switch h.canned.read(rest[:end], kind == eventEmptyEnd) {
+			switch h.canned.read(rest[:end]) {
 			case cannedSoFar:
 				h.spoke = true
 				continue
@@ -5391,20 +5427,31 @@ func endedIncomplete(ev []byte) (string, bool) {
 const incompleteReply = "the reply ended incomplete"
 
 // eventEnd is where the first whole event in b ends, or -1.
-func eventEnd(b []byte) int {
-	for i := 0; i+1 < len(b); i++ {
-		if b[i] != '\n' {
-			continue
+func eventEnd(b []byte) int { return eventEndFrom(b, 0) }
+
+// eventEndFrom is eventEnd with b's first from bytes known to end no event
+// (eventUnended).
+func eventEndFrom(b []byte, from int) int {
+	for i := from; i < len(b); i++ {
+		n := bytes.IndexByte(b[i:], '\n')
+		if n < 0 {
+			return -1
 		}
-		if b[i+1] == '\n' {
+		i += n
+		switch rest := b[i+1:]; {
+		case len(rest) > 0 && rest[0] == '\n':
 			return i + 2
-		}
-		if b[i+1] == '\r' && i+2 < len(b) && b[i+2] == '\n' {
+		case len(rest) > 1 && rest[0] == '\r' && rest[1] == '\n':
 			return i + 3
 		}
 	}
 	return -1
 }
+
+// eventUnended is how much of b, which holds no whole event, needn't be
+// looked through again once more comes after it: all but its last two
+// bytes, which may be a blank line begun.
+func eventUnended(b []byte) int { return max(0, len(b)-2) }
 
 const (
 	eventContent = iota
@@ -5534,6 +5581,17 @@ const emptyCompleted = `the reply completed with nothing in it and counted no to
 func outputEmpty(raw json.RawMessage) bool {
 	raw = bytes.TrimSpace(raw)
 	return string(raw) == "null" || string(raw) == "[]"
+}
+
+// outputSays tells whether a response's output has text or a call in it:
+// an upstream may give an item in its last event alone, and that reply is
+// no empty one (giveListed).
+func outputSays(raw json.RawMessage) bool {
+	var items []streamPart
+	if json.Unmarshal(raw, &items) != nil {
+		return false
+	}
+	return slices.ContainsFunc(items, func(p streamPart) bool { return p.Type != "reasoning" && p.said() })
 }
 
 // refusedNote is what a refusal is noted as: the vendor's own reason.
@@ -5828,7 +5886,7 @@ func eventOf(name string, data []byte) (kind, status int, msg string) {
 		// beside it — so nothing of the try has reached the agent, and
 		// the failure is still held for the group's next candidate
 		return eventError, streamStatus(emptyCompleted), emptyCompleted
-	case typ == "response.completed" && v.Response.Status == "completed":
+	case typ == "response.completed" && v.Response.Status == "completed" && !outputSays(v.Response.Output):
 		// a reply's end; read before anything was said, it said nothing
 		return eventEmptyEnd, 0, ""
 	case typ == "" && v.Candidates != nil:

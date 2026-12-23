@@ -3408,7 +3408,8 @@
   var cAsks = served.comments && !composerOnly;
   function mayAskViewer() { return served.dictation || served.mcp || served.files || cAsks; }
   var anyDevice = declaredDevices.length > 0 && framed;
-  var asksViewer = served.dictation || served.mcp || served.files || cAsks || served.paste || anyDevice || (served.network && netOrigins.length > 0) || served.desktop || (framed && !!C.caps.dictation);
+  var asksViewer = served.dictation || served.call || served.mcp || served.files || cAsks || served.paste || anyDevice || (served.network && netOrigins.length > 0) || served.desktop || (framed && !!C.caps.dictation);
+
   function mState(server) {
     if (!served.mcp || !shellUp) return "unavailable";
     if (server === null) {
@@ -3486,6 +3487,7 @@
         return viaShell("perms", {
           serves: {
             dictation: !!served.dictation,
+            call: !!served.call,
             paste: !!served.paste,
             devices: declaredDevices.slice(),
             mcp: !!served.mcp,
@@ -5999,7 +6001,8 @@
         popup: function (tpl) {
           var cbs = {}, items = packMenu(tpl, cbs);
           var id = allocHandle("menu", [["click", function (ev) { if (ev && cbs[ev.item]) cbs[ev.item](ev); }]]);
-          return rpc("Menu", "popup", id, items).finally(function () { delete handles[id]; });
+          // the choice comes over the event stream, maybe after this answer
+          return rpc("Menu", "popup", id, items).finally(function () { setTimeout(function () { delete handles[id]; }, 10000); });
         }
       }),
       app: freeze({
