@@ -2885,8 +2885,6 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			CrazyRetry           *bool `json:"crazyRetry"`
 			CrazyRetryCount      *int  `json:"crazyRetryCount"`
 			ErrorCooldownSeconds *int  `json:"errorCooldownSeconds"`
-			LimitRestCap         *int  `json:"limitRestCap"`
-			RetryInPlaceOff      *bool `json:"retryInPlaceOff"`
 			// BalanceEvery is the least time, in minutes, between two
 			// reads of one key's balance, 0 for magpie's pace; a save that
 			// leaves it out keeps it
