@@ -2,9 +2,9 @@
 
 A client for ChatGPT's desktop model, which watches a Mac's screen and uses
 its mouse and keyboard. The user types or says a task in a small window that
-floats over the others. The session's offer goes through magpie's gateway on
-a ChatGPT account; the picture, the sound and the model's commands go between
-the engine and OpenAI directly
+floats over the others. All of a session goes through magpie's gateway: its
+offer, on a ChatGPT account, and then the picture, the sound and the model's
+commands, which are sealed between the engine and OpenAI
 ([A Skydive session's offer](gateway-routing.md#a-skydive-sessions-offer)).
 
 Only in a Mac build with cgo (`skydive.Available`). It is off until the user
@@ -16,6 +16,7 @@ turns it on.
 | --- | --- | --- |
 | Engine | [`internal/skydive`](../../internal/skydive): `engine.go`, `exec.go`, `drawing.go`, `peer.go`, `native_darwin.*` | A process of its own, magpie's binary run as `skydive-engine` (`EngineCommand`). Captures the screen and the microphone, holds the WebRTC connection, does the commands, watches the user's own input. |
 | Client | `client.go`, [`live`](../../internal/skydive/live) | In the app. Starts the engine, posts its offer to the gateway, keeps the `View` that the window shows, reads the allowance. |
+| Relay | [`relay`](../../internal/skydive/relay) | In the gateway. Carries the engine's packets to OpenAI and back. |
 | Window | [`internal/gui/skydive.go`](../../internal/gui/skydive.go), `skydive_darwin.go`, `assets/plugins/skydive/window.*` | A floating panel that doesn't take the front app's place, its shortcut, and when an unused session ends. |
 | Page | [Plugin runtime](plugin-runtime.md), `plugins/skydive` | The switch, the permissions and the settings. |
 
@@ -51,6 +52,17 @@ beside them, then `ended`.
   `hangup` alone.
 - A capture macOS doesn't start in time is tried once more in a new process
   (`Client.afresh`, `TestClientNoPicture`).
+
+## The account
+
+With several ChatGPT accounts signed in, the gateway chooses one for each
+session, and those on the same plan take turns
+([A Skydive session's offer](gateway-routing.md#a-skydive-sessions-offer)).
+The page's "ChatGPT account" names one instead (`settings.Skydive.Account`, its
+login id), which the client sends as `X-Magpie-Account` (`offer`,
+`TestOffer`). The row is there only with more than one account, or with one
+chosen (`TestSkydiveAccountChosen`). When the one chosen can't be used, no
+other is asked, and the window says to choose another.
 
 ## The user comes first
 

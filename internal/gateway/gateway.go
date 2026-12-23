@@ -825,6 +825,8 @@ type Server struct {
 	sockets clientSockets
 	// realtimes are the Realtime API sessions being served (realtime.go)
 	realtimes realtimeSessions
+	// skydives are the Skydive sessions carried (skydive_relay.go)
+	skydives skydiveRelays
 	// what it serves other computers TLS with, nil without (tls.go)
 	tls *tlsServer
 	// the images described for models that can't see them (vision.go);
@@ -1309,6 +1311,12 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 			s.stopAccepting()
 			s.unread.wait(c)
 		}
+		cutsNothing := s.handingOver() || s.grace.Load() > 0
+		if !cutsNothing {
+			// before Shutdown, which would wait for the requests these
+			// agents have in flight
+			stopArtifactWork(errQuitEarly)
+		}
 		// a socket's connection was taken from the server (hijacked), so
 		// Shutdown doesn't wait for it: each ends after its turn in flight
 		sockets := make(chan struct{})
@@ -1318,11 +1326,24 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		go func() { defer close(sockets); s.sockets.drain(c); s.realtimes.wait(c) }()
 		s.shutdownServer(srv, c)
 		<-sockets
+		// nor has a Skydive session: it goes on while anything else does
+		s.skydives.end()
 		// An inline description may still have to save after its request
 		// ended, or was canceled: wait for every such description to save or
 		// give up, rather than have the next start describe the images again.
 		if !s.waitSightSaves(c) {
 			log.Printf("gateway: ending before image descriptions could all be saved; the next start may describe them again")
+		}
+		// an agent at work on a page's comment ends with the magpie its
+		// answer goes to, and its thread says so
+		if cutsNothing {
+			artifactWork.wait(c)
+		}
+		stopArtifactWork(errQuitEarly)
+		w, stopWaiting := context.WithTimeout(context.Background(), shortDrain)
+		defer stopWaiting()
+		if still := artifactWork.wait(w); still != nil {
+			log.Printf("gateway: ending before %s", strings.Join(still, ", "))
 		}
 		s.subscription.abortAll()
 		close(s.sessionsSaved)
@@ -1604,6 +1625,8 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("/mcp/{name}", s.mcpProxy)
 	mux.HandleFunc("/mcp/run/{name}", runMCP)
 	mux.HandleFunc(SearchMCPPath, s.searchMCP)
+	mux.HandleFunc("POST "+FirecrawlSearchPath, s.firecrawlSearch)
+	mux.HandleFunc(FirecrawlPath+"/", firecrawlOther)
 	mux.HandleFunc(VisionMCPPath, s.visionMCP)
 	mux.HandleFunc(MemoryMCPPath, s.memoryMCP)
 	mux.HandleFunc(SessionsMCPPath, s.sessionsMCP)
@@ -1632,7 +1655,7 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("POST "+interactionsPath, s.interactions)
 	mux.HandleFunc("POST "+interactionsQuotaPath, s.interactions)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, provider.Chat, http.StatusNotFound, "magpie serves /v1/chat/completions, /v1/responses, /v1/messages, /v1/systemone, /v1/images/generations, /v1/images/edits, /v1/videos, /v1/embeddings, /v1/rerank, /v1/decisions, /v1/audio/transcriptions, /v1/audio/translations, /v1/audio/speech, /v1/realtime (WebSocket), /v1/live (Codex's voice, WebSocket), /v1/realtime/sd, /v1beta/models/*, /v1beta/interactions and /v1beta/interactions:createPerUserQuota")
+		writeError(w, provider.Chat, http.StatusNotFound, "magpie serves /v1/chat/completions, /v1/responses, /v1/messages, /v1/systemone, /v1/images/generations, /v1/images/edits, /v1/videos, /v1/embeddings, /v1/rerank, /v1/decisions, /v1/audio/transcriptions, /v1/audio/translations, /v1/audio/speech, /v1/realtime (WebSocket), /v1/live (Codex's voice, WebSocket), /v1/realtime/sd, /v1beta/models/*, /v1beta/interactions, /v1beta/interactions:createPerUserQuota and /firecrawl/v2/search")
 	})
 	return mux
 }
@@ -1661,7 +1684,7 @@ var catalogSize stamped[struct{}, int]
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"name": "magpie", "version": Version, "models": catalogSize.get(struct{}{}, func() int { return len(provider.Catalog()) }), "window": Window,
-		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, interactionsQuotaPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", voiceLivePath, "/v1/realtime/sd", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", provider.RemotePlanPath, StatuslinePath, "/v1/magpie/trace", OwnMCPPath, SearchMCPPath, VisionMCPPath, MemoryMCPPath, SessionsMCPPath, SettingsMCPPath, MailboxMCPPath, ArtifactsMCPPath, ImageMCPPath, BrowserMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
+		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, interactionsQuotaPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", voiceLivePath, "/v1/realtime/sd", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", provider.RemotePlanPath, StatuslinePath, "/v1/magpie/trace", OwnMCPPath, SearchMCPPath, FirecrawlSearchPath, VisionMCPPath, MemoryMCPPath, SessionsMCPPath, SettingsMCPPath, MailboxMCPPath, ArtifactsMCPPath, ImageMCPPath, BrowserMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
 	// whether this is the magpie that asked (selfproof.go): told to anyone,
 	// as it proves nothing to one without the secret
 	if n := r.URL.Query().Get(SelfParam); n != "" && len(n) <= 128 {
@@ -2528,13 +2551,18 @@ func catalogFor(r *http.Request) []provider.Entry {
 // them listed, Paintings had no model of magpie's (pingqipai3 on X). So it
 // is listed every kind, and so is a gateway key its owner set to be
 // (access.Key.Kinds) for an app of theirs that tells them apart the same
-// way.
+// way. DeepTutor can't ask either, and reads a row's kind from fields of
+// its own: it is listed the kinds it has a page for, so marked
+// (deeptutor_models.go).
 func listKinds(r *http.Request) (k listKind, err error) {
 	q, ok := r.URL.Query()["kind"]
 	if !ok {
 		// a list of ids pasted somewhere (?format=text) stays chat models
 		// and so is a key its owner let list them (access.Key.Kinds,
 		// hanzai on Discord: an app of theirs that can't ask)
+		if deepTutorLists(r) {
+			return listKind{chat: true, image: true, embedding: true, speech: true, transcription: true}, nil
+		}
 		media := (cherryStudio(r) || access.Caller(r.Context()).Kinds) && r.URL.Query().Get("format") != "text"
 		return listKind{chat: true, image: media, video: media, embedding: media, rerank: media}, nil
 	}
@@ -2616,8 +2644,15 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request) {
 	if chat {
 		shown := catalogFor(r)
 		if agent := agentOf(r); agent == "claude-desktop" {
-			data = desktopModels(shown, desktopKnowsMythos(r.Header.Get("User-Agent")), !listTrimmed(r))
-			data = append(data, DesktopTierRows(shown, data)...)
+			told := !listTrimmed(r)
+			data = desktopModels(shown, desktopKnowsMythos(r.Header.Get("User-Agent")), told)
+			more := DesktopTierRows(shown, data)
+			if told {
+				// the profile this computer's Desktop applies says
+				// nothing of another computer's
+				more = append(more, desktopNamedRows(data)...)
+			}
+			data = append(data, more...)
 		} else if agent == ScienceID {
 			data = scienceModels(shown)
 		} else {
@@ -2709,13 +2744,16 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request) {
 			// these fields (cursorLocalModel), Grok Build's agent host
 			// on its own key too (#8838)
 			cursorRuntime := cursorUA(r.Header.Get("User-Agent"))
-			asker := callerOf(r).selves
+			asker, deepTutor := callerOf(r).selves, deepTutorLists(r)
 			for i, e := range rows {
 				if magpie && listedBack(e, membersOf, asker) {
 					// it would go back to the magpie asking (remote_loop.go)
 					continue
 				}
 				m := rs.row(e, labels[i])
+				if deepTutor {
+					deepTutorChat(m, e)
+				}
 				id, bare := ids[i]
 				if bare {
 					m["id"] = id
@@ -2847,6 +2885,9 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request) {
 			m["magpie_by"] = e.ServedBy()
 			data = append(data, m)
 		}
+	}
+	if deepTutorLists(r) {
+		data = deepTutorRows(data)
 	}
 	// each named as it is shown, for clients that read name
 	// (models_named.go)

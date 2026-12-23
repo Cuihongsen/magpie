@@ -58,6 +58,11 @@ Rules:
 - A meta.json that can't be read is left out of `List`, named in its error,
   and never written over. A folder with no meta.json (a publish or delete
   cut off) is skipped.
+- A version is written beside the others (`.v<n>-…`), renamed to `v<n>`
+  when whole, and counts once meta.json names it, so a publish cut off
+  leaves the page on its last whole version. A magpie killed between the
+  two leaves a `v<n>` nobody names; the next publish removes it once it is
+  a minute old (`leftFor`), as a newer one may be another magpie's.
 - `List` is newest `Updated` first. The stamps never tie: a publish gets
   the clock's, in milliseconds, and after the one the last publish got
   (`nextStamp`), so the order says which artifact was published last even
@@ -356,7 +361,9 @@ Declaring:
   replies through the gateway's Messages routing under `SampleAgent`. A turn
   goes on after the page is closed, so it spends the page's `sample` calls a
   minute and waits in the same queue (2 running, 6 waiting, more refused with
-  `rate_limited`), and carries the newest 256 KiB of its thread.
+  `rate_limited`), and carries the newest 256 KiB of its thread. It
+  ends with its magpie, and with its page once that is deleted; one whose
+  magpie is gone reads as `stopped` (`SessionMessage.By`).
 - What the viewer (`shell.js`) shows of a page's devices is what the frame's
   `allow` holds, never what the page says it uses. A device given or taken
   back opens the page again (`openAgain`), for `allow` counts from the next
@@ -673,8 +680,12 @@ The viewer shell:
   comment; `[data-comment-target]` takes the click to itself. Escape
   ends the mode.
 - Pins follow the page as it scrolls (the runtime reports each pin's
-  place). A pin shows while its anchor is in the frame, dropped or moved
-  to stay inside it at an edge (`drawPins`). A card replies, resolves, reopens and deletes (asking once);
+  place). A pin covers no words: its tip is at its point where there is
+  room, and else it stands beside the nearest line, inside the page's
+  edges (`measure` in runtime.js, measured again when the page changes, at
+  most twice a second). A page that places its own anchors gives a point
+  only, and the pin hangs over it. A pin shows while its place is in the
+  frame, and stays inside it (`drawPins`). A card replies, resolves, reopens and deletes (asking once);
   the list holds Open and Resolved and a composer for the whole page.
   ⌘↩ posts, ⌘⇧↩ sends to the agent picked. Which threads show depends on
   the version ([Comments by version](#comments-by-version)).
@@ -800,8 +811,33 @@ Sending to the agent:
   (`waiting`); Stop cancels it; at most 20 minutes. What the agent says
   at the end is posted in the thread, and a version it published shows
   in the shell at once.
+- A run is for what a person sent in its thread since the last answer
+  (`sendsOf`): one comment, or several after a run that failed or was
+  stopped, each named in the prompt as to be done. What is sent while the
+  thread's own agent is at work goes in a run right after, before the
+  page's other threads, and asks only for what is new (`sendJob.again`,
+  `heard`). Stop takes that off the queue too.
+- A new send whose run can't be written on its thread, say one deleted
+  that moment, is refused and taken off the queue, which goes on with the
+  threads behind it (`sendThread`).
+- A run ends within seconds of its thread or page being deleted, whoever
+  deleted it, or the last of the comments it is for (`askedGone`):
+  `endWhenGone` looks every 2 seconds. With one of them left it goes on,
+  and so do the page's other threads. A thread that can't be read just then
+  is not a deleted one.
+- A run belongs to the magpie that started it (`Run.By`, its pid and start
+  time, never shown to a reader). One that quits stops its runs before it
+  waits for their requests, and their threads read as failed, "It quit
+  before answering.", with Try again; one that hands the gateway over to
+  its update lets them finish, for as long as it lets replies. After a
+  crash nobody writes the end, so a run whose magpie is gone reads as
+  failed (`atWork` in atwork.go). So does one this magpie wrote and has no
+  more, as when its end couldn't be saved on a full disk (`RunHere`). A run
+  an older magpie wrote says no owner, and is believed for 25 minutes, a
+  little longer than a run may take.
 - Not on usemagpie.ai: a shared copy has no shell and `comments`
-  resolves null.
+  resolves null, whether or not its link takes comments ([Comments on a
+  link](#comments-on-a-link)).
 
 ### Comments by version
 
@@ -837,8 +873,8 @@ version its thread isn't on. A thread without `here` is on every version.
 
 The agents' own reads aren't by version: `artifact_comments` gives every
 thread, with its `version` and `run`, and `read_artifact` counts them all.
-A shared copy keeps one page and its own comments, so it has none of
-this.
+A link's comments are its own and by version too, more simply
+([Comments on a link](#comments-on-a-link)).
 
 ### Downloads
 
@@ -1389,9 +1425,60 @@ other way round.
   away (`{t: "comments", on: false}`). What was written stays on the site:
   the share's own token still lists, resolves and deletes it, and adds
   nothing.
-- `GET /api/shares` says what the site can do, `{comments: true}` once
-  `LIVE` and `LIVE_KEY` are there. A site from before it answers 405. A
-  magpie asks before it offers comments, so either half can go out first.
+- `GET /api/shares` says what the site can do: `comments` and `pins`
+  (what follows) once `LIVE` and `LIVE_KEY` are there. A site from before
+  it answers 405. A magpie asks before it offers comments, so either half
+  can go out first.
+
+What the link's page does with them (asked for by GeorgeGogoC on X), in
+[site/linkcomments.js](../../site/linkcomments.js), beside `shell`:
+
+- A visitor is asked for a name when they choose to comment or to sign in,
+  never on opening the link: whoever only reads is asked for nothing. With
+  one, a click on the page or an area dragged on it is what the next
+  comment is about; with nothing picked it is about the whole page. The
+  button in the list's head (`.cmt-pick`) stops the picking, and the page's
+  own buttons work again with the list open; a list opened by a pin starts
+  that way. Comments show at once to everyone with the page open, over the
+  share's socket (`{t: "comments", …}`), and are read whole only when it
+  opens.
+- Who wrote one is the server's word: `owner`, from the session, is drawn
+  before the name as its own mark, and everyone else is a visitor whatever
+  they typed. Text goes in as text, a link in it included. A name loses
+  its control and direction characters, and is set apart in a `<bdi>`.
+- The page itself is in its frame, of another origin, and learns nothing
+  it could read a comment from or write one with: over the share's port it
+  gets `mode`, `pins` (ids, element paths and points) and `reveal`, and
+  sends `compose`, `placed`, `hover`, `drag-box` and `escape`
+  (`pinsFromLink` and `toPins` in runtime.js). The comments' own token,
+  `commentToken`, stays with the link's page. `rt/comments` refuses a
+  request that names another origin, `null` included; magpie's own name
+  none. What `compose` says of a place is the page's word, so its label
+  and quote are cut and shown as text.
+- A share made before this has a runtime that can't be asked for pins
+  (its hello lacks `picks`): its comments are on the whole page until it
+  is shared again. So are those on a file beside index.html (`cfg.main`):
+  a comment doesn't say which file it is on.
+- Each is on the artifact's version it was written on. The number comes
+  with the page (`artifactVersion`; without one the link counts its own),
+  and a comment sent for a version the link has left is refused
+  (409 `changed`) and stays in its box. The page loads again when a version
+  comes; what was being written, the place picked and the open thread are
+  kept in `sessionStorage`. Older versions' comments fold under Other
+  versions.
+- Bounds (live.js): 2,000 characters a comment, 1,000 comments a link and
+  200 of one visitor's, 300 writes an hour an address, 80 characters of a
+  place's label and 512 of its quote. A visitor deletes their own; the
+  owner deletes any, or all of one visitor's (`purge`). Whoever started a
+  thread resolves it, or the owner.
+- `list` answers `seq`, a count of all that was written, resolved or
+  deleted, and `on`, whether the link takes comments now. A caller that
+  gives the `seq` it has gets `same: true` and no threads when nothing
+  changed, so the owner's magpie can ask often. Taking a link down with
+  `?comments=<seq>` is refused (409) when one was written since, so none
+  is deleted before it was copied.
+- `node site/linkcomments.browser.mjs [screenshot-dir]` runs all of it in
+  Chromium and WebKit. CI has no browsers for it.
 
 ### Live sharing
 

@@ -21211,109 +21211,6 @@ function renderReplies(s, keep) {
   modDraw("keepHeldRow", () => import("./keepheld.js"), () => keepHeldRow($("#modelsMoreList"), s, keep));
 }
 
-// REDACT_KINDS are redact.Categories as Settings lists them: id, name,
-// what it finds, and whether it is masked until the user chooses (a Go test
-// holds the ids and the defaults to redact's). The ones in nearly every
-// coding request (the agent's folder, logs, configs) are off.
-const REDACT_KINDS = [
-  ["ssn", "Social Security numbers", "US SSNs, in the ranges that are given out", true],
-  ["passport", "Passport numbers", "After the word passport, 护照 or パスポート", true],
-  ["iban", "IBANs", "Bank account numbers whose checksum adds up", true],
-  ["birthday", "Birthdays", "A date after birthday, DOB, born or 生日; a date alone stays", true],
-  ["mac", "MAC addresses", "A network card's hardware address", true],
-  ["serial", "Serial numbers", "After S/N, Serial or 序列号", true],
-  ["uscc", "China's Unified Social Credit Codes", "Labeled 18-character business codes with a valid checksum", false],
-  ["home", "User name in home folders", "The name in /Users/name, /home/name and C:\\Users\\name. Off by default: agents send their folder with every request", false],
-  ["userhost", "User and computer names", "user@host in a shell prompt or an ssh command, and hostname or user lines", false],
-  ["ip", "Public IP addresses", "Private, local and documentation addresses stay. Off by default: logs and configs are full of them", false],
-  ["bucket", "Cloud storage buckets", "The bucket in s3://, gs://, oss://, cos:// and storage URLs; the path in it stays", false],
-];
-
-// renderRedact: what the gateway masks before a request goes to a vendor —
-// secrets, personal data, the user's own words — and puts back in what the
-// vendor answers. The page says it in three parts under what masking did
-// (Insights › Masking): how it is found (the local model first, then the
-// rules), what to mask, what is shared.
-function renderRedact(s, keep) {
-  const box = $("#redactList"), find = $("#findList"), share = $("#shareList");
-  box.replaceChildren();
-  find.replaceChildren();
-  share.replaceChildren();
-  // masking's one switch (plugins/redact/settings.js) and what it did
-  $("#maskMasterList")?.replaceChildren();
-  featOff(box, s, "redact", t("Nothing is masked until it is on. Choosing anything to mask below turns it on"));
-  const rowIn = (into, name, sub, ...tools) => {
-    const r = el("div", "row pref");
-    const who = el("div", "who");
-    who.append(el("div", "name", name), el("div", "sub", sub));
-    const val = el("div", "val");
-    val.append(...tools);
-    r.append(who, val);
-    into.append(r);
-    return r;
-  };
-  const row = (...a) => rowIn(box, ...a);
-  const onOff = (on, fn) => segs([["off", t("Off")], ["on", t("On")]], on ? "on" : "off", (v) => fn(v === "on"));
-  row(t("Mask secrets"), t("API keys, private keys, tokens and passwords go to vendors as placeholders, and come back as they were"),
-    onOff(s.redact, (redact) => savePrefs({ ...keep, redact })));
-  if (s.redact) row(t("Keep a key's form"), t("A key goes as a made-up one of the same form (sk_… stays sk_…), not a placeholder, and comes back as it was"),
-    onOff(s.redactShape, (redactShape) => savePrefs({ ...keep, redactShape }))).id = "redactShapeRow";
-  row(t("Mask personal data"), t("Emails, phone numbers, ID and bank card numbers too. Turning it on turns on Hide accounts as well"),
-    onOff(s.redactPersonal, (redactPersonal) => {
-      if (redactPersonal) window.hideAccounts?.set(true, true);
-      savePrefs({ ...keep, redactPersonal });
-    }));
-  if (s.redactPersonal) for (const [id, name, sub, on] of REDACT_KINDS) {
-    const kinds = s.redactKinds || {};
-    const r = el("div", "row pref redact-kind");
-    r.dataset.redact = id;
-    const who = el("div", "who");
-    who.append(el("div", "name", t(name)), el("div", "sub", t(sub)));
-    const val = el("div", "val");
-    val.append(onOff(kinds[id] ?? on, (v) => savePrefs({ ...keep, redactKinds: { ...kinds, [id]: v } })));
-    r.append(who, val);
-    box.append(r);
-  }
-  row(t("Masked words in any case"), t("A word also matches in other capitals: Nightjar masks NIGHTJAR and nightjar too"),
-    onOff(s.redactWordsAnyCase, (redactWordsAnyCase) => savePrefs({ ...keep, redactWordsAnyCase }))).id = "redactWordsAnyCaseRow";
-  row(t("Whole words only"), t("A word is not masked inside a longer one: ABC masks ABC and 'ABC' but not XABCD, and 123456 not 0.123456"),
-    onOff(s.redactWordsWhole, (redactWordsWhole) => savePrefs({ ...keep, redactWordsWhole }))).id = "redactWordsWholeRow";
-  renderRedactRules(s, row);
-  renderMaskActions(s);
-  modDraw("renderMaskTry", () => import("./masktry.js"), () => renderMaskTry(s));
-  // masking turned off as a whole (maskingOff) masks nothing, as masking.Live
-  const masking = !s.maskingOff && (s.redact || s.redactPersonal);
-  const why = t("Turn on Mask secrets or Mask personal data first");
-  privacyModelRow(find, masking ? "" : why);
-  const always = el("span", "static-pill" + (masking ? " on" : ""), masking ? t("Always on") : t("Off"));
-  rowIn(find, t("Rules"), masking ? t("Keys, tokens, emails and numbers whose checksum adds up: patterns that are certain, checked on every request") : why, always).id = "maskRulesRow";
-  if (window.hideAccounts) rowIn(share, t("Hide accounts"), t("Email addresses, account names, and the names and addresses you gave providers are blurred on every page, for a screenshot to share"),
-    onOff(window.hideAccounts.on(), (on) => { window.hideAccounts.set(on); renderSettings(); }));
-  // what the last requests said, on Routing and Gateway (llxth1 on X);
-  // off, the gateway keeps none of it (gateway/request_text.go). In
-  // gateway mode off unless turned on here (TuChuan9527 on X)
-  rowIn(share, t("Show request content"), t("What the last requests said, on the Routing and Gateway pages, kept in memory only. Off, magpie keeps none of it"),
-    onOff(!s.requestTextHidden, (on) => savePrefs({ ...keep, hideRequestText: !on, showRequestText: on }))).id = "hideRequestTextRow";
-  rowIn(share, t("Turn off telemetry for all agents"), t("Over each agent's own Telemetry switch, an agent found later too"),
-    onOff(s.agentTelemetryOff, (off) => writingPrefs(api("settings/agent-telemetry", { off })).then((ns) => {
-      prefs = state.settings = ns;
-      // as an agent's own switch says (telemetryRow): read when it starts
-      status(ns.refused || t("Takes effect when each agent next starts"), ns.refused ? "err" : "ok");
-      renderSettings();
-      refreshAfterSync();
-    }, settingsErr))).id = "agentTelemetryAllRow";
-  rowIn(share, t("Count me as a user"), t("Once a day, a random id for this computer with magpie's version and system"),
-    onOff(!s.noStats, (on) => savePrefs({ ...keep, noStats: !on })));
-  if (!s.noStats) rowIn(share, t("Share the agents, providers, models and plugins I use"), t("With it, by magpie's own ids: which and how many (your own provider is “custom”), and Plugins page and partner counts. To usemagpie.ai: which of Discover's plugins and market MCP servers are here, and shared groups, rules and instructions you imported. No names, addresses, accounts, keys or usage"),
-    onOff(!s.noUsageStats, (on) => savePrefs({ ...keep, noUsageStats: !on })));
-  if (!featureHides($('#nav button[data-view="masking"]'))) {
-    const open = el("button", "", t("Open"));
-    open.type = "button";
-    open.onclick = () => openMaskRecord(0);
-    rowIn($("#maskMasterList") || box, t("What was masked"), t("Each request masking changed, what the vendor saw, and how, on Insights › Masking"), open).id = "maskWhatRow";
-  }
-}
-
 // ---------- what masking swapped (maskrec) ----------
 // a placeholder's value is asked only while pointed at (/api/masking/value), in memory alone
 const MASK_KINDS = {
@@ -22736,14 +22633,20 @@ matchMedia(PHONE_NAV).addEventListener?.("change", () => { layoutNav(); fitTop()
 // the magpie, and Update becomes its arrow; narrower still, the tabs stop
 // centring and take the room between, and at the narrowest they draw in,
 // further still when they don't fit (the 560px window at 150%).
+// The middle has room for them when it also holds one mark, Update's arrow
+// or the busy one (each as wide as an icon), up or not or still opening: one
+// coming or going put the tabs halfway or back, 97px apart (煮酒 on Discord).
 function fitTop() {
-  const top = $(".top"), nav = $("#nav"), brand = $(".brand"), actions = $(".actions"), st = $(".side-top");
+  const top = $(".top"), nav = $("#nav"), brand = $(".brand"), actions = $(".actions"), st = $(".side-top"), c = top.classList;
+  // Find goes first: ⌘K and Settings' own box still reach it; the tabs closer
+  // together are tried in the middle (#442) before they go in the row
+  const steps = ["spare", "tight", "cramped", "inrow", "crowded", "packed"];
   st?.classList.remove("tight");
   st?.classList.toggle("tight", st.scrollWidth > st.clientWidth);
   // a phone's browser: the tabs have a row of their own (app.css), at their size;
   // and beside the sidebar the header holds only where the reader is and the icons
-  if (phoneWeb() || sideNav()) { top.classList.remove("spare", "tight", "cramped", "inrow", "crowded", "packed"); return; }
-  const fits = () => {
+  if (phoneWeb() || sideNav()) { c.remove(...steps); return; }
+  const fits = (held = 0) => {
     const a = actions.getBoundingClientRect();
     // the buttons sit against the padding; under a page zoom (the text size)
     // their edge can measure a hair past it, which isn't running off (#457)
@@ -22753,22 +22656,15 @@ function fitTop() {
       : top.getBoundingClientRect().left + parseFloat(getComputedStyle(top).paddingLeft);
     if (!nav?.offsetParent) return left + 8 <= a.left;
     const n = nav.getBoundingClientRect();
-    return left + 8 <= n.left && n.right + 8 <= a.left;
+    return left + 8 <= n.left && n.right + 8 + held <= a.left;
   };
-  top.classList.remove("spare", "tight", "cramped", "inrow", "crowded", "packed");
-  if (fits()) return;
-  // Find goes first: ⌘K and Settings' own box still reach it
-  top.classList.add("spare");
-  if (fits()) return;
-  top.classList.add("tight");
-  if (fits()) return;
-  // the tabs closer together are tried in the middle first (#442)
-  top.classList.add("cramped");
-  if (fits()) return;
-  top.classList.add("inrow");
-  if (fits()) return;
-  top.classList.add("crowded");
-  if (!fits()) top.classList.add("packed");
+  const wide = (q) => $(q).getBoundingClientRect().width;
+  c.remove(...steps);
+  c.add("spare", "tight", "cramped");
+  const middle = fits($("#pageBusy").hidden ? Math.max(0, wide("#prefs") - wide(".update-wrap")) : 0);
+  c.remove(...steps);
+  let i = 0;
+  while (i < 6 && !((i > 3 || middle) && fits())) c.add(steps[i++]);
 }
 let topFitFrame = 0;
 const topFit = new ResizeObserver(() => {
@@ -23447,8 +23343,10 @@ import("./plugindot.js").catch(() => {});
 // the accounts the API's answers named (noteAccounts).
 const accountNames = new Set();
 // words no account is named, lest each is hidden: "api key", "signed in"
-// (and "(2)") name a plugin's nameless account (pluginLabels, outloudvi)
-const NOT_ACCOUNTS = new Set(["default", "own", "desktop", "account", "main", "local", "unknown", "none", "free", "pro", "api key", "signed in"]);
+// (and "(2)") name a plugin's nameless account (pluginLabels, outloudvi).
+// magpie's own name is on every page: an account, a sync or proxy user or a
+// provider called just that hides none of them (chen on Discord)
+const NOT_ACCOUNTS = new Set(["magpie", "default", "own", "desktop", "account", "main", "local", "unknown", "none", "free", "pro", "api key", "signed in"]);
 // one letter is a name past ASCII only: 他 (Shinji_Zl), never "a"
 const nameLike = (s) => [...s].length > 1 || /^(?!\p{ASCII})\p{L}$/u.test(s);
 function noteAccount(s) {
@@ -23460,8 +23358,10 @@ function noteAccount(s) {
 // addresses they gave it (/api/providers' hideWords, canlee886 on X),
 // hidden with the accounts on every page, labels too. The server leaves
 // out a name of vendors' words alone ("Opencode"), which says whose plan
-// a row is (chen in #help). providerWordsRead: a list of providers was read.
-const providerWords = new Set();
+// a row is (chen in #help). Each word maps to whether it is a name (or the
+// id made from it), which hideNames leaves in sight, or an address.
+// providerWordsRead: a list of providers was read.
+const providerWords = new Map();
 let providerWordsRead = false;
 // noteAccounts: an answer's user, account, route account (kind account),
 // or an API key as shown, masked: a provider's, a search vendor's, a
@@ -23475,9 +23375,10 @@ function noteAccounts(x, depth = 0) {
   if (Array.isArray(x)) { for (const v of x) noteAccounts(v, depth + 1); return; }
   if (Array.isArray(x.providers) && Array.isArray(x.presets)) providerWordsRead = true;
   if (Array.isArray(x.hideWords)) for (const w of x.hideWords) {
-    const v = typeof w == "string" && w.trim();
-    if (!v || !nameLike(v) || /[\n\r]/.test(w) || providerWords.has(v)) continue;
-    providerWords.add(v);
+    const v = typeof w == "string" && w.trim(), name = v === x.name?.trim() || v === x.id;
+    // known already, unless what was an address is a provider's name too
+    if (!v || !nameLike(v) || /[\n\r]/.test(w) || providerWords.get(v) >= name) continue;
+    providerWords.set(v, name);
     // learnt while hidden: what is drawn already is hidden afresh, once
     clearTimeout(noteAccounts.again);
     noteAccounts.again = setTimeout(() => window.hideAccounts?.again());
@@ -23532,6 +23433,13 @@ window.noteAccounts = noteAccounts;
     return [...all].filter((n) => nameLike(n) && !IS_EMAIL.test(n) && !/^[•*]+$/.test(n) && !not.has(n.toLowerCase().replace(/ \(\d+\)$/, ""))).sort((a, b) => b.length - a.length);
   }
   let findKey = null, find = EMAIL, lean = EMAIL;
+  // whether the names the user gave providers are hidden too: some name
+  // one for an account or a resource (canlee886 on X), some need it to tell
+  // their providers apart on a shared screen (Jiabubu on Discord). Their
+  // addresses hide either way
+  const NAMES = "magpie.maskNames";
+  let hideNames = true;
+  try { hideNames = localStorage.getItem(NAMES) !== "0"; } catch {}
   // whole, not its address: Kiro's "a@b.c (GitHub)" (outloudvi); the
   // longest first, a provider's word and an account's together
   const at = (n) => n.includes("@"), byLength = (a, b) => b.length - a.length;
@@ -23540,7 +23448,8 @@ window.noteAccounts = noteAccounts;
   // a provider's own word; lean is a label's, an address and a provider's
   // own word, never an account's name (#3656)
   function finder() {
-    const own = [...providerWords], ns = [...new Set([...names(), ...own])].sort(byLength), key = ns.join("\n");
+    const own = [...providerWords].filter(([w, name]) => low(w) !== "magpie" && (hideNames || !name)).map(([w]) => w);
+    const ns = [...new Set([...names(), ...own])].sort(byLength), key = own.length + "\n" + ns.join("\n");
     if (key !== findKey) {
       findKey = key;
       find = pattern(ns);
@@ -23580,8 +23489,11 @@ window.noteAccounts = noteAccounts;
   const PII_ATTRS = [["title", "piiTitle"], ["placeholder", "piiPlaceholder"]];
   const OBS = { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["title", "placeholder"] };
   const SKIP = new Set(["SCRIPT", "STYLE", "OPTION", "TEXTAREA"]);
-  // a demo's made-up text (data-no-pii) is never hidden (outloudvi)
-  const KEEP = "[data-no-pii]";
+  // a demo's made-up text (data-no-pii) is never hidden (outloudvi), nor
+  // what a page is called, a plugin's too: its tab, its frame, the header
+  // (but for the provider named after Providers there), a list of pages
+  // (.page-name; light-cheng's account is named Light, #10475)
+  const KEEP = "[data-no-pii], #nav > [data-view], #pageTitle, .page-name, .plugin-frame, #crumb > :not(.crumb-up ~ b)";
   // Sessions and Context come from the agents' logs, which name no account:
   // only an address is hidden there (#1973, a project lingting-react-ui)
   const NAMELESS = "#sessionsPane, #contextPane";
@@ -23769,9 +23681,19 @@ window.noteAccounts = noteAccounts;
     page: () => { if (cur().on !== masked) page(cur().on); },
     // a provider's word learnt while hidden (providerWords)
     again: () => { if (masked) page(true); },
+    // whether providers' names hide with the accounts; on given, set
+    names: (on) => {
+      if (on !== undefined) {
+        hideNames = on;
+        try { localStorage.setItem(NAMES, on ? "1" : "0"); } catch {}
+        if (masked) page(true);
+      }
+      return hideNames;
+    },
   };
   // turned in the window: the tray panel (or another window) follows
   window.addEventListener("storage", (e) => {
+    if (e.key === NAMES) { hideNames = e.newValue !== "0"; if (masked) page(true); }
     const s = sw.find((x) => x.k === e.key);
     if (!s) return;
     s.c = e.newValue;

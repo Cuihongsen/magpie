@@ -21,12 +21,14 @@
     secret: () => t("Reads a secret"),
     plain: () => t("Not encrypted"),
     unpinned: () => t("Version not pinned"),
+    unread: () => t("Not fully checked"),
   };
   // where a finding in a server's settings is
   const AT = { command: () => t("Command"), url: () => "URL", env: () => t("Environment"), headers: () => t("Headers") };
-  const atOf = (f) => (AT[f.file] ? AT[f.file]() : f.file) + (f.line ? ":" + f.line : "");
+  // the same of another agent's server by its name: "Cursor: env"
+  const atOf = (f) => String(f.file).replace(/^(.+: )?(command|url|env|headers)$/, (_, who, k) => (who || "") + AT[k]()) + (f.line ? ":" + f.line : "");
   // a secret in a server's settings is one it is given, not one it reads
-  const labelOf = (f) => (f.kind === "secret" && (f.file === "env" || f.file === "headers") ? t("Given a secret") : kindName(f.kind));
+  const labelOf = (f) => (f.kind === "secret" && /^(.+: )?(env|headers)$/.test(f.file) ? t("Given a secret") : kindName(f.kind));
   const kindName = (k) => (KINDS[k] ? KINDS[k]() : k);
   const findings = (r) => (Array.isArray(r?.findings) ? r.findings : []);
   const warns = (r) => findings(r).filter((f) => f.level === "warn");
@@ -71,7 +73,8 @@
       const kind = el("span", "lib-scankind", labelOf(f));
       const at = atOf(f);
       let where;
-      if (open) {
+      // a folder that wasn't read ("node_modules/") is no file to open
+      if (open && !String(f.file).endsWith("/")) {
         where = el("button", "lib-scanat mono", at);
         where.type = "button";
         where.onclick = (e) => { e.stopPropagation(); open(f.file); };
@@ -200,7 +203,7 @@
   // is the page's state the rows are drawn from: a new one reads again.
   // each kind's way to forget what it read (forget, below)
   const forgets = [];
-  function kind(route, param) {
+  function kind(route, param, title = tagTitle) {
     let forKey = null, sum = null;
     forgets.push(() => { sum = null; });
     const of = (key) => {
@@ -221,7 +224,7 @@
           const fs = (Array.isArray(x.kinds) ? x.kinds : []).map((kind) => ({ kind }));
           if (!fs.length) return;
           const row = typeof open !== "function" && open;
-          nm.append(opener(tagText(fs), "lib-scanrow", tagTitle(fs), row ? () => row.click() : open));
+          nm.append(opener(tagText(fs), "lib-scanrow", title(fs), row ? () => row.click() : open));
           const ls = row && nm.closest(".list");
           if (ls && !ls.previousElementSibling?.matches(".lib-scanlisthint")) ls.before(hint(tagHintText(), "lib-scanlisthint"));
         });
@@ -304,6 +307,8 @@
     // X): a found one by its name, a same-name one by its path, a
     // project's own by the project's folder and its place there
     found: kind("library/check/found-skills", "name"),
+    // the MCP servers outside it (library.ScanFoundServer), by name
+    foundServers: kind("library/check/found-servers", "name", serverTitle),
     // a library skill's row: a tag when its files have warnings
     rowTag(s, lib, nm, open) {
       summaryFor(lib).then((m) => {
@@ -347,6 +352,14 @@
         under.after(list);
         b.classList.add("open");
       }));
+    },
+    // what a change left for its new warnings (library.Result.Warned):
+    // updates by name, and a new skill not added with what was found
+    heldSaid(warned) {
+      const ups = warned.filter((h) => !h.id).map((h) => h.name), parts = [];
+      if (ups.length) parts.push(t("Not updated, the update has new warnings: {names}. Update each from its row to see them.", { names: ups.join(", ") }));
+      for (const h of warned) if (h.id) parts.push(t("{name} skipped: {error}", { name: h.name, error: kindsOf(warns(h.report)).map(kindName).join(", ") }));
+      return parts.join(" · ");
     },
     // a picker whose rows carry warning tags (repoSheet, probeResult): show
     // the false-positive reminder and GitHub link once above the list before

@@ -1,18 +1,18 @@
 package gateway
 
 // A Skydive session: ChatGPT's desktop model watches a computer's screen
-// and uses its mouse and keyboard over WebRTC. magpie takes part in its
-// first step alone, the exchange of the two sides' addresses:
+// and uses its mouse and keyboard over WebRTC. It starts with an exchange
+// of the two sides' addresses:
 //
 //	POST <ChatGPT's origin>/realtime/sd
 //	{"session": {"type": "skydive", "model": "sd-fast", …},
 //	 "transport": {"type": "webrtc", "sdp": "<the client's offer>"}}
 //	→ 201 {"session": {"id": …}, "transport": {"type": "webrtc", "sdp": "<the answer>"}}
 //
-// The picture, the sound and the model's commands then go between the
-// client and OpenAI directly. magpie never sees them, so it can neither
-// mask nor count them, nor end the session; what asks for one of those
-// is refused here (skydiveBarred).
+// The picture, the sound and the model's commands then go through the
+// gateway too (skydive_relay.go), sealed between the client and OpenAI:
+// magpie can end a session, but neither mask nor count what is in it;
+// what asks for one of those is refused here (skydiveBarred).
 
 import (
 	"bytes"
@@ -109,20 +109,25 @@ func (s *Server) skydive(w http.ResponseWriter, r *http.Request) {
 		turnAway(st, msg)
 		return
 	}
-	tries, code, msg := s.onKeys(r, p, model, asked)
+	tries, pl, code, msg := s.onKeysPlanned(r, p, model, asked)
+	seats := skydiveSeats(tries, pl.order, p.Routing)
+	keyWho, accHeld := accountHolds(r)
+	if pin := strings.TrimSpace(r.Header.Get(AccountHeader)); pin != "" {
+		// the one account named, and no other in its place, as a chat's
+		_, keyHeld := keyHolds(r)
+		tries, _, code, msg = pinTo(pin, tries, pl, provider.Chat, !keyHeld && !accHeld, pinScopeOf(r))
+	} else if code == 0 && accHeld {
+		tries = slices.DeleteFunc(tries, func(c candidate) bool { return !accountAllowed(keyWho, c) })
+		if len(tries) == 0 {
+			code, msg = http.StatusForbidden, keyAccountsError(keyWho, asked)
+		}
+	}
 	if code != 0 {
 		turnAway(code, msg)
 		return
 	}
-	if keyWho, held := accountHolds(r); held {
-		tries = slices.DeleteFunc(tries, func(c candidate) bool { return !accountAllowed(keyWho, c) })
-		if len(tries) == 0 {
-			turnAway(http.StatusForbidden, keyAccountsError(keyWho, asked))
-			return
-		}
-	}
 	// of those resting, only the one back soonest (#1799)
-	tries = skydiveOrder(probeOne(tries))
+	tries = skydiveOrder(probeOne(tries), seats, skydiveTakesTurns(p.Routing))
 
 	side := s.beginSide(r, start, asked, tries[0].p.ID, nil)
 	var skipped []string
@@ -140,10 +145,14 @@ func (s *Server) skydive(w http.ResponseWriter, r *http.Request) {
 		tried(ans.status, err)
 		if err != nil && i < len(tries)-1 && r.Context().Err() == nil && skydiveNext(ans.status) {
 			skipped = append(skipped, c.label()+": "+err.Error())
+			skydiveMoved(tries[i+1], tries[:i+1])
 			continue
 		}
 		if err == nil {
 			servedSideKey(c)
+			if ans.body, err = s.skydives.carry(r, c, ans.body); err != nil {
+				ans.status = http.StatusBadGateway
+			}
 		}
 		call.Status, call.Millis, call.Fallback = ans.status, time.Since(start).Milliseconds(), strings.Join(skipped, "; ")
 		side.end(c.p, c.model, ans.status, err, Usage{})
@@ -173,8 +182,9 @@ func (s *Server) skydive(w http.ResponseWriter, r *http.Request) {
 
 // skydiveBarred is why who may open no Skydive session, "" when it may. A
 // key's limit counts what its requests spend, and a key set to mask has
-// its secrets taken out of them; magpie can do neither for a session that
-// goes past it, so such a key gets none rather than one it doesn't hold.
+// its secrets taken out of them; magpie can do neither for a session it
+// carries but can't read, so such a key gets none rather than one it
+// doesn't hold.
 func skydiveBarred(who access.Identity) string {
 	limited, masks := false, false
 	for id := &who; id != nil; id = id.Issuer {
@@ -190,25 +200,129 @@ func skydiveBarred(who access.Identity) string {
 	return ""
 }
 
-// skydiveOrder puts the accounts whose plan has Skydive first, Pro's and
-// then a workspace's, each in the order it came: ChatGPT answers any
-// other 403. None is left out, since what a plan has is ChatGPT's to say.
-func skydiveOrder(cs []candidate) []candidate {
-	rank := func(c candidate) int {
-		if c.p.Account == nil {
-			return 2
+// skydiveSeat is what an account's place in line for a session goes by,
+// besides when it last had one.
+type skydiveSeat struct {
+	plan   int  // skydivePlan's
+	rests  bool // sits out after a failure, or its allowance is used up
+	behind bool // routing keeps it behind another, never to be given a turn
+	low    bool // little is left on it while another may have more
+}
+
+// skydiveSeats are cs's, by candidate.who; order is the plan's, in step
+// with cs. Going round takes one low on its allowance as any other, as it
+// does for a chat (after).
+func skydiveSeats(cs []candidate, order []Weighed, routing string) map[string]skydiveSeat {
+	out, now := map[string]skydiveSeat{}, time.Now()
+	for i, c := range cs {
+		seat := skydiveSeat{plan: skydivePlan(c.p), rests: !c.full(now).IsZero()}
+		if i < len(order) {
+			seat.rests = seat.rests || order[i].Rest != nil
+			seat.behind = order[i].Aside || standsIn(order, i) || lastBehind(order, i) || busyBehind(order, i)
+			seat.low = routingOf(routing) != provider.Rotate && !readyForNew(order, i)
 		}
-		plan := strings.ToLower(c.p.Account.Plan)
-		switch {
-		case strings.HasPrefix(plan, "pro"):
-			return 0
-		case strings.Contains(plan, "business"), strings.Contains(plan, "team"), strings.Contains(plan, "enterprise"):
+		out[c.who()] = seat
+	}
+	return out
+}
+
+// skydiveNoPlan is skydivePlan's for a plan not known to have Skydive.
+const skydiveNoPlan = 2
+
+// skydivePlan is the place of p's plan among those ChatGPT opens a session
+// on: Pro's, then a workspace's. It answers any other 403.
+func skydivePlan(p provider.Provider) int {
+	if p.Account == nil {
+		return skydiveNoPlan
+	}
+	plan := strings.ToLower(p.Account.Plan)
+	switch {
+	case strings.HasPrefix(plan, "pro"):
+		return 0
+	case strings.Contains(plan, "business"), strings.Contains(plan, "team"), strings.Contains(plan, "enterprise"), plan == "ent26":
+		return 1
+	}
+	return skydiveNoPlan
+}
+
+// skydiveOrder is the order cs are asked in: the accounts whose plan has
+// Skydive first, of them one that rests behind those that don't, then
+// Pro's before a workspace's. None is left out, since what a plan has is
+// ChatGPT's to say. Alike in that, with turns, the one whose last session
+// is longest ago is first, and its turn is taken here, so that of two
+// offers at once each gets an account of its own. The rest stay in the
+// order they came, routing's.
+func skydiveOrder(cs []candidate, seats map[string]skydiveSeat, turns bool) []candidate {
+	if len(cs) == 0 {
+		return cs
+	}
+	no := func(b bool) int {
+		if b {
 			return 1
 		}
-		return 2
+		return 0
 	}
-	slices.SortStableFunc(cs, func(a, b candidate) int { return cmp.Compare(rank(a), rank(b)) })
+	sticks.Lock()
+	last := map[string]time.Time{}
+	if turns {
+		for _, c := range cs {
+			if st, ok := stickOf(skydiveTurnKey(c)); ok {
+				last[c.who()] = st.at
+			}
+		}
+	}
+	slices.SortStableFunc(cs, func(a, b candidate) int {
+		x, y := seats[a.who()], seats[b.who()]
+		if n := cmp.Or(cmp.Compare(no(x.plan == skydiveNoPlan), no(y.plan == skydiveNoPlan)), cmp.Compare(no(x.rests), no(y.rests)), cmp.Compare(x.plan, y.plan)); n != 0 || !turns {
+			return n
+		}
+		if n := cmp.Or(cmp.Compare(no(x.behind), no(y.behind)), cmp.Compare(no(x.low), no(y.low))); n != 0 || x.behind || x.rests {
+			return n
+		}
+		return last[a.who()].Compare(last[b.who()])
+	})
+	skydiveTook(cs[0])
+	sticks.Unlock()
+	noteSticks()
 	return cs
+}
+
+// skydiveMoved notes that an offer refused by the accounts asked goes on
+// to next. The refused have had their turn after it: one ChatGPT keeps
+// refusing would otherwise be first in line every time.
+func skydiveMoved(next candidate, refused []candidate) {
+	sticks.Lock()
+	skydiveTook(append([]candidate{next}, refused...)...)
+	sticks.Unlock()
+	noteSticks()
+}
+
+// skydiveTook gives each of cs its turn, in that order, after every turn
+// taken before. Call it with sticks locked. The turns are kept as a
+// conversation's account is, so a restart goes on with the round.
+func skydiveTook(cs ...candidate) {
+	at := time.Now()
+	for k, st := range sticks.m {
+		if strings.HasPrefix(k, skydiveTurnScope) && !st.at.Before(at) {
+			at = st.at.Add(1) // a clock that hasn't moved since
+		}
+	}
+	for i, c := range cs {
+		sticks.m[skydiveTurnKey(c)] = stick{rest: c.rest, who: c.who(), model: c.model, at: at.Add(time.Duration(i)), pin: pinOf(c.p)}
+	}
+}
+
+// skydiveTurnScope is what sticks keeps the turns under, one an account:
+// both models take from one allowance.
+const skydiveTurnScope = "codex/skydive|"
+
+func skydiveTurnKey(c candidate) string { return skydiveTurnScope + c.who() }
+
+// skydiveTakesTurns says whether, routed so, accounts alike take turns at
+// a session: those routings that spread conversations (spreadsSessions),
+// and In turn. Any other is an order the user chose, kept as it is.
+func skydiveTakesTurns(routing string) bool {
+	return routingOf(routing) == provider.Rotate || spreadsSessions(provider.AffinitySession, routing)
 }
 
 // skydiveNext says another account may do what this one's answer refused:

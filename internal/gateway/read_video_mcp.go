@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -176,6 +177,9 @@ func videoPath(path string) (string, error) {
 			path = filepath.Join(home, path[2:])
 		}
 	}
+	if foreignPath(runtime.GOOS, path) {
+		return "", searchMCPError("read_video reads files only of the computer magpie runs on, and " + path + " is a path of another system than that computer's")
+	}
 	if !filepath.IsAbs(path) {
 		return "", searchMCPError("read_video takes an absolute path (magpie doesn't know your working folder): " + path + " isn't one")
 	}
@@ -183,6 +187,17 @@ func videoPath(path string) (string, error) {
 		return "", searchMCPError("read_video " + why)
 	}
 	return path, nil
+}
+
+// foreignPath is whether path is a whole one, but on another system than
+// goos: an agent in WSL or in a container, or one whose requests come
+// through a tunnel, has files of its own.
+func foreignPath(goos, path string) bool {
+	if goos == "windows" {
+		return strings.HasPrefix(path, "/")
+	}
+	drive := len(path) > 2 && path[1] == ':' && (path[2] == '\\' || path[2] == '/')
+	return drive || strings.HasPrefix(path, `\\`)
 }
 
 // videoContent is c as a tool result's blocks: what was read, each frame
@@ -234,8 +249,15 @@ func videoSays(c *videoread.Clip) string {
 	if c.Repeated > 0 {
 		say("\n%d of the times read show the same picture as the one before, which isn't repeated.", c.Repeated)
 	}
+	// beside what macOS left out, as the refusal of a WebM says it
+	ffmpeg := func(what string) {
+		if c.NoFFmpeg {
+			say(" With ffmpeg and ffprobe installed on this Mac, read_video could probably read %s: tell the user so.", what)
+		}
+	}
 	if c.Missing > 0 {
 		say("\n%d of the pictures couldn't be decoded and are left out.", c.Missing)
+		ffmpeg("them")
 	}
 	if c.Washed {
 		say("\nThe video is HDR and its colours couldn't be converted: they look paler here than they are.")
@@ -244,6 +266,7 @@ func videoSays(c *videoread.Clip) string {
 	case !c.HasSound:
 	case c.SoundLost != "":
 		say("\nThe video has sound, but it couldn't be decoded (%s): say so, and don't describe it.", c.SoundLost)
+		ffmpeg("it")
 	case len(c.WAV) == 0:
 		say("\nThe video has a sound track, but no sound in this range.")
 	default:

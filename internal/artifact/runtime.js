@@ -65,9 +65,16 @@
   // usemagpie.ai for a session: the API, a token, the viewer and the
   // capabilities. The frame says hello to its parent, which answers with
   // the session, again when the token is renewed; it relays the room's
-  // socket too ({type: "live"}). Only the parent is heard.
+  // socket too ({type: "live"}). Only the parent is heard. Comments on a
+  // link use the same port: {type: "mode", on}, "pins" and "reveal" come in
+  // from the link's page, "compose", "placed", "hover", "drag-box" and
+  // "escape" go out, all as the shell has them.
   var ST = "artifact-share", session = null, sessionWait = [], fromShare = null, onSharedServer = null;
-  var waitsSession = C.shared && window.parent !== window && !!(C.caps.db || C.caps.room || C.caps.user || C.caps.endpoints || C.caps.server);
+  // linked: a shared copy in a frame, its link's page's or one the page
+  // made. It says hello even when it needs no session, since the link's page
+  // may take comments on it.
+  var linked = !!C.shared && window.parent !== window;
+  var waitsSession = linked && !!(C.caps.db || C.caps.room || C.caps.user || C.caps.endpoints || C.caps.server);
   function adopt(s) {
     if (!s || typeof s.api !== "string" || typeof s.token !== "string" || !s.viewer || typeof s.viewer !== "object") return;
     C.api = s.api;
@@ -101,7 +108,7 @@
   // it, so a page navigated to in this window never gets the session. It
   // leaves the address before the page's own scripts read it.
   var shareKey = "";
-  if (waitsSession) {
+  if (linked) {
     var km = /(^#|&)magpie-share=([A-Za-z0-9_-]+)&?/.exec(location.hash);
     if (km) {
       shareKey = km[2];
@@ -123,8 +130,9 @@
         if (!d || d.magpie !== ST) return;
         if (d.type === "session") adopt(d);
         else if (d.type === "live" && fromShare && d.msg && typeof d.msg === "object") fromShare(d.msg);
+        else pinsFromLink(d);
       };
-      window.parent.postMessage({ magpie: ST, type: "hello", key: shareKey }, "*", [ch.port2]);
+      window.parent.postMessage({ magpie: ST, type: "hello", key: shareKey, picks: true }, "*", [ch.port2]);
     } catch (e) {}
   }
   function toLink(m) {
@@ -132,8 +140,11 @@
     try { sharePort.postMessage(Object.assign({ magpie: ST }, m)); } catch (e) { return false; }
     return true;
   }
-  if (waitsSession) {
+  // One that needs no session says hello only with a key: without one it is
+  // a page the first led to, and the answer would be the first again.
+  if (waitsSession || shareKey) {
     window.addEventListener("pagehide", function () { toLink({ type: "bye" }); });
+    window.addEventListener("pageshow", function (e) { if (e.persisted) sayHello(); });
     sayHello();
   }
   var freeze = Object.freeze;
@@ -1316,6 +1327,28 @@
     m.magpie = SH;
     try { window.parent.postMessage(m, C.origin); } catch (e) {}
   }
+  // what comment mode and the pins say goes to whoever shows them: the
+  // shell, or a shared copy's link page, which tells the page no comment's
+  // words and nobody's name: its scripts could read them.
+  function toPins(m) {
+    if (linked) toLink(m);
+    else toShell(m);
+  }
+  function setPins(list) {
+    cpins = Array.isArray(list) ? list.slice(0, 500) : [];
+    stale = true;
+    measured = 0;
+    if (!ca) place();
+  }
+  function reveal(path) {
+    var el = find(path);
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+  function pinsFromLink(d) {
+    if (d.type === "mode") setCMode(!!d.on);
+    else if (d.type === "pins") setPins(d.list);
+    else if (d.type === "reveal") reveal(d.path);
+  }
   function whenShell() {
     if (shellUp) return Promise.resolve(true);
     if (!framed) return Promise.resolve(false);
@@ -1368,20 +1401,110 @@
     var x = r.width ? (cx - r.left) / r.width : 0.5, y = r.height ? (cy - r.top) / r.height : 0.5;
     return { path: pathOf(e), x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
   }
-  // where each pin goes, in the frame's own coordinates
-  var placing = false;
+  // where each pin goes, in the frame's own coordinates: its point (x, y),
+  // and the corner (left, top) of the box it is drawn in, with the corner
+  // of the box that points back (tip). The box has its tip at the point
+  // where that covers no words, and stands beside the nearest ones else;
+  // where the page has no room for it, over as little of them as can be.
+  // It is kept as a distance from the point, so scrolling measures nothing;
+  // a page that changes is measured again, twice a second at most.
+  var PIN = 26, REACH = 120, placing = false, seats = {}, stale = true, measured = 0, again = 0;
+  function pointOf(p) {
+    var e = find(p.path), r = e && e.getBoundingClientRect();
+    return r && (r.width || r.height) ? { x: r.left + p.x * r.width, y: r.top + p.y * r.height, r: r } : null;
+  }
+  // the words within reach of any of the points, a box for each run of them
+  // on a line, about as tall as its letters
+  function wordsNear(points) {
+    var out = [], left = 20000, range = document.createRange();
+    function near(top, bottom) {
+      return points.some(function (p) { return p && bottom > p.y - REACH && top < p.y + REACH; });
+    }
+    function add(r) {
+      if (!r.width || !r.height || !near(r.top, r.bottom)) return;
+      var o = { l: r.left, r: r.right, t: r.top + r.height * 0.15, b: r.bottom - r.height * 0.15 }, was = out[out.length - 1];
+      if (was && Math.abs(was.t - o.t) < 3 && Math.abs(was.b - o.b) < 3 && o.l > was.l && o.l - was.r < 10) was.r = Math.max(was.r, o.r);
+      else out.push(o);
+    }
+    // 1 takes a node, 2 leaves it out with what is in it, 3 goes into it
+    var walk = document.createTreeWalker(document.body, 5, { acceptNode: function (n) {
+      if (--left < 0) return 2;
+      if (n.nodeType === 3) return /\S/.test(n.data) ? 1 : 3;
+      if (/^(script|style|template|noscript)$/i.test(n.tagName)) return 2;
+      var r = n.getBoundingClientRect();
+      if ((r.width || r.height) && !near(r.top, Math.max(r.bottom, r.top + (n.scrollHeight || 0)))) return 2;
+      return /^(input|textarea|select)$/i.test(n.tagName) ? 1 : 3;
+    } });
+    for (var n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (n.nodeType === 1) { add(n.getBoundingClientRect()); continue; }
+      range.selectNodeContents(n);
+      [].forEach.call(range.getClientRects(), add);
+    }
+    return out;
+  }
+  function measure(points) {
+    var all = document.body && points.some(Boolean) ? wordsNear(points) : [], taken = [];
+    var doc = document.documentElement, sx = window.scrollX, sy = window.scrollY;
+    var tall = Math.max(doc.scrollHeight, window.innerHeight);
+    seats = {};
+    cpins.forEach(function (pin, i) {
+      var p = points[i];
+      if (!p) return;
+      // the page's own edges; what is off to its side is not to be found
+      var wide = p.x + sx <= doc.clientWidth ? doc.clientWidth : doc.scrollWidth;
+      var best = null, words = all.filter(function (o) { return o.b > p.y - REACH - 2 * PIN && o.t < p.y + REACH + 2 * PIN; });
+      function over(o, x, y) {
+        return Math.max(0, Math.min(o.r, x + PIN) - Math.max(o.l, x)) * Math.max(0, Math.min(o.b, y + PIN) - Math.max(o.t, y));
+      }
+      function offer(x, y, more) {
+        if (x + sx < 0 || x + sx + PIN > wide || y + sy < 0 || y + sy + PIN > tall) return;
+        var hid = 0, dx = Math.max(x - p.x, 0, p.x - x - PIN), dy = Math.max(y - p.y, 0, p.y - y - PIN);
+        words.forEach(function (o) { hid += over(o, x, y); });
+        taken.forEach(function (o) { hid += over(o, x, y); });
+        var cost = Math.sqrt(dx * dx + dy * dy) + more + (hid > 4 ? 1e5 + 10 * hid : 0);
+        if (!best || cost < best.cost) best = { cost: cost, x: x, y: y };
+      }
+      [[-4, 4 - PIN], [4 - PIN, 4 - PIN], [-4, -4], [4 - PIN, -4]].forEach(function (d) { offer(p.x + d[0], p.y + d[1], 0); });
+      words.forEach(function (o) {
+        var mid = (o.t + o.b) / 2;
+        if (o.r < p.r.left || o.l > p.r.right || mid < p.r.top || mid > p.r.bottom || Math.abs(mid - p.y) > REACH) return;
+        // beside a line rather than over or under it: it is that line's then
+        for (var k = 0; k < 3; k++) {
+          var by = 3 + k * (PIN + 2);
+          offer(k ? o.r + by : Math.min(o.r + by, wide - sx - PIN), mid - PIN / 2, 0);
+          offer(k ? o.l - by - PIN : Math.max(o.l - by - PIN, -sx), mid - PIN / 2, 0);
+        }
+        var x = Math.max(o.l, Math.min(p.x - PIN / 2, o.r - PIN));
+        offer(x, o.t - 1 - PIN, 60);
+        offer(x, o.b + 1, 60);
+      });
+      if (!best) best = { x: Math.max(-sx, Math.min(p.x - 4, wide - sx - PIN)), y: Math.max(-sy, p.y + 4 - PIN) };
+      taken.push({ l: best.x, r: best.x + PIN, t: best.y, b: best.y + PIN });
+      seats[pin.id] = { x: best.x - p.x, y: best.y - p.y, tip: (p.y < best.y + PIN / 2 - 1 ? "t" : "b") + (p.x > best.x + PIN / 2 ? "r" : "l") };
+    });
+  }
   function place() {
     if (placing) return;
     placing = true;
     requestAnimationFrame(function () {
       placing = false;
-      var map = {};
-      cpins.forEach(function (p) {
-        var e = find(p.path), r = e && e.getBoundingClientRect();
-        map[p.id] = r && (r.width || r.height) ? { x: r.left + p.x * r.width, y: r.top + p.y * r.height } : null;
+      var map = {}, points = cpins.map(pointOf), now = Date.now();
+      if (stale && now - measured >= 500) {
+        stale = false;
+        measured = now;
+        measure(points);
+      } else if (stale && !again) again = setTimeout(function () { again = 0; place(); }, 500 - (now - measured));
+      cpins.forEach(function (p, i) {
+        var at = points[i], s = seats[p.id];
+        map[p.id] = at && s ? { x: at.x, y: at.y, left: at.x + s.x, top: at.y + s.y, tip: s.tip } : at && { x: at.x, y: at.y };
       });
-      toShell({ type: "placed", map: map });
+      toPins({ type: "placed", map: map });
     });
+  }
+  // the page isn't as it was measured
+  function moved() {
+    stale = true;
+    if (cpins.length) place();
   }
   function setCMode(on, byKey) {
     var changed = cmode !== on;
@@ -1401,7 +1524,7 @@
     } else if (!on && cstyle) {
       cstyle.remove();
       cstyle = null;
-      toShell({ type: "hover", rect: null });
+      toPins({ type: "hover", rect: null });
     }
   }
   if (framed) {
@@ -1449,12 +1572,10 @@
           setCMode(!!d.on, d.byKey);
           break;
         case "pins":
-          cpins = Array.isArray(d.list) ? d.list.slice(0, 500) : [];
-          if (!ca) place();
+          setPins(d.list);
           break;
         case "reveal":
-          var el = find(d.path);
-          if (el && el.scrollIntoView) el.scrollIntoView({ block: "center", behavior: "smooth" });
+          reveal(d.path);
           break;
         case "ca-threads":
           caThreads = Array.isArray(d.threads) ? d.threads : [];
@@ -1668,7 +1789,8 @@
         toShell({ type: "find-result", total: 0, current: 0 });
       }
     }
-
+  }
+  if (framed || linked) {
     // comment mode: a click on the page is a comment there, or drag >=12px for an area box
     var drag = null, suppressClick = false;
     var swallow = function (e) {
@@ -1690,10 +1812,10 @@
       if (!drag.moved && Math.hypot(dx, dy) >= 12) {
         drag.moved = true;
         hovered = null;
-        toShell({ type: "hover", rect: null });
+        toPins({ type: "hover", rect: null });
       }
       if (drag.moved) {
-        toShell({ type: "drag-box", rect: { x: Math.min(drag.sx, drag.x), y: Math.min(drag.sy, drag.y), w: Math.abs(dx), h: Math.abs(dy) } });
+        toPins({ type: "drag-box", rect: { x: Math.min(drag.sx, drag.x), y: Math.min(drag.sy, drag.y), w: Math.abs(dx), h: Math.abs(dy) } });
       }
     }, true);
     window.addEventListener("pointerup", function (e) {
@@ -1703,7 +1825,7 @@
       var d = drag;
       drag = null;
       if (!d || !d.moved) return;
-      toShell({ type: "drag-box", rect: null });
+      toPins({ type: "drag-box", rect: null });
       var x = Math.min(d.sx, e.clientX), y = Math.min(d.sy, e.clientY);
       var w = Math.abs(e.clientX - d.sx), h = Math.abs(e.clientY - d.sy);
       var cx = x + w / 2, cy = y + h / 2;
@@ -1715,7 +1837,7 @@
       anc.h = Math.min(1, Math.max(0.01, h / (tr.height || 1)));
       suppressClick = true;
       setTimeout(function () { suppressClick = false; }, 100);
-      toShell({ type: "compose", anchor: anc, at: { x: x + w, y: y + h }, label: labelOf(tgt), quote: quoteIn(tgt) });
+      toPins({ type: "compose", anchor: anc, at: { x: x + w, y: y + h }, label: labelOf(tgt), quote: quoteIn(tgt) });
     }, true);
     ["mousedown", "mouseup", "dblclick", "auxclick", "submit"].forEach(function (k) { window.addEventListener(k, swallow, true); });
     window.addEventListener("click", function (e) {
@@ -1725,7 +1847,7 @@
       if (suppressClick) { suppressClick = false; return; }
       var tgt = targetOf(e.target);
       if (!tgt) return;
-      toShell({ type: "compose", anchor: anchorAt(tgt, e.clientX, e.clientY), at: { x: e.clientX, y: e.clientY }, label: labelOf(tgt), quote: quoteIn(tgt) });
+      toPins({ type: "compose", anchor: anchorAt(tgt, e.clientX, e.clientY), at: { x: e.clientX, y: e.clientY }, label: labelOf(tgt), quote: quoteIn(tgt) });
     }, true);
     var hovered = null;
     window.addEventListener("mousemove", function (e) {
@@ -1734,17 +1856,18 @@
       if (tgt === hovered) return;
       hovered = tgt;
       var r = tgt && tgt !== document.body && tgt.getBoundingClientRect();
-      toShell({ type: "hover", rect: r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null });
+      toPins({ type: "hover", rect: r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null });
     }, true);
     window.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && (cmode || Object.keys(swait).length || dstate === "starting" || Object.keys(pwait).length || Object.keys(desktopWait).length || Object.keys(mwait).some(function (k) { return mwait[k].asks; }))) toShell({ type: "escape" });
+      if (e.key === "Escape" && (cmode || Object.keys(swait).length || dstate === "starting" || Object.keys(pwait).length || Object.keys(desktopWait).length || Object.keys(mwait).some(function (k) { return mwait[k].asks; }))) toPins({ type: "escape" });
     }, true);
-    window.addEventListener("scroll", function () { if (ca && caPlacedMap) caSchedulePlaced(); else if (cpins.length) place(); if (cmode && !ca && hovered) { hovered = null; toShell({ type: "hover", rect: null }); } }, true);
-    window.addEventListener("resize", function () { if (ca && caPlacedMap) caSchedulePlaced(); else if (cpins.length) place(); });
+    window.addEventListener("scroll", function () { if (ca && caPlacedMap) caSchedulePlaced(); else if (cpins.length) place(); if (cmode && !ca && hovered) { hovered = null; toPins({ type: "hover", rect: null }); } }, true);
+    window.addEventListener("resize", function () { if (ca && caPlacedMap) caSchedulePlaced(); else moved(); });
+    window.addEventListener("load", moved, true); // a picture's too
     var hello = function () {
-      toShell({ type: "hello", follows: follows, devices: declaredDevices, desktop: !!served.desktop });
+      if (framed) toShell({ type: "hello", follows: follows, devices: declaredDevices, desktop: !!served.desktop });
       if (typeof MutationObserver === "function") {
-        new MutationObserver(function () { if (cpins.length) place(); }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+        new MutationObserver(moved).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
       }
     };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hello);
