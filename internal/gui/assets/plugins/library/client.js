@@ -13555,9 +13555,10 @@ magpie.plugin("library", (ctx) => {
   }
   // what a skill calls of its own repository and its agents don't get
   // (skill_calls.go): the library hasn't it, Add brings it from there, or
-  // has it and doesn't give it the agents this one goes to
+  // has it and doesn't give it the agents this one goes to. after, for
+  // the skill's sheet, runs once Add or Give is done
   const callsLined = (s) => !!s.calls?.length && !s.missing && !s.offHere && !isGone(s);
-  function skillCallsLine(s) {
+  function skillCallsLine(s, after) {
     if (!callsLined(s)) return null;
     const line = el("div", "lib-hereline lib-callsline");
     const add = s.calls.filter((c) => !c.have), give = s.calls.filter((c) => c.have);
@@ -13570,6 +13571,7 @@ magpie.plugin("library", (ctx) => {
       part(t("Calls {names}, not in the library yet.", { names: andNames(add.map((c) => c.name)) }), button(add.length === 1 ? t("Add it too") : t("Add them too"), "link", async (e, b) => {
         b.disabled = true;
         if (!await change("skills/add-calls", { name: s.name }, (res) => t("{name} is in the library now", { name: andNames(res?.installed?.length ? res.installed : add.map((c) => c.name)) }))) b.disabled = false;
+        else after?.();
       }));
     }
     if (give.length) {
@@ -13578,6 +13580,7 @@ magpie.plugin("library", (ctx) => {
       part(t("Calls {names}, not given to {agents}.", { names, agents: who }), button(give.length === 1 ? t("Give it too") : t("Give them too"), "link", async (e, b) => {
         b.disabled = true;
         if (!await change("skills/agents-some", { names: give.map((c) => c.have), agents, on: true }, t("{name} is given to {agents}", { name: names, agents: who }))) b.disabled = false;
+        else after?.();
       }));
     }
     line.title = says.join(" ");
@@ -13994,7 +13997,17 @@ magpie.plugin("library", (ctx) => {
     const check = el("div", "lib-scanbox");
     const src = skillSource(s);
     if (src) src.classList.add("lib-skillsrc");
-    ed.append(head, ...src ? [src] : [], noteRow, check, body, bar);
+    // what it calls and its agents don't get, said here too, where it is
+    // opened (seeridia on X), with the row's Add and Give; drawn again
+    // from the page's own once either is done or a file is saved
+    const calls = el("div", "lib-skillcalls");
+    const drawCalls = () => {
+      const line = skillCallsLine(lib?.skills?.find((x) => x.name === s.name) || s, drawCalls);
+      calls.replaceChildren(...line ? [line] : []);
+      calls.hidden = !line;
+    };
+    drawCalls();
+    ed.append(head, ...src ? [src] : [], calls, noteRow, check, body, bar);
     let cur = null, ta = null;
     const lf = (x) => x.replace(/\r\n?/g, "\n");
     const fileDirty = () => !!(ta && cur && ta.value !== lf(cur.text));
@@ -14034,6 +14047,7 @@ magpie.plugin("library", (ctx) => {
       pick.hidden = !(cur.files?.length > 1);
       pick.replaceChildren(el("span", "", cur.file), svg(CHEV, 10, 1.7));
       body.replaceChildren(rendered(cur));
+      drawCalls();
       const where = el("span", "note");
       where.append(pathLink(cur.path));
       keep.hidden = !noteDirty();
