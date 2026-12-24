@@ -419,6 +419,13 @@ type profileLibraryJSON struct {
 	Instructions bool `json:"instructions"` // some agent gets them
 }
 
+// partlyRead is a provider whose list was read with some of its keys only.
+type partlyRead struct {
+	Name   string `json:"name"`
+	Unread int    `json:"unread"` // of Keys
+	Keys   int    `json:"keys"`
+}
+
 type stateJSON struct {
 	Agents   []agentJSON   `json:"agents"`
 	Clients  []clientJSON  `json:"clients"` // who a request may come from, by id
@@ -2257,8 +2264,12 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 	mux.HandleFunc("POST /api/sync", func(rw http.ResponseWriter, r *http.Request) {
 		lists, err := provider.RefreshAll(r.Context())
 		var unread []string
+		var partly []partlyRead
 		for _, l := range lists {
-			if l.Err != nil {
+			if l.Unread > 0 {
+				log.Printf("refresh: %s: %d of %d keys not read: %v", l.ID, l.Unread, l.Keys, l.Err)
+				partly = append(partly, partlyRead{l.Name, l.Unread, l.Keys})
+			} else if l.Err != nil {
 				log.Printf("refresh: %s: %v", l.ID, l.Err)
 				unread = append(unread, l.Name)
 			}
@@ -2276,7 +2287,9 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 			// Unread names what wasn't read: a provider keeps the list it
 			// had, and models.dev's catalog stays the last one
 			Unread []string `json:"unread,omitempty"`
-		}{state(), unread})
+			// Partly names the providers of which some keys weren't
+			Partly []partlyRead `json:"partly,omitempty"`
+		}{state(), unread, partly})
 	})
 	providerRoutes(mux, w)
 	providerGroupRoutes(mux)
@@ -5199,6 +5212,14 @@ func fail(rw http.ResponseWriter, err error) {
 			out["reasons"] = string(b)
 		}
 	}
+	// npm didn't say what the plugin's newest version is, nor the community
+	// repo in its place
+	var newest *plugin.NewestUnknownError
+	if errors.As(err, &newest) {
+		out["code"], out["said"], out["name"] = "npm_unreached", npmUnreachedSaid, newest.Package
+		out["detail"] = redactProxyErr(newest.Err.Error())
+		out["error"] = redactProxyErr(out["error"])
+	}
 	var unavailable *agent.RuntimeUnavailableError
 	if errors.As(err, &unavailable) {
 		out["code"] = "runtime_unavailable"
@@ -5529,6 +5550,11 @@ const (
 	malwareSaid         = "{name} v{v} is flagged as malware, so magpie won't install it or switch it on. Treat a computer that installed or ran it as compromised: change its keys and passwords from another computer"
 	advisoryUnknownSaid = "Couldn't check {name} v{v} against the malware advisories, so it wasn't installed. Try again when npm or GitHub can be reached ({detail})"
 )
+
+// npmUnreachedSaid is what the page says for a plugin not installed
+// because npm didn't answer: an i18n.js key, a failed move's too
+// (provider.installFailed)
+const npmUnreachedSaid = "magpie couldn't reach npm to install the plugin. Check the network or proxy, then try again."
 
 // sizeName is n bytes as a limit is said: 64 KiB, 1 MiB.
 func sizeName(n int64) string {

@@ -1380,7 +1380,7 @@ var bunDownloadCut = lazyre.New(`(?m)^\s*error: [A-Za-z][A-Za-z0-9_]* downloadin
 // subscription's, a preset's, a plugin installed again for being missing,
 // pi for a pi plugin.
 func installOnce(ctx context.Context, spec string) error {
-	vouched, err := refuseMalware(ctx, spec)
+	spec, vouched, err := refuseMalware(ctx, spec)
 	if err != nil {
 		return err
 	}
@@ -1474,9 +1474,10 @@ func installOnce(ctx context.Context, spec string) error {
 }
 
 // addVouched installs the community repo's own tarball for spec, whose
-// npm copy the advisories couldn't be asked about: npm's is never added,
-// and there is nothing to check after (the tarball's bytes are the ones
-// the dist branch names, and Bun's copy is checked against them).
+// npm copy the advisories couldn't be asked about, or npm doesn't give
+// (refuseMalware): npm's is never added, and there is nothing to check
+// after (the tarball's bytes are the ones the dist branch names, and Bun's
+// copy is checked against them).
 // installMu held.
 func addVouched(ctx context.Context, bun, spec string, t distTarball, before depsState) error {
 	if err := t.add(ctx, bun); err != nil {

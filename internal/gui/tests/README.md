@@ -2119,8 +2119,11 @@ listings asks whether to translate them with the model the route names, the
 descriptions stay as written and nothing is saved until an answer; Translate
 saves `translateOK` and the descriptions are translated, Keep as written saves
 Off and nothing is. In English nothing is asked. Nothing runs over; in Chromium
-and WebKit at 1100 and 420 wide, in every language. `MAGPIE_ASSETS` points it
-at another assets folder, to see it red on the old code.
+and WebKit at 1100 and 420 wide, in every language. Off picked in Settings
+shows what was translated as written at once, an answer on its way included,
+and Automatic translates it, also when the page was opened under Off (zh).
+`MAGPIE_ASSETS` points it at another assets folder, to see it red on the old
+code.
 
 `skill-abouts.test.cjs` (GoldenLoaf12h on X) opens the Library's skills with
 the market's translation already answered yes: a question of their own is over
@@ -3915,7 +3918,12 @@ comes onto it, and comes to rest after (no `.nav-play`, no part moved, a
 part shown only in play hidden, a drawn line whole); moving about inside a
 row plays it once, coming back plays it again; Agents is a bot, not a
 prompt. With the system's reduced motion, and with Settings' Reduce motion
-turned on before the motion loads and after, nothing plays. Every language,
+turned on before the motion loads and after, nothing plays. At rest the
+Library is a book closed along its spine, its pages turning from there, the
+< > of Artifacts are open and keep off the window's frame as they part, and
+a Sessions bubble's left edge runs into its tail in one line, wherever each
+is drawn (the sidebar, Usage's Sessions row, the Library's part bars;
+kolapapa2021 on X). Every language,
 Chromium and WebKit; `MAGPIE_ASSETS` selects older assets to see it fail,
 `BROWSER` and `LANGS` narrow a run.
 

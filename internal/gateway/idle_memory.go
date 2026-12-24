@@ -16,8 +16,9 @@ import (
 // has had nothing in flight for idleRelease, what its requests left is
 // handed back at once, as the warm-up does with what its reads left.
 
-// idleRelease is how long the gateway rests before that.
-const idleRelease = 30 * time.Second
+// idleRelease is how long the gateway rests before that. A variable for the
+// tests: see TestMain.
+var idleRelease = 30 * time.Second
 
 // idleMemory is a Server's release of idle memory: a test sets its rest
 // and counts its releases.
@@ -82,6 +83,7 @@ func (s *Server) releaseIfResting() {
 		return
 	}
 	promptPast.forget()
+	bodyPasts.forget()
 	if s.idle.release != nil {
 		s.idle.release()
 		return
