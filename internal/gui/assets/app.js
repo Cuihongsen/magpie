@@ -46,6 +46,10 @@ addEventListener("click", function wordsDragged(e) {
   const s = getSelection(), at = e.target;
   if (("" + s).trim() && at.contains?.(s.focusNode) && !at.closest("button, a[href], input, textarea, label, summary, [role=switch], [role=tab], [role=menuitem], [role=option], [contenteditable]")) e.stopPropagation();
 }, true);
+// A row that folds at a click takes a quick second one as the click that
+// folds it back, not as a word picked out (chen on Discord, Routing's
+// providers); a drag across its words still selects them.
+addEventListener("mousedown", (e) => { if (e.detail > 1 && e.target.closest?.("[role=button][aria-expanded]") && !e.target.closest("input, textarea, [contenteditable]")) e.preventDefault(); });
 // `magpie web`: the page in a browser tab, with no window of the app's
 // around it — it opens links itself, and what is the desktop's is left out
 const web = !!window.bootPrefs?.web;
@@ -164,7 +168,8 @@ const reasonWords = (rs) => rs.flatMap((r, i) => [
   r.proxy && r.proxy !== rs[i + 1]?.proxy && (r.proxy === "direct" ? t("Through no proxy") : t("Proxy: {proxy}", { proxy: r.proxy })),
 ]).filter(Boolean).join(" · ");
 
-// heads, when given, is shown the answer's headers (loadQuotas' X-Magpie-Reading);
+// heads, when given, is shown the answer's headers (loadQuotas' X-Magpie-Reading),
+// and true from it has the answer in at once, not held for the loading bird;
 // signal, when given, cancels the request (a read the reader moved on from)
 async function api(path, body, heads, signal) {
   // a web link is the browser's to open; an app's import link (cindy://)
@@ -183,8 +188,7 @@ async function api(path, body, heads, signal) {
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,
   });
-  if (body === undefined) await skelHold();
-  heads?.(res.headers);
+  if (!heads?.(res.headers) && body === undefined) await skelHold();
   if (had && res.ok && res.headers.get("X-Magpie-Same")) return had.data;
   if (res.status === 204) return null;
   // a body that isn't JSON (a proxy's or a plain http.Error) is the error
@@ -2676,7 +2680,7 @@ function cliTag(a) {
     return box;
   }
   const c = cliInfo[a.id];
-  if (!c?.version && !c?.app && !c?.inDesktop) return box;
+  if (!c?.version && !c?.app && !c?.inDesktop && !c?.ompOld) return box;
   if (c.version) {
     // beside its desktop app's version, the CLI's says it is the CLI's
     const v = el("span", "ag-ver", c.app ? t("CLI {v}", { v: c.version }) : c.version);
@@ -2710,6 +2714,13 @@ function cliTag(a) {
     b.onclick = (e) => { e.stopPropagation(); updateCLI(a, b); };
     box.append(b);
     if (cliBusy.has(a.id)) self.cliRunTag?.(a.id, b, box); // drawn again mid-run (agentcli.js)
+  }
+  // an older omp here keeps max or native compaction out (ompOldNote)
+  if (c.ompOld) {
+    const o = el("span", "ag-missing ag-ompold");
+    o.hidden = true;
+    box.append(o);
+    modDraw("ompOldNote", () => import("./agentcli.js"), () => ompOldNote(o, c));
   }
   // the desktop app (the Codex app, #1334): its version, which updates
   // itself; one connection serves the app and the CLI
@@ -6603,7 +6614,7 @@ function renderProviders(quiet) {
     arrived(view);
   } else view.scrollTop = top; // first: a closing dialog folds into its row where it is
   // the list's head and the sheet's held at the top, frosted once scrolled past it (addfloat.js)
-  if (self.addToolsFloat) addToolsFloat(); else import("./addfloat.js").then(() => addToolsFloat(), () => {});
+  addFloat(() => addToolsFloat());
   // an ask open over the page (a plugin link's sheet, a sign-out) is the
   // reader's to answer: a redraw closes only what Providers drew. Every
   // ask opens in #modal, which empties once shut, so connected is open
@@ -7355,7 +7366,8 @@ function renderAdd() {
   q.oninput = () => { presetQuery = q.value; drawTiles(); };
   setupPaste(q);
   // its hint never cut off (addfloat.js wholeHint)
-  import("./addfloat.js").then(() => wholeHint(q, t("Find a provider")), () => {});
+  // at once when it can: signInSeen measures the sheet right after a redraw
+  addFloat(() => wholeHint(q, t("Find a provider")));
   const c = el("button", "text custom" + (editing?.custom ? " on" : ""));
   c.append(svg(PLUS, 11, 1.8), t("Custom provider"));
   c.dataset.pick = "custom";
@@ -7530,10 +7542,19 @@ async function openPlugins(q) {
   window.pluginQuery?.(q || "");
 }
 
+// addFloat: a call into the add sheet's own script (addfloat.js), at once
+// when that is in; no: what to do when it can't be had
+function addFloat(go, no = () => {}) {
+  window.signInSeen ? go() : import("./addfloat.js").then(go, no);
+}
+// signInFrom: a sign-in started by a press, e, that takes the reader to it
+// (signInSeen); go: scrollOnPurpose of that press
+function signInFrom(e, go, id, o) {
+  addFloat(() => signInSeen(e, go, id, o), () => startSignIn(id, false, undefined, o));
+}
+
 // pluginSignIn: a plugin's provider signed in to as every subscription is,
-// in the Providers add sheet. Its sign-in is drawn at the sheet's foot,
-// under every tile: the click that asked for it, on the Plugins page, takes
-// the reader there, with room around it for what the sign-in asks next.
+// in the Providers add sheet, from the Plugins page.
 async function pluginSignIn(id, e) {
   const go = scrollOnPurpose(e, 3000);
   if (!await show("providers")) return;
@@ -7541,10 +7562,7 @@ async function pluginSignIn(id, e) {
   pvListScroll = 0;
   adding = true; editing = null; draft = null; presetQuery = "";
   renderProviders();
-  startSignIn(id);
-  if (!go) return;
-  $("#addSheet .signing")?.scrollIntoView({ block: "center" });
-  arrived($("#view-providers"));
+  signInFrom(e, go, id);
 }
 
 // openProvider: a provider opened in the Providers tab
@@ -7620,7 +7638,7 @@ function subTile(x) {
     markAdded(b, x.single ? 1 : n);
     b.title += "\n" + (x.single ? t("Signed in") : t(n === 1 ? "1 account" : "{n} accounts", { n })) + " · " + t(x.single ? "signed in · click to switch account" : "click to add another account");
   }
-  b.onclick = () => startSignIn(x.agent, false, undefined, { where: 1 });
+  b.onclick = (e) => signInFrom(e, scrollOnPurpose(e, 3000), x.agent, { where: 1 });
   return b;
 }
 
@@ -13785,7 +13803,7 @@ function renderAccounts(a, p) {
     }
     // agy-cli's and agy-tui's are read only when refreshed, each account on its own row (provider.UsageReadWhenAsked, #8908)
     if (quota && !l.lapsed) line.querySelector(".plan").after(accountRefresh(a.agent, p, l.user));
-    const aq = accountQuota(l.lapsed ? { [l.user]: { error: t(l.lapsed) } } : a.noUsage ? { [l.user]: { error: t(AGY_NO_USAGE), said: t("magpie doesn't read Antigravity's usage") } } : quota, l.user, capFor, p ? (m, w) => windowCapMeter(m, p, l.user, w) : null, a.agent);
+    const aq = accountQuota(l.lapsed ? { [l.user]: { error: t(l.lapsed) } } : a.noUsage ? { [l.user]: { error: t(AGY_NO_USAGE), said: t("magpie doesn't read Antigravity's usage") } } : loginUsage[a.agent]?.loading && !quota?.[l.user] ? null : quota, l.user, capFor, p ? (m, w) => windowCapMeter(m, p, l.user, w) : null, a.agent);
     // its plan's end, under its line (danzi002); a ChatGPT API sign-in
     // tells none, its Codex twin's reading does (tmr11235 on X)
     const until = l.until || !l.lapsed && quota?.[l.user]?.until;
@@ -13915,21 +13933,6 @@ async function startImport(agent, accessOnly = false) {
   document.querySelector(".signing.import textarea")?.focus();
 }
 
-// Each account's allowance loads on its own and fills the rows in.
-const loginUsage = {}; // agent → { at, data: { user: quota }, loading }
-function loginUsageOf(agent) {
-  const u = (loginUsage[agent] ||= {});
-  if (!u.loading && !(Date.now() - (u.at || 0) < 60000)) {
-    u.loading = api("login/usage?agent=" + agent)
-      .then((d) => { u.data = d || {}; }, () => { u.data = u.data || {}; })
-      .finally(() => {
-        u.at = Date.now(); u.loading = null;
-        redrawAccounts(agent);
-      });
-  }
-  return u.data;
-}
-
 // the readings in: the open editor's accounts drawn again, not the page
 // and the editor around them (#5310); the focus kept on the same control
 // of the same account (by its first class: a refresh pressed is busy), as
@@ -13944,6 +13947,8 @@ function redrawAccounts(agent) {
   const f = document.activeElement, id = old.contains(f) && f.closest(".acc")?.dataset.accountId;
   const same = (l) => [...(l.querySelector(`[data-account-id="${CSS.escape(id)}"]`)?.getElementsByTagName(f.tagName) || [])].filter((x) => x.classList[0] == f.classList[0]);
   const at = id ? same(old).indexOf(f) : -1, list = renderAccounts(p.account, p), body = old.closest(".ebody"), top = body?.scrollTop;
+  // one still to come keeps its bars: the loading bird may be on them
+  window.skelKeep?.(old, list);
   old.replaceWith(list);
   // the place kept, as a full draw keeps it: the focus taken out moved it (scroll anchoring)
   if (body) body.scrollTop = top;
@@ -14107,7 +14112,10 @@ function accountRefresh(agent, p, user) {
     loginUsageOf(agent);
     await loginUsage[agent].loading;
   });
-  b.classList.remove("reading");
+  // turning till the last account is in, on through each redraw
+  const on = loginUsage[agent]?.loading && loginUsage[agent].data;
+  b.classList.toggle("reading", !!on);
+  b.querySelector("path").style.animationDelay = on ? -(performance.now() % 800) + "ms" : "";
   b.title = t("Read this account's usage again");
   return b;
 }
@@ -21771,6 +21779,11 @@ function arrived(v) {
   readerLeaves(v);
   purposeUntil = performance.now(); purposeFrames = SHUT;
 }
+// cutOff: some of x is above or below what v shows
+function cutOff(x, v) {
+  const r = x.getBoundingClientRect(), b = v.getBoundingClientRect();
+  return r.top < b.top || r.bottom > b.bottom;
+}
 const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
 // Enter/Space can move focus to another field (opening a form, or validation).
 // Reveal that field only when the keyboard action moved it out of sight.
@@ -21782,8 +21795,7 @@ function keyboardFocus(e) {
     if (focused === before) return;
     const v = focused?.closest(".view");
     if (!v || v.hidden) return;
-    const r = focused.getBoundingClientRect(), b = v.getBoundingClientRect();
-    if ((r.top < b.top || r.bottom > b.bottom) && scrollOnPurpose(e, 400)) focused.scrollIntoView({ block: "nearest" });
+    if (cutOff(focused, v) && scrollOnPurpose(e, 400)) focused.scrollIntoView({ block: "nearest" });
   }));
 }
 // A wheel or touch may scroll before the page hears of it: what was put back
@@ -21994,9 +22006,9 @@ function backToReader(v) {
   // unless the reader scrolled it away (scrolledFrom): else a middle press's
   // button, left behind by the autoscroll, pulled the page back to it.
   const f = document.activeElement;
-  if (f && f !== document.body && f !== scrolledFrom.get(v) && v.contains(f)) {
-    const r = f.getBoundingClientRect(), b = v.getBoundingClientRect();
-    if (r.bottom > b.bottom || r.top < b.top) { readerScrolls(1000); guardUntil = purposeUntil; f.scrollIntoView({ block: "nearest" }); }
+  if (f && f !== document.body && f !== scrolledFrom.get(v) && v.contains(f) && cutOff(f, v)) {
+    readerScrolls(1000); guardUntil = purposeUntil;
+    f.scrollIntoView({ block: "nearest" });
   }
 }
 // A load come in puts the view back where the reader left it, a redraw
@@ -22546,7 +22558,7 @@ async function refreshPage(kind) {
       await magpie.call("usage", "reload");
       return t("Usage refreshed");
     case "allowances":
-      await loadQuotas("all");
+      await quotasAll();
       return t("Allowances refreshed");
     case "requests":
       await loadPanelUse();

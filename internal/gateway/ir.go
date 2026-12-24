@@ -291,10 +291,12 @@ type Request struct {
 	// buildResponses folds it into the instructions, as the Chat and
 	// Anthropic builds do (#4632).
 	instructionsKept bool
-	// toMagpie: the client is another magpie, which is told no estimate
-	// of its prompt (startUsage); marked: and is told which of the reply's
-	// counts are estimates, and that its vendor counts no cache (toldTo)
-	toMagpie, marked bool
+	// startAlone: the client reads its prompt's size from message_start
+	// alone, and is told an estimate there when the upstream counted none
+	// yet (startUsage); marked: the client is another magpie, and is told
+	// which of the reply's counts are estimates, and that its vendor counts
+	// no cache. Both are set by who asked (toldTo).
+	startAlone, marked bool
 	// branch, for the Claude bridge, is the session of the run whose
 	// reply made the calls this request answers after another request
 	// did: its run branches off it there (subscriptionBridge.branch).
@@ -443,6 +445,10 @@ type Request struct {
 	// that opens with the same words; a compaction's turn is carried
 	// over only then (carryCompacted)
 	sessioned bool
+	// answered: one of the models the request may go to answered its
+	// conversation before, as its affinity remembers; asked only for a
+	// turn the rules didn't see begin (answeredBefore). nil is not known
+	answered func() bool
 
 	// systemParts: each block of the system prompt as the client sent it
 	// (Anthropic's system blocks, a system or developer message, Responses'

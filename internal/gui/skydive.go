@@ -78,8 +78,6 @@ const skydivePoll = 25 * time.Second
 var (
 	errSkydiveHere = errors.New("Skydive works in magpie's Mac app only")
 	errSkydiveOff  = errors.New("Skydive is off")
-	// errSkydiveTyped: only ChatGPT's own model hears
-	errSkydiveTyped = errors.New("This model can't hear: type what it should do")
 )
 
 // skydiveDesk is the one session of this app and the window beside it.
@@ -256,7 +254,6 @@ func (d *skydiveDesk) config(p settings.SkydivePrefs, voice bool) (*skydive.Conf
 	switch {
 	case p.By != "":
 		c.Model = p.By
-		c.Voice = false // it is typed to
 	case p.Model == "fastest":
 		c.Model = skydive.ModelFastest
 	}
@@ -342,9 +339,6 @@ func (d *skydiveDesk) do(host skydiver, a skydiveAsk) error {
 		if a.Do != "text" && (a.Do != "voice" || !a.On) {
 			return nil // about a session that is over
 		}
-		if a.Do == "voice" && s.SkydivePrefs.By != "" {
-			return errSkydiveTyped
-		}
 		conf, typing := d.config(s.SkydivePrefs, a.Do == "voice")
 		if err := c.Do(skydive.Order{Do: "start", Config: conf}); err != nil {
 			return err
@@ -415,6 +409,7 @@ func (d *skydiveDesk) choose(host skydiver, p settings.SkydivePrefs) error {
 	}
 	s := settings.Load()
 	was := s.SkydivePrefs
+	p.KnowsAll = p.KnowsAll || p.Display != was.Display
 	if p.Shortcut != was.Shortcut && s.Skydive {
 		if key := skydiveKey(p.Shortcut); key != "" && key == s.PanelShortcut {
 			return errors.New("The quick panel already uses this shortcut")
@@ -438,7 +433,7 @@ func (d *skydiveDesk) choose(host skydiver, p settings.SkydivePrefs) error {
 		if p.Display != was.Display {
 			_ = c.Do(skydive.Order{Do: "display", ID: p.Display})
 		}
-	} else if p != was {
+	} else if was.KnowsAll = p.KnowsAll; p != was {
 		d.unasked()
 	}
 	c.Touch()

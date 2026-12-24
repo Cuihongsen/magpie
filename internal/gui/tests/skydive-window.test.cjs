@@ -54,6 +54,11 @@ function desk(boot = {}) {
           const a = req.postDataJSON();
           d.asked.push(a);
           if (a.do === "fit") d.tall = a.height;
+          if (url.pathname === "/api/skydive/prefs") {
+            if (d.refuse) return route.fulfill({ status: 400, json: { error: d.refuse } });
+            d.prefs = { ...d.prefs, ...a, ...(a.display && { knowsAll: true }) };
+            d.seq++;
+          }
           if (d.refuse && a.do === "text") return route.fulfill({ status: 400, json: { error: d.refuse } });
           return route.fulfill({ json: d.state() });
         }
@@ -292,13 +297,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       d.prefs = { by: "claude/opus" };
       d.byName = "Claude Opus";
       const page = await open(browser, d), text = page.locator("#text");
-      assert.equal(await text.getAttribute("placeholder"), "What should Claude Opus do on this Mac?");
-      assert.equal(await page.locator("#mic").isVisible(), false, "it can't hear");
+      assert.equal(await text.getAttribute("placeholder"), "What should Claude Opus do?");
       await page.keyboard.press("Meta+d");
       await text.fill("Open Notes");
       await text.press("Enter");
-      await until(() => d.did().length);
-      assert.deepEqual(d.did(), ["text:Open Notes"]);
+      await until(() => d.did().length > 1);
+      assert.deepEqual(d.did(), ["voice:true", "text:Open Notes"]);
       d.set({ state: "connecting" });
       await said(page, "Connecting…");
       d.set({ state: "working", label: "Clicking Notes" });
@@ -308,7 +312,21 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       d.set({ state: "ready", label: long });
       await said(page, long);
       await until(() => page.evaluate(() => { const s = document.getElementById("say"); return s.scrollWidth <= s.clientWidth + 1 && s.getBoundingClientRect().bottom <= document.getElementById("sky").getBoundingClientRect().bottom + 1; }), "all of it can be read");
+      // it is talked to as ChatGPT is, and what it said stays to be read
+      const mic = page.locator("#mic"), dot = page.locator("#dot");
+      d.set({ voice: true });
+      await until(async () => /\bon\b/.test(await mic.getAttribute("class")));
+      await said(page, long);
+      assert.match(await dot.getAttribute("class"), /\bhear\b/);
       d.set({ label: "" });
+      await said(page, "Listening to you…");
+      d.set({ state: "working", label: "“open my notes”" });
+      await said(page, "“open my notes”");
+      d.set({ state: "ready", label: "", trouble: "unheard", troubleSaid: "HTTP 429: no credit" });
+      await said(page, "What you said wasn't understood: no credit");
+      d.set({ voice: false, troubleSaid: "" });
+      await said(page, "None of your models turns speech into text, so type it here");
+      d.set({ trouble: "" });
       await said(page, "Ready for the next task");
       for (const [v, s] of [
         [{ reason: "refused", error: "HTTP 400: This model can't see pictures" }, "This model can't see pictures"],
@@ -416,6 +434,67 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await until(() => d.did().length === 12);
       assert.deepEqual(d.did().slice(10), ["page", "hide"]);
       assert.deepEqual(page.errors, []);
+      await page.context().close();
+    });
+
+    // it was the main display alone until v0.1.7336
+    await t.test("it says once that it sees all displays now", async () => {
+      const two = [{ id: 7, name: "Built-in", main: true }, { id: 9, name: "Studio" }];
+      const tell = (page) => page.locator("#tell").isVisible();
+      for (const [name, change, view] of [
+        ["one display", {}, { displays: two.slice(0, 1) }],
+        ["a display chosen", { display: 9 }, { displays: two }],
+        ["told before, or turned on since", { knowsAll: true }, { displays: two }],
+        ["macOS doesn't let it see yet", {}, { displays: two, grants: [0, 1, 2] }],
+      ]) {
+        const d = desk();
+        d.prefs = change;
+        d.view = { ...d.view, ...view };
+        const page = await open(browser, d);
+        await page.waitForTimeout(100);
+        assert.equal(await tell(page), false, name);
+        await page.context().close();
+      }
+      for (const [button, sent] of [["#all", { knowsAll: true }], ["#one", { display: 7 }]]) {
+        const d = desk();
+        d.view.displays = two;
+        const page = await open(browser, d);
+        await until(() => tell(page), "it is said");
+        assert.equal(await page.locator("#tell .say").textContent(), "Skydive now sees all your displays, not just the main one");
+        await until(() => d.tall > 80, "the window has room for it");
+        // it stays until it is answered, whatever goes on
+        await page.locator("#text").fill("Open Notes");
+        d.set({ state: "working", label: "Opening Notes" });
+        await said(page, "Opening Notes");
+        assert.equal(await tell(page), true);
+        d.refuse = "The disk is full";
+        await page.locator(button).click();
+        await said(page, "The disk is full");
+        assert.equal(await tell(page), true, "an answer that wasn't kept is asked for again");
+        d.refuse = "";
+        d.asked = [];
+        await page.locator(button).click();
+        await until(async () => !(await tell(page)), "and it is gone");
+        assert.deepEqual(d.asked.filter((a) => !a.do), [sent]);
+        assert.equal(await page.locator("#text").inputValue(), "Open Notes", "what is being typed stays");
+        assert.equal(await page.evaluate(() => document.activeElement.id), "text", "with the keyboard in it");
+        await page.reload();
+        await page.waitForFunction(() => document.getElementById("text").placeholder);
+        await said(page, "Opening Notes");
+        assert.equal(await tell(page), false, "nor is it said again");
+        assert.deepEqual(page.errors, []);
+        await page.context().close();
+      }
+      // a second display plugged in since is seen as the window is shown
+      const d = desk();
+      d.view.displays = two.slice(0, 1);
+      const page = await open(browser, d);
+      await until(() => d.asked.some((a) => a.do === "status"));
+      d.asked = [];
+      await page.evaluate(() => window.skydiveShown());
+      await until(() => d.asked.some((a) => a.do === "status"), "the displays are asked for again");
+      d.set({ displays: two });
+      await until(() => tell(page));
       await page.context().close();
     });
 
@@ -527,7 +606,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         d.byName = "Model 4.5 Flash";
         const page = await open(browser, d), say = (s) => (lang === "en" ? s : I18N[lang][s]);
         const f = await page.evaluate(() => { const f = document.getElementById("text"), c = document.createElement("canvas").getContext("2d"); c.font = getComputedStyle(f).font; return [f.placeholder, c.measureText(f.placeholder).width - (f.clientWidth - 8)]; });
-        assert.equal(f[0], say("What should {model} do on this Mac?").replace("{model}", d.byName));
+        assert.equal(f[0], say("What should {model} do?").replace("{model}", d.byName));
         assert.ok(f[1] <= 0, `${lang}: the placeholder is ${f[1]}px too long`);
         d.set({ state: "connecting" });
         await said(page, say("Connecting…"));
@@ -569,6 +648,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         d.set({ state: "idle", grants: [0, 0, 2] });
         await until(() => page.locator("#needs").isVisible());
         await fits("needs");
+        d.set({ state: "ready", voice: false, shows: false, grants: [1, 1, 2], displays: [{ id: 7, main: true }, { id: 9 }] });
+        await until(() => page.locator("#tell").isVisible());
+        assert.equal(await page.locator("#tell").innerText().then((s) => s.split(/\s*\n\s*/).join("|")), ["Skydive now sees all your displays, not just the main one", "Main display only", "All displays"].map(say).join("|"));
+        await fits("told");
         assert.deepEqual(page.errors, []);
         await page.context().close();
       }

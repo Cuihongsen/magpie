@@ -1864,9 +1864,9 @@ usemagpie.ai, so its visitors use it together
     `magpie artifacts share-access`, and `share_artifact`.
 - **Artifact Types Ecosystem (`internal/artifact/types.go`,
   `internal/artifact/templates/*.html`, `internal/artifact/guide.go`)**:
-  - Seven built-in starter studios matching Claude Artifacts' type
-    ecosystem: `docs`, `slides`, `design`, `sheets`, `data`, `whiteboard`,
-    and `3d` — each with recommended capabilities, real upstream gzip-embedded
+  - Eight built-in starter studios matching Claude Artifacts' type
+    ecosystem: `docs`, `slides`, `motion`, `design`, `sheets`, `data`,
+    `whiteboard`, and `3d` — each with recommended capabilities, real upstream gzip-embedded
     offline libraries (`React 18.3.1`, `ReactDOM 18.3.1`, `Sucrase 3.35.0` JSX/TSX
     compiler + `<script type="text/tsx">` runner + `LucideReact` proxy,
     `Twind 1.0.8` Tailwind CSS v3, `Lucide 0.469.0`, `D3 7.9.0`, `Three.js r170`,
@@ -2101,6 +2101,24 @@ usemagpie.ai, so its visitors use it together
       and virtual `/a/_libs/esm-*.mjs` shims; endpoints binary (`isBase64`/
       `bodyBase64`), SSE (`chunks` -> `ReadableStream`), `FormData` uploads,
       and declarative `endpoints.schedules` (`list_schedules`/`run_schedule`).
+  - **Phase 23** (`endpoints_schedule.go`, `gateway.go`, `types.go`,
+    `templates/motion.html`, `runtime.js`, `shell.js`, `artifacts_call.go`,
+    `artifacts_call_ws.go`, `site/live.js`, `artifact_desktop_gtk3.go`,
+    `artifact_desktop_gtk4.go`, `artifact_desktop_helpers.go`):
+      gateway background `KeepEndpointSchedules` ticker loop: each schedule's
+      last run is kept in `endpoint_schedules_last.json`, apart from the
+      50-entry log, and written down before it runs; one whose last run can't
+      be read or written waits. `ImportShared` drops a shared page's
+      `schedules`, so a stranger's code never runs with its page unopened;
+      `motion` starter studio (no starter puts a db value into HTML); `embed.picture()` lazy inert previews + full
+      `embed.render()` handle (`takes`, `chip`, `zooms`, `onKey`, `over_cap`,
+      `render_artifact` target, input propagation); `ui.comment` `set({avoid})`;
+      `call.onClosing` warning & time-limit expiry; share-scoped
+      `user.search(q, {familiar})` (`rt/search`: the owner and the caller;
+      the people given access, for a caller who is one of them, the owner or
+      the owner's agent; never who only asked for access, nor an invited
+      address); Linux GTK3/GTK4 native
+      drag regions & dock icon support.
 
 ## Verification
 
