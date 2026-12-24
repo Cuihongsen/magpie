@@ -100,6 +100,9 @@ func claudeFolderID(id string) bool {
 // agentOf is the agent a request came from: the one its token names
 // (TokenFor), else the one its User-Agent does.
 func agentOf(r *http.Request) string {
+	if r.URL.Path == ClaudeCheckPath {
+		return "claude" // its hook, sent with axios's User-Agent
+	}
 	if id := pathAgent(r); id != "" {
 		return id
 	}
@@ -1528,6 +1531,7 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("POST /api/chat", s.ollamaChat(false))
 	mux.HandleFunc("POST /api/generate", s.ollamaChat(true))
 	mux.HandleFunc("GET /v1/magpie/quotas", s.quotas)
+	mux.HandleFunc("POST "+ClaudeCheckPath, s.claudeCheck)
 	// CLIProxyAPI's management API, its usage reads alone, for a reader
 	// of a hub's limits (T3 Code, #7402; cliproxy_mgmt.go)
 	mux.HandleFunc(mgmtAuthFilesPattern, s.mgmtAuthFiles)
@@ -3304,6 +3308,9 @@ func (s *Server) countOn(w http.ResponseWriter, r *http.Request, p provider.Prov
 		if who, held := accountHolds(r); held {
 			counts = slices.DeleteFunc(counts, func(c candidate) bool { return !accountAllowed(who, c) })
 		}
+		// nor on one that works in a folder on this computer, for an agent
+		// that isn't connected here (local_folder.go)
+		counts, _, _ = notElsewhere(r.Context(), counts, planned{})
 		// a count doesn't wait for room in a MaxRPM's minute: one with
 		// none now is left out, and where none has room the estimate
 		// below says the count (rpm.go)
@@ -4229,6 +4236,12 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	}
 	maskDone = true
 	logBody(body)
+	if heldOnly(r, p, model) || isGroup && heldOnly(r, provider.Provider{}, "") {
+		call.Status, call.Error = http.StatusBadGateway, heldOnlyRefused
+		writeError(w, from, call.Status, call.Error)
+		turnedAway()
+		return
+	}
 	// a routing group held to some accounts holds the request to them
 	// from here on, as a gateway key's accounts do
 	if isGroup {
@@ -4607,6 +4620,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			fastPick(cands, pl, p.ID, model, tier == "ultrafast")
 		}
 	}
+	cands, pl = candsWithout(cands, pl, func(c candidate) bool { return heldOnly(r, c.p, c.model) })
 	if selves := callerOf(r).selves; len(selves) > 0 {
 		// passed on from another magpie: never back to one it came
 		// through, a member found from it in a group here (@eachg0 on X,
@@ -4619,6 +4633,17 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			turnedAway()
 			return
 		}
+	}
+	// one that works in a folder on this computer is passed over for an
+	// agent that isn't connected to magpie directly here, a group's other
+	// members or its own fallbacks asked in its place (local_folder.go)
+	cands, pl, staysHere := notElsewhere(r.Context(), cands, pl)
+	if len(staysHere) > 0 && len(cands) == 0 && len(pl.held) == 0 && len(pl.capped) == 0 {
+		msg := provider.LocalFolderError(staysHere[0].p, call.Model)
+		call.Status, call.Error = http.StatusForbidden, msg
+		writeError(w, from, http.StatusForbidden, msg)
+		turnedAway()
+		return
 	}
 	agentPick := provider.AgentEffort(agent)
 	if sealedTask {
@@ -5098,7 +5123,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	promptRead := s.inspectPrompt(tr, from, body, body, sentWhole)
 	var lastTried provider.Provider // the last try's, for its model's context window and the usage's endpoint
 	var lastGroups []string
-	var skipped []string
+	skipped := passedOver(staysHere)
 	sent := ""     // the reasoning the last try's model was asked for
 	wentAt := ""   // and the level that went, once translated (wireEffort, #1636)
 	wentTier := "" // the service tier the last try went out at (noteWireTier, #1784)
@@ -8837,6 +8862,9 @@ func sinceStart(before, d time.Duration) int64 {
 // attempt sends a request to one provider. call.To stays empty when the
 // provider has no endpoint to send it to.
 func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.Protocol, p provider.Provider, model string, body []byte, call *Call) (int, string) {
+	if heldOnly(r, p, model) {
+		return writeError(w, from, http.StatusBadGateway, heldOnlyRefused), heldOnlyRefused
+	}
 	// the try that answers is the one whose rate estimates the reply's
 	// tokens (live.go), after a fallback another than the first
 	liveOfInflight(inflightOf(r.Context())).routed(p.ID, unprefixed(model))
@@ -9869,7 +9897,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// the session and subagent the agent named, for a plugin that
 		// keeps state per conversation (plugins#620)
 		tellPluginSession(ctx, req.Header, in, body)
-		tellWorkPlace(req.Header, to, body)
+		tellWorkPlace(ctx, req.Header, to, body)
 		// the agent it came from, here or through another magpie
 		tellCaller(ctx, req.Header)
 		req.Header.Del(provider.FallbackHeader)

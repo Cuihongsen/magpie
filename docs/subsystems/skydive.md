@@ -34,6 +34,14 @@ environment is stripped of keys (`TestSpawnKeepsKeysOut`). It is a process of
 its own since macOS reads the Screen Recording grant once a process, and a
 hung capture can then be ended without the app.
 
+Whoever starts the engine holds its stdin, and with it the screen and the
+keys. So it runs only where macOS holds another process responsible for it
+(`proc.AnswersForItself`), as the app is for its own: it then has that one's
+grants and no more. Opened through macOS (`open magpie.app --args
+skydive-engine`) or started to answer for itself, it would have magpie's
+grants, and it ends at once (`TestEngineTakesNoOrdersOnItsOwn`). A trial by
+hand is started from a terminal or by the app, not through `open`.
+
 `/api/skydive…` answers only the app's own windows (`skydiveDesk.from`,
 `appPageOnly`): not a browser's page, `magpie web` or another computer
 (`TestSkydiveOnlyInItsWindow`).
@@ -420,7 +428,9 @@ other is asked, and the window says to choose another.
 - The session ends when the Mac is locked, sleeps or goes to another user
   (`Away`).
 - At half of the account's fuller window it is paused until the user says to
-  go on (`usagePause`).
+  go on (`usagePause`). What they do before the pause shows doesn't call it
+  off: words wait, and the voice is paused again (`Client.pausing`,
+  `TestClientPauseOnItsWay`).
 - One that waits is ended: 1 minute with the window hidden, 5 with it shown,
   10 while it listens or is paused (`skydiveIdle`). The engine's process stays
   1 minute with no session.
@@ -483,8 +493,8 @@ Choosing another, or a change of the arrangement, takes the picture again
 (`look`), also of one that is only in the strip (`TestAnotherOfThemMoves`);
 commands are refused meanwhile, for their coordinates are of the old picture
 (`TestOtherDisplay`, `TestDisplaysChange`, `TestStopWhileTheDisplayChanges`).
-The Skydive window is left out of the picture, and of the small ones, unless
-the user shows it.
+The Skydive window and the shadow under it are left out of the picture, and of
+the small ones, unless the user shows them.
 
 ## The window looks as magpie does
 
@@ -497,13 +507,54 @@ and a change in Settings ends the wait of that read (`skydiveDesk.looked`,
 - The stylesheet is `lookCSS`, as every window's. It knows the panel's colours
   by app.css's names, so `window.css` uses those and no others, with the values
   of the quick panel (`TestSkydiveWindowHasThePanelsColours`).
+- On macOS 26 and later the page lies on Liquid Glass (`NSGlassEffectView`),
+  before that on the frosted panel Wails has. The query's `glass=1` tells the
+  page which (`skydiveOptions`, `TestSkydiveGlass`). Wails makes a page
+  transparent only when built with a tag magpie isn't, so `skydiveClear` does.
+- Between the glass and the words is the ground of magpie's theme, at 60%: with
+  less of it white words over a white document can't be read, and with more
+  there is no glass to see. It is flat, for a second see-through surface on the
+  first makes both grey. Nothing on it has a colour of its own. Send is drawn
+  in the words' colour, and the accent only goes round what has the keyboard.
+- The glass throws a shadow of its own, into the corners of the window that are
+  see-through, and macOS edges a window by what is drawn in it. So the content
+  is cut a point inside the glass's corners. The page is as large as that
+  content; Wails has it a point larger (`skydiveDress`, `skydiveFit`,
+  `TestSkydiveWindowGround`, in a real window).
+- The window has no shadow, for macOS's is a hard line round the glass. A soft
+  one is drawn in a window of its own under it (`skydiveShade`). See-through
+  room for it in the same window wouldn't do: glass takes every click in its
+  window, so those just beside the capsule would never get to the app there.
+  The shade lets all of them through, and has a hole where the glass is, which
+  would show it otherwise. As a child it goes where the window goes; its size
+  is set in `skydiveFit`, and it is let go of when the window is made anew
+  (`skydiveDrop`).
+- The engine is told of the shade beside the window's own ids
+  (`Config.Shades`), not among them: it is left out of the picture as they are,
+  but a click on it is one on the app under it and not one in the Skydive
+  window (`TestComposersShadow`).
+- magpie doesn't set the app's appearance, and the glass goes by the window's:
+  that is the theme of Settings, or the Mac's when it follows it
+  (`TestSkydiveDark`).
+- With less transparency asked of macOS the ground is solid, with more contrast
+  there is also a line round it.
 
-The microphone's button moves with the user's voice while they are listened to:
-the engine measures what it sends (`loud.go`), at most every 80 ms and only
-when it changed, and the app hands that to the page (`skydiveLoud`). It isn't
-part of the view, whose readers it would wake, nor of the record
-(`TestLoud`, `TestClientLoud`). It stays still while another model's words are
-read aloud, since the microphone hears those (`TestTurnsVoice`).
+It is one row with a field, and at the row's end only what can be done now:
+Send for words, Stop at work, and to go on after a stop. A state of a few words
+stands in the empty field, so the window doesn't grow and shrink with each. An
+answer, a question and what went wrong have a line of their own, for the field
+has no room for them, and can be read while the user types. The line is read
+out in either case (`line` in `window.js`). Six languages have to fit the
+field beside its widest row (`skydive-window.test.cjs`).
+
+While the user speaks, rings go out from the microphone's button, the farther
+and the clearer the louder they are; with less motion its ground answers
+instead (`skydive-window.test.cjs`). The engine measures what it sends
+(`loud.go`), at most every 80 ms and only when it changed, and the app hands
+that to the page (`skydiveLoud`). It isn't part of the view, whose readers it
+would wake, nor of the record (`TestLoud`, `TestClientLoud`). There are none
+while another model's words are read aloud, since the microphone hears those
+(`TestTurnsVoice`).
 
 ## An engine that ends or hangs
 
