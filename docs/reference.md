@@ -391,6 +391,7 @@ pbpaste | magpie provider key deepseek -   # read it from stdin, out of the shel
 magpie provider rm deepseek
 magpie provider budget deepseek day 5    # past $5 a day (week, month; ¥140 in yuan; off) routing passes it over
 magpie provider budget deepseek day 100m tokens  # past 100M tokens a day, from any agent or key (--cache-reads; tokens off)
+magpie provider agents claude claude    # only these agents may use it (claude,codex; all: every agent)
 magpie models                           # the catalog agents see
 magpie models infinitary                # what one agent is shown, and the address magpie writes it
 magpie claude deepseek/deepseek-chat    # use it
@@ -3383,19 +3384,25 @@ models are named `provider/model`.
   groups off, it goes to the first of them in that order alone.
 - Speech to text (`/v1/audio/transcriptions`, `/v1/audio/translations`)
   takes OpenAI's multipart form, its `model` a magpie id such as
-  `openai/whisper-1`, `groq/whisper-large-v3` or a custom provider's own
-  (a vLLM `qwen3-asr`). The form goes to that provider's OpenAI-style base
-  as it was sent, the audio byte for byte; only the model is set to the
-  provider's own id, and a `prompt` masked as your redaction settings say.
+  `openai/gpt-transcribe`, `groq/whisper-large-v3` or a custom provider's
+  own (a vLLM `qwen3-asr`). The form goes to that provider's OpenAI-style
+  base as it was sent, the audio byte for byte; only the model is set to
+  the provider's own id, a `prompt` masked as your redaction settings say,
+  and `language` sent to OpenAI's `gpt-transcribe` as the `languages[]` it
+  reads.
   The answer comes back in the vendor's own format (`json`, `text`, `srt`,
   `vtt`). A provider with no OpenAI-style API is refused; one that has no
   such endpoint answers its own 404.
 - Text to speech (`/v1/audio/speech`) takes OpenAI's JSON body
   (`model`, `input`, `voice`, `response_format`, `speed`, `instructions`,
   `stream_format`), its `model` a magpie id such as
-  `openai/gpt-4o-mini-tts` or `groq/playai-tts`. The body goes to that
-  provider's OpenAI-style base with only the model set to the provider's
-  own id; any other field (Mistral's `voice_id`) goes as sent. The answer
+  `google/gemini-3.8-flash-tts` or `groq/canopylabs/orpheus-v1-english`.
+  The body goes to that provider's OpenAI-style base with only the model
+  set to the provider's own id; any other field (Mistral's `voice_id`)
+  goes as sent. A Gemini model on Google's own API or Vertex AI is asked
+  there instead: `voice` is one of Gemini's (an OpenAI voice becomes the
+  nearest), `instructions` say how to speak, `speed` is left out, and the
+  answer is a WAV, or its samples alone for `pcm`. Any other answer
   is passed on as it comes, in the vendor's own type: audio (`mp3`,
   `opus`, `aac`, `flac`, `wav`, `pcm`), SSE for `stream_format: "sse"`,
   or the vendor's own JSON (Mistral answers `{"audio_data": base64}`).
@@ -3473,6 +3480,36 @@ named is told; like `/v1/magpie/quotas`, it answers this machine, and
 another only with the key of a gateway shared on the local network. A key
 held to a budget, to some models or to some accounts is told the routes of
 its own requests alone: another key's session answers `route: null`.
+
+To see why one request went where it did (#10922), take its `route_id` from
+`GET /v1/magpie/usage/requests`, `magpie usage --csv` or `usage.jsonl` and
+ask `GET /v1/magpie/route?id=<route id>`, or run `magpie route <route id>`
+(`--json` for the same object). Requests are found while Routing's history
+keeps their day; `&at=<unix seconds>`, when it was, only makes an old one
+quicker to find, and one no longer kept is a 404. `route` is as above, with:
+
+- `order`: every account, key or provider it could go to, in the order they
+  were to be tried, each with `account` (its pin, `<provider>/<id>`, as
+  `/v1/magpie/accounts` lists it), `used` (the percent of its allowance used,
+  when the vendor said), `fallback`, and `rest` when it was sitting out a
+  failure as the request came (`why`, `until`, `status`, `failures`);
+- `left`: those left out, each with `why`: `no_credits`, `usage_unread`,
+  `budget`, `spend_cap`, `spend_unread` (what it spent of either can't be
+  read), `usage_cap`, `usage_pace` (ahead of the pace it is kept to),
+  `model_off`, `not_allowed` (not for the gateway key, agent or group that
+  asked), `no_stand_in`, `context_window`, `not_listed` or `other`;
+- each try's `account`, `error`, `ttft_ms`, `wire` and the `rest` it
+  brought on;
+- `affinity`: whether the conversation was `kept` on who answered it last,
+  and `why`;
+- where the time went: `sent_ms` (until the answering request was sent), and
+  in it `queued_ms`, `retried_ms`, `own_ms` (magpie's own) and `masking_ms`.
+
+`&redact=1` leaves out who each account and key is and masks emails, phone
+numbers, keys, public IP addresses and the user's name in a path in an
+error, for a report others will read; `magpie route` does so unless it is
+given `--accounts`. A key held to a budget, models or accounts is told its
+own requests' tries, and nothing of the accounts.
 
 To show the one in use without a session, `GET /v1/magpie/quotas` (and
 `magpie quota --json`, the same list) has `lastServedAt` on each
@@ -4807,7 +4844,9 @@ pods share pid numbers). The work only one magpie may do, what
 `ListenAndServe` starts after binding (renewing saved sign-ins, check-ins,
 retiring moves, plugin and Bun updates, `WhileServing`), runs only in the
 magpie holding `gateway.serving.lock` in the config folder: the old pod
-until its gateway ends, then the new one, which asks each second. A
+until that work has ended, which its stop asks of it at once, beside the
+requests it finishes (a loop that doesn't end is waited for 10s at most),
+then the new one, which asks each second. A
 ReadWriteOnce volume needs the new pod on the old one's node, so the
 example Deployment in the Docker page has a required `podAffinity` on its
 own label with `topologyKey: kubernetes.io/hostname`. A pod on a version

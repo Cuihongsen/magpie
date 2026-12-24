@@ -493,12 +493,13 @@ talks to it as it talks to `-p`: stream-json in and out. The helper:
   `TestReadyQuestionReadAgainWaitsAgain` and
   `TestReadyLeavesAQuestionThatStaysToItsUser` hold it;
 - pastes each user message into the prompt (bracketed paste) and presses
-  Enter. A message opening with `/`, `!`, `#` or `&` is pasted after
-  `[user message]` and a line break (`userMark`), so it is words, not a
-  command (`pasteable`), whether or not a turn is going. A line break
-  alone held nothing: Claude Code 2.1.346 trims the message and ran
-  `/bug` as its command, a feedback dialog that took the turn, which went
-  to `-p` after 45s. Bidi marks are
+  Enter. A message opening with `/`, `!`, `#` or `&`, or that is one of
+  `exitWords`, is pasted after `[user message]` and a line break
+  (`userMark`), so it is words, not a command (`pasteable`), whether or
+  not a turn is going and whatever blank stands round it (`unread`). A
+  line break alone held nothing: Claude Code 2.1.346 trims the message and
+  ran `/bug` as its command, a feedback dialog that took the turn, which
+  went to `-p` after 45s. Bidi marks are
   taken out first (`bidiMark`): Claude Code 2.1.332 holds a message it
   took them out of for review, and the run ended in a 502. It holds a
   message that opens with `/` or `!`, or is `exit` or `quit`, after
@@ -518,9 +519,14 @@ talks to it as it talks to `-p`: stream-json in and out. The helper:
   The interactive mode can't have the rule, which would refuse the images
   it pastes as files. Claude Code's "ultracode" keyword is off in every
   run's settings (`claudeRunSettings`): the interactive mode added a line
-  to a message with the word. A new place that tells Claude Code a
-  caller's words passes them through `run.words`
-  (`TestClaudeRunToldTextOnly`);
+  to a message with the word. In `-p` a text that begins with "/" has a
+  space before it (`callerWords.print`), so it goes to the model as it was
+  written; every text of a message alike, and in a later turn too. One
+  queued beside a tool's result is marked `[user message]` instead
+  (`callerWords.queued`): with a space Claude Code kept it until the turn
+  was over, and the model answered without it. A new place that tells
+  Claude Code a caller's words passes them through `run.words`
+  (`TestClaudeRunToldTextOnly`, `TestClaudeRunToldSlashFirst`);
 - types a message's words in parts (`parts`, `typeText`), each a
   bracketed paste Claude Code takes as typed: at most 780 UTF-16 units (a
   tab counts four), two line breaks and 1000 bytes with its marks. Claude

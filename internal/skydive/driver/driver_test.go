@@ -13,6 +13,7 @@ import (
 
 	"github.com/yetone/magpie/internal/skydive"
 	"github.com/yetone/magpie/internal/skydive/driver"
+	"github.com/yetone/magpie/internal/skydive/memory"
 	"github.com/yetone/magpie/internal/skydive/turn"
 )
 
@@ -63,7 +64,7 @@ func (d *desk) Key(k skydive.Key, down bool, m skydive.Mod) error {
 	return d.add("key %d mods %d", k.Code, m)
 }
 func (d *desk) Type(s string) error                       { return d.add("type %s", s) }
-func (d *desk) Layout(rune) (uint16, bool)                { return 0, false }
+func (d *desk) Layout(rune) (uint16, bool, bool)          { return 0, false, false }
 func (d *desk) Draw(skydive.Command, skydive.Frame) error { return nil }
 func (d *desk) ClearDrawings()                            {}
 
@@ -105,12 +106,12 @@ func newMac(t *testing.T, o driver.Options, replies ...driver.Reply) *mac {
 	m := &mac{T: t, desk: &desk{}, said: make(chan string, 10), asks: make(chan driver.Ask, 500), at: time.UnixMilli(1_800_000_000_123)}
 	frame := skydive.FrameFor(skydive.Rect{W: 2560, H: 1440}) // sent as 1280 by 720
 	m.exec = &skydive.Executor{Desk: m.desk, Frame: func() skydive.Frame { return frame }, Speed: func() skydive.Speed { return skydive.Fast },
-		Allowed: func(c skydive.Command, seen time.Time) error {
+		Allowed: func(u skydive.Update) error {
 			m.mu.Lock()
 			defer m.mu.Unlock()
-			m.seen = append(m.seen, seen)
+			m.seen = append(m.seen, u.Seen)
 			if m.refuse != nil {
-				return m.refuse(c)
+				return m.refuse(u.Command)
 			}
 			return nil
 		}}
@@ -172,7 +173,7 @@ func (m *mac) tell(b []byte) error {
 				if err == nil && !m.idle {
 					err = m.exec.Run(context.Background(), u)
 				}
-				out = append(out, skydive.ResultOf(u.ID, time.Now(), err))
+				out = append(out, skydive.ResultOf(u.ID, time.Second, err))
 			}
 			m.d.Hear(skydive.ResultsEvent(out, nil))
 		}()
@@ -333,20 +334,22 @@ func TestNotDone(t *testing.T) {
 	for _, c := range []struct {
 		first driver.Call
 		why   string
-		over  bool
+		over  string
 	}{
-		{call("click", `{"x":10,"y":10}`), "(not done: the user was using the computer", true},
-		{call("click", `{"x":1300,"y":10}`), "(not done: the point is outside the picture)", false},
-		{call("click", `{"x":10}`), "(not done: it needs x and y)", false},
-		{call("click", `{"x":"left"}`), "is not a number)", false},
-		{call("click", ``), "its arguments can't be read", false},
-		{call("key", `{"keys":"nosuchkey"}`), "(not done: there is no such key)", false},
-		{call("fly", `{}`), "(not done: there is no such tool)", false},
-		{call("type", `{"text":"`+strings.Repeat("a", 9000)+`"}`), "type it in parts)", false},
+		{call("click", `{"x":10,"y":10}`), "(not done: the user is using the computer)", "user_input"},
+		{call("click", `{"x":10,"y":10}`), "(not done: the screen has changed since", "stale_context"},
+		{call("click", `{"x":10,"y":10}`), "(not done: the point is outside the picture", "execution_failed"},
+		{call("click", `{"x":1300,"y":10}`), "(not done: the point is outside the picture)", ""},
+		{call("click", `{"x":10}`), "(not done: it needs x and y)", ""},
+		{call("click", `{"x":"left"}`), "is not a number)", ""},
+		{call("click", ``), "its arguments can't be read", ""},
+		{call("key", `{"keys":"nosuchkey"}`), "(not done: there is no such key)", ""},
+		{call("fly", `{}`), "(not done: there is no such tool)", ""},
+		{call("type", `{"text":"`+strings.Repeat("a", 9000)+`"}`), "type it in parts)", ""},
 	} {
 		m := newMac(t, driver.Options{}, calls(c.first, call("type", `{"text":"secret"}`)), done("ok"))
-		if c.over {
-			m.refuse = func(skydive.Command) error { return &skydive.CommandError{Code: "execution_failed"} }
+		if c.over != "" {
+			m.refuse = func(skydive.Command) error { return &skydive.CommandError{Code: c.over} }
 		}
 		m.types("go")
 		m.ends("ok")
@@ -405,6 +408,50 @@ func TestStop(t *testing.T) {
 	case a := <-m.asks:
 		t.Errorf("asked once more: %s", a.Before)
 	default:
+	}
+}
+
+// A later session's model is told what was asked before, and how it went.
+func TestRemembers(t *testing.T) {
+	past := memory.OpenTasks("")
+	m := newMac(t, driver.Options{Memory: past}, driver.Reply{Calls: []driver.Call{call("click", `{"x":1,"y":1}`)}}, done("It is sent."))
+	m.types("write to Ann")
+	m.ends("It is sent.")
+	if a := m.asked(); strings.Contains(a.Before, "earlier sessions") {
+		t.Errorf("a first session's model is asked %s", a.Before)
+	}
+	m.reply = func(ctx context.Context, n int, _ driver.Ask) (driver.Reply, error) {
+		if n == 3 {
+			return driver.Reply{}, errors.New("claude: out of credit")
+		}
+		<-ctx.Done()
+		return driver.Reply{}, ctx.Err()
+	}
+	m.types("and to Bob")
+	m.ends("claude: out of credit")
+	m.asked()
+	m.asked()
+	m.types("and to Cid")
+	m.asked()
+	m.types(turn.StopText)
+	for range 1000 {
+		if len(past.Last(time.Now())) == 3 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	m.types("then to Dee")
+	m.asked()
+	m.d.Close()
+
+	n := newMac(t, driver.Options{Memory: past}, done("ok"))
+	n.types("again")
+	n.ends("ok")
+	a := n.asked()
+	has(t, a.Before, " the user said: write to Ann\nYou said: It is sent.\n", " the user said: and to Bob\nIt wasn't finished: it failed: claude: out of credit.\n",
+		" the user said: and to Cid\nIt wasn't finished: the user stopped it.\n", " the user said: then to Dee\nIt wasn't finished: the session ended first.\n")
+	if strings.Index(a.Before, "Dee") > strings.Index(a.Before, "The user said: again") {
+		t.Errorf("what was asked before comes after:\n%s", a.Before)
 	}
 }
 

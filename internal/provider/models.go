@@ -166,9 +166,11 @@ func (p Provider) listed() []catalog.Model {
 		}
 	}
 	if len(known) == 0 {
-		// a plan's models, before its list was fetched
+		// a plan's models, before its list was fetched, or the preset's of
+		// a vendor with none (Bedrock's), given by their ids: named as a
+		// fetched list is, and as one the user adds beside them (#11164)
 		if ms := p.planModels(nil); len(ms) > 0 {
-			return ms
+			return catalog.NamedOwned(ms)
 		}
 	}
 	n := 0
@@ -2282,7 +2284,7 @@ func (p Provider) exposedOf(avail []catalog.Model) []catalog.Model {
 	avail = p.servable(avail)
 	// Best in family: the newest of each family the list has
 	if p.BestInFamily {
-		avail = catalog.BestInFamily(avail)
+		avail = p.BestOf(avail)
 	}
 	// Free only: every model the list marks free, none of them cut at
 	// manyModels, as the picks the editor's Free only button made weren't
@@ -2295,7 +2297,7 @@ func (p Provider) exposedOf(avail []catalog.Model) []catalog.Model {
 	return p.firstMany(avail)
 }
 
-// firstBest is Best in family's cut of best (catalog.BestInFamily): the
+// firstBest is Best in family's cut of best (BestOf): the
 // first bestMany of it, or all of it for another magpie, as firstMany has
 // it.
 func (p Provider) firstBest(best []catalog.Model) []catalog.Model {
@@ -2325,14 +2327,14 @@ func (p Provider) servable(avail []catalog.Model) []catalog.Model {
 
 // NewestInFamily is the models Best in family serves of avail, the
 // vendor's list (Available): the newest of each family among those it can
-// be asked for (catalog.BestInFamily), each in its family's place, then
+// be asked for (BestOf), each in its family's place, then
 // the first 48 of them (firstBest), whichever mode is on, so the editor
 // draws what it will serve before it is saved. The cut is the one
 // ExposedOf makes, so a model the editor marks best is one an agent is
 // given (#9871: a newer GLM the vendor listed last was marked and not
 // served).
 func (p Provider) NewestInFamily(avail []catalog.Model) []catalog.Model {
-	return p.firstBest(catalog.BestInFamily(p.servable(avail)))
+	return p.firstBest(p.BestOf(p.servable(avail)))
 }
 
 // FreeOf is the models of avail p marks free (ListsFree): what Free only
@@ -2572,7 +2574,8 @@ func (p Provider) PicksOf(avail []catalog.Model) []string {
 }
 
 // withNewlyListed is picks with the models the vendor has listed since
-// they were saved put first, when they held every model listed then. A
+// they were saved put first (newFirst), when they held every model listed
+// then. A
 // Claude account whose user picked every model (Select all, or the TUI's
 // toggles) was served the list as it was then, and never Haiku 5.5 when
 // models.dev listed it (wakaka on Discord, after 9b51428e). A model that
@@ -2650,7 +2653,7 @@ func (p Provider) withNewlyListed(picks []string, avail []catalog.Model) []strin
 	if len(added) == 0 {
 		return picks
 	}
-	return append(added, picks...)
+	return p.newFirst(added, picks)
 }
 
 // RejectsTemperature reports whether the model is known to refuse
@@ -3300,7 +3303,14 @@ func (p Provider) atOriginal(model string, pr catalog.Price) catalog.Price {
 	return agyScoped(model, pr)
 }
 
-// listPriceBase is listPriceAs before Antigravity's original prices.
+// listPriceBase is listPriceAs before Antigravity's original prices. What
+// p itself lists the model at goes first, then its maker's price, and only
+// then another seller's. A price the maker only used to charge
+// (catalog.MakerLastPriced) goes after every list of p's own: OpenRouter's
+// hy4, at half of what Tencent asks, is what its hy4-preview costs, though
+// Tencent sold that one too until 2026-12-11. One the maker charges now
+// goes before what a plan's vendor or plugin lists (vendorListPrice,
+// pluginListPrice), as a plan's calls are estimated at the official price.
 func (p Provider) listPriceBase(c priceCats, model, own string) (catalog.Price, bool, int) {
 	if pr, ok := p.remotePrice(own); ok {
 		return pr, true, pricedOwn
@@ -3329,11 +3339,23 @@ func (p Provider) listPriceBase(c priceCats, model, own string) (catalog.Price, 
 	// the names on the stack: made for each model priced, they were
 	// 1.5 MB of forty Providers asks
 	var buf [4]string
-	for _, m := range c.priceNames(buf[:0], model) {
+	names := c.priceNames(buf[:0], model)
+	var last catalog.Price // what the maker charged for one it lists no more
+	var dropped bool
+	for _, m := range names {
 		if pr, ok := catalog.PricedBy(c.priced, m); ok {
 			return pr, true, pricedCatalog
 		}
-		if pr, ok := makerListPrice(m); ok {
+		if dropped {
+			continue // the maker's price for another model isn't this one's
+		}
+		if pr, ok := catalog.MakerPricedNow(makerPriceCatalogs(), m); ok {
+			return pr, true, pricedMaker
+		}
+		if last, dropped = lastListPrice(m); dropped {
+			continue
+		}
+		if pr, ok := otherListPrice(m); ok {
 			return pr, true, pricedMaker
 		}
 	}
@@ -3350,8 +3372,11 @@ func (p Provider) listPriceBase(c priceCats, model, own string) (catalog.Price, 
 	if pr, ok := p.pluginListPrice(own); ok {
 		return pr, true, pricedOwn
 	}
-	if p.pluginFree(own) {
+	if p.pluginFree(own) && !slices.ContainsFunc(names, func(m string) bool { _, ok := otherListPrice(m); return ok }) {
 		return catalog.Price{}, true, pricedOwn
+	}
+	if dropped {
+		return last, true, pricedMaker
 	}
 	if f, ok := mythosFable(model); ok && !c.base {
 		return p.basePriceIn(c, f)
@@ -3398,7 +3423,9 @@ var vendorCatalogs = map[string]string{CommandCodePlanID: "commandcode"}
 // Code's deepseek/deepseek-v4.1-flash, which models.dev's DeepSeek lists
 // only as deepseek-flash, a canonical of deepseek-v4.1-flash-1017, so its
 // calls on the plan were counted at no price at all (treeman on Discord).
-// Only after the maker's, so a model its maker prices keeps that price.
+// Only after the maker's, so a model its maker prices keeps that price, and
+// before what a maker charged for one it lists no more (listPriceBase): the
+// plan's thinkingmachines/inkling is at Command Code's own $1/$4.05.
 func (p Provider) vendorListPrice(model string) (catalog.Price, bool) {
 	c, ok := vendorCatalogs[p.ID]
 	if !ok {
@@ -3989,6 +4016,14 @@ func MakerPeak(model string, pr catalog.Price) catalog.Peak {
 			}
 			return ""
 		}
+		// one DeepSeek has moved on from was billed so while it was sold
+		// in the days of peak hours
+		if ds, seen, ok := catalog.LastCharged(deepSeekCatalog, m); ok {
+			if seen >= deepSeekPeakSince && ds.Same(pr) {
+				return catalog.PeakDeepSeek
+			}
+			return ""
+		}
 	}
 	if ds, ok := datedPrice(model); ok && ds.Same(pr) {
 		return catalog.PeakDeepSeek
@@ -4000,6 +4035,11 @@ func MakerPeak(model string, pr catalog.Price) catalog.Peak {
 // preset's catalog.
 const deepSeekCatalog = "deepseek"
 
+// deepSeekPeakSince is the day models.dev had DeepSeek's API at its peak
+// and off-peak prices (its commit f7b0eda07). deepseek-v4-flash-0731, last
+// listed the day before at $0.14/$0.28, had one price all day.
+const deepSeekPeakSince = "2026-09-10"
+
 // SessionFileProvider is the provider of a call usage read from an agent's
 // own session file rather than the gateway's log (usage.UnknownProvider):
 // no provider of magpie's made it, and the file doesn't say whose API it
@@ -4007,16 +4047,35 @@ const deepSeekCatalog = "deepseek"
 const SessionFileProvider = "session-unknown"
 
 // makerListPrice is a model id's list price at its maker: the price of
-// the models.dev provider that lists it as its own model
-// (catalog.MakerPriced), else the first maker preset's that lists it. The
+// the models.dev provider that lists it as its own model, or last did
+// (lastListPrice), else the first maker preset's that lists it. The
 // lab's own comes first, so a model a maker preset resells (Mistral's
 // DeepSeek V4.1 Flash) is costed at what its lab charges, the official
 // price a subscription's call is estimated at (bestony on Discord, on
 // Command Code).
 func makerListPrice(m string) (catalog.Price, bool) {
-	if pr, ok := catalog.MakerPriced(makerPriceCatalogs(), m); ok {
+	if pr, ok := catalog.MakerPricedNow(makerPriceCatalogs(), m); ok {
 		return pr, true
 	}
+	if pr, ok := lastListPrice(m); ok {
+		return pr, true
+	}
+	return otherListPrice(m)
+}
+
+// lastListPrice is what m's maker last listed it at, for one it lists no
+// more. Not for a Claude Mythos, which costs what its version's Fable does
+// now (mythosFable), at who serves it too.
+func lastListPrice(m string) (catalog.Price, bool) {
+	if _, ok := mythosFable(m); ok {
+		return catalog.Price{}, false
+	}
+	return catalog.MakerLastPriced(makerPriceCatalogs(), m)
+}
+
+// otherListPrice is makerListPrice for a model no catalog names the maker
+// of: the first maker preset's that lists it, else one its maker publishes.
+func otherListPrice(m string) (catalog.Price, bool) {
 	if pr, ok := catalog.PricedBy(makerPriceCatalogs(), m); ok {
 		return pr, true
 	}
@@ -4925,6 +4984,18 @@ func PricedNameFor(providerID, model string) string {
 	if ok && p.kimiCodeMember() {
 		if id, ok := kimiCodeAPIOf(strings.ToLower(strings.TrimSpace(model))); ok {
 			return id
+		}
+	}
+	// a price in p's own catalog goes before the maker's (listPriceBase),
+	// so the name it is under does too: OpenRouter's hy4-preview is at its
+	// hy4's price
+	cats := priceCatalogs(p.priceCatalogsOf())
+	for _, name := range pricedNames(model) {
+		if _, ok := catalog.PricedBy(cats, name); ok {
+			return name
+		}
+		if _, ok := catalog.MakerPricedNow(makerPriceCatalogs(), name); ok {
+			break
 		}
 	}
 	return PricedName(model)

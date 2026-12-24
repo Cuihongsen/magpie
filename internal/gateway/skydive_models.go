@@ -16,6 +16,7 @@ package gateway
 // video alone is turned away, as nothing here reads one.
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -38,6 +39,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	skybridge "github.com/yetone/magpie/internal/skydive/bridge"
 	"github.com/yetone/magpie/internal/skydive/driver"
+	"github.com/yetone/magpie/internal/skydive/memory"
 	"github.com/yetone/magpie/internal/skydive/turn"
 )
 
@@ -86,6 +88,12 @@ func (s *Server) skydiveByModel(w http.ResponseWriter, r *http.Request, call *Ca
 		return
 	}
 	call.Provider = p.ID
+	// whom what the user asks is told: a group's own are told of each
+	// other's, as in one conversation
+	vendor := p.ID
+	if g, _, ok := provider.FindGroup(named); ok {
+		vendor = g.ID
+	}
 	stills := false
 	gjson.GetBytes(body, "session.computer."+turn.StillsKey+".types").ForEach(func(_, v gjson.Result) bool {
 		stills = stills || v.Str == turn.StillType
@@ -132,10 +140,14 @@ func (s *Server) skydiveByModel(w http.ResponseWriter, r *http.Request, call *Ca
 		return
 	}
 	t.bridge = bridge
+	var past *memory.Tasks
+	if skydiveRemembers() {
+		past = t.s.book.Tasks(vendor, skydiveWhose(r))
+	}
 	t.driver = driver.New(ctx, driver.Options{
 		Context:  gjson.GetBytes(body, "session.context").String(),
 		Platform: skydivePlatform(gjson.GetBytes(body, "session.computer.platform").Str),
-		Grid:     grid, Model: t.ask, Tell: t.tell, Note: t.step,
+		Grid:     grid, Model: t.ask, Tell: t.tell, Note: t.step, Memory: past, Keeps: skydiveRemembers,
 	})
 	err = t.s.add(t, skydiveWhose(r))
 	close(t.ready)
@@ -200,6 +212,15 @@ func (s *Server) skydiveWorker(w http.ResponseWriter, r *http.Request, asked str
 	}
 	if !isGroup {
 		ms = []provider.Member{{Provider: p, Model: model}}
+	}
+	// a provider kept to other agents (Provider.OnlyAgents) works no step of
+	// r's; one its steps would fall back to may
+	caller := access.Caller(r.Context())
+	ms = slices.DeleteFunc(slices.Clone(ms), func(m provider.Member) bool {
+		return caller.Bars(m.Provider.ID) && len(provider.Fallbacks(m.Provider)) == 0
+	})
+	if len(ms) == 0 {
+		return no(http.StatusForbidden, cmp.Or(keptError(caller, id), keyAccountsError(caller, asked)))
 	}
 	if !slices.ContainsFunc(ms, func(m provider.Member) bool { return !s.skydiveBlind(m.Provider, m.Model) }) {
 		return no(http.StatusBadRequest, fmt.Sprintf("%s takes no images, so it can't see the screen: pick a model that does", asked))
@@ -276,7 +297,10 @@ func (t *skydiveSession) goesOn() (last []byte, on bool) {
 	if t.bridge.Came() {
 		t.counted = skydiveCount(t.r, t.counted, false)
 	}
-	code, why := skydiveMay(access.Caller(t.r.Context()), true)
+	if redactionWantedFor(access.WithIdentity(t.r.Context(), skydiveNow(t.r))) {
+		t.notes.forget() // as one that begins now has none
+	}
+	code, why := skydiveMay(t.r, true)
 	if why == "" {
 		return nil, true
 	}
@@ -331,7 +355,7 @@ func (t *skydiveSession) ended(st skybridge.Stats) {
 func (t *skydiveSession) ask(ctx context.Context, a driver.Ask) (driver.Reply, error) {
 	// a key that is no more isn't one to the gateway: on this computer the
 	// step would be served as a request without one
-	if _, why := skydiveMay(access.Caller(t.r.Context()), true); why != "" {
+	if _, why := skydiveMay(t.r, true); why != "" {
 		return driver.Reply{}, errors.New(why)
 	}
 	q := &Request{Model: t.model, System: a.System, MaxTokens: skydiveStepMost, Effort: "low", Messages: []Message{{Role: "user", Parts: []Part{

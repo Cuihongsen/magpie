@@ -425,7 +425,8 @@ window.compactOwnLines = function (box, s) {
   }
 };
 
-// Its own context windows come in the same sheet, last (agentwindow.js).
+// Its own context windows come in the same sheet, last (agentwindow.js),
+// drawn with the rest: the sheet is measured right after (#6373).
 window.agentCompactFill = function (list, a, ids) {
   if (ids.includes("fullContextRow")) compactFill(list, a);
   for (const f of a.own || []) if (f.setting && !f.setting.advanced) list.append(settingRow(a, f));

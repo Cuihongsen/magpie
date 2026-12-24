@@ -47,11 +47,67 @@ beside them, then `ended`.
   whole picture of the right display, or 2s have gone by (`begin`, `say`;
   `TestTaskWaitsForThePicture`, `TestWordsWaitForThePicture`). Texts go in the
   order they were typed.
+- **The model is shown the screen only while something is asked of it**: from
+  what the user types, or the microphone's opening, to its own
+  `computer.stop` (`Engine.Watched`, `wake`, `rest`;
+  `TestNothingAskedNothingShown`, `TestListeningIsShown`). A window that is
+  only open sends no picture, and is ready without one. The screen is captured
+  all the while, so that the first picture goes out as the user's words come,
+  but nothing is encoded (`sdGoWatched`). A model that ends a task without
+  `computer.stop` goes on being shown it: ChatGPT ends one only for a client
+  that keeps [what it remembers](#what-is-remembered). A display chosen meanwhile is told of
+  with the next task (`TestDisplayChangesWhileNothingIsAsked`).
+- **ChatGPT's session is connected before it is asked for**: when the window
+  gets the keyboard, and again as words are typed if that one is gone
+  (`skydiveDesk.ahead`, order `ahead`, `Engine.connectAhead`;
+  `TestSkydiveConnectsAhead`). Connecting took 2.3s of the 2.9s before the
+  first command (measured). Until it is asked for, the screen isn't captured,
+  the user's input isn't watched, nothing is sent, and no view shows it; the
+  client only logs one that fails (`TestAhead`, `TestClientAhead`). The offer
+  carries what every session's does: the instructions, the folder, and, when
+  the server asks, [what is remembered](#what-is-remembered). So these reach
+  OpenAI when the window is opened, not when the first task is given.
+  - The next `start` takes it over if it was offered with the same model,
+    display, drawing tools and context (`unasked.fits`,
+    `TestAheadOfAnother`); one that wasn't is ended and another offered. A
+    choice changed on the page, or what is remembered forgotten, ends it at
+    once (`skydiveDesk.unasked`).
+  - Turning masking on ends it as it ends any session begun without: the
+    gateway sends no more of its words and closes it
+    ([masking](gateway-routing.md#a-skydive-sessions-offer)), and the next task
+    has a new one.
+  - Nobody asks for it within a minute: it ends (`aheadFor`). One that fails
+    is not tried again for 5 minutes (`aheadAgain`); a `start` is, at once,
+    and says what is wrong.
+  - It never asks macOS for a permission, and there is none for another model
+    (`TestAheadOfNothing`).
+  - It isn't begun before the capture runs, so a capture that fails then is
+    still tried again with the same words (`arrived`,
+    `TestClientAheadNoPicture`).
+  - The account's use may be read before the task comes. It is kept until
+    then, and a task given past half of it waits, paused (`Client.reading`).
+  - The gateway counts one nobody asked for as any session: a row in
+    Requests without tokens.
+- The bridge saves three round trips to OpenAI, 0.6s of a real session's start:
+  - Its offer says how its SCTP begins (`a=sctp-init`), and OpenAI's answer
+    does too, so the two ask each other nothing (`associate`;
+    `TestSCTPAgreedInTheOffer`). An answer that doesn't say gets the usual
+    handshake. How the engine's begins is never passed on.
+  - The engine is told its channel is open as soon as it opens it, not when
+    OpenAI says so. OpenAI's own word is dropped (`tell`;
+    `TestChannelOpenAtOnce`). A channel whose messages may come in any order
+    waits.
 - `working` lasts while commands come and for 6s after (`atWork`).
 - Commands are done one after another. What came of them is told in events of
   up to 16 (`atOnce`): the server confirms each event with a failure in it and
   refuses those past about 35 not yet confirmed, which were lost when a stop
   gave up 59 commands at once (`TestManyResults`).
+- Every picture of the video says when it was taken, in an SEI message inside
+  its H.264 that the bridge passes on unread (`timed`, `stime.go`;
+  `TestVideoSaysWhen`, `TestPictureTimeIsSent`). The model's commands name the
+  picture they were decided on by that time (`input_video_capture_ntp_ms`),
+  which is what tells one decided on before the user's last input from one
+  after it. Without it, 635 of the 887 commands of 24 sessions named none.
 - `session.context` has the date, the picture's size, the folder to save in,
   the user's own instructions, and that the model is to ask with a label before it sends,
   buys or deletes. It names neither magpie nor a limit of the vendor's.
@@ -119,6 +175,58 @@ It is slower than ChatGPT's, which answers in under a second: each step waits
 for a whole answer. The log and the call's own record say how long each step
 took to see, to think and to act.
 
+## What is remembered
+
+What a session leaves for the next one is kept on this computer, by the
+gateway ([`memory`](../../internal/skydive/memory), `skydive_memory.go`), so
+that every client has it and any model can.
+
+- **ChatGPT has its client keep it.** In each task it sends `memory.update`
+  (tasks, files, and items: the user's words in the clear, its own notes
+  sealed), and wants `memory.updated` for each. The next session's offer has
+  `history` and `state_snapshot`, and it asks for the rest, which is gzipped
+  JSON pages, with `memory.history.request`. The gateway answers all of it in
+  the client's place (`TestSkydiveRemembers`); a client that sends a `history`
+  of its own is left to do it (`TestSkydiveRead`).
+- **It matters within a session too.** With no answer to its updates ChatGPT
+  never sent `computer.stop`, in 887 commands of 29 sessions, so the picture
+  went on. With one the stop comes half a second after the last command, and a
+  second task knows of the first. So a session that is to leave nothing has a
+  memory all the same, in the gateway's own RAM and gone with it
+  (`TestSkydiveRemembersNothing`).
+- **Another model** has no such messages. It is told the last ten tasks, what
+  the user asked and what came of each, in words, as over and done
+  (`memory.Tasks`, `TestRemembers`, `TestSkydiveByModelRemembers`).
+- **Whose it is**: a file for each account (another model's: each provider or
+  group) and each who asks, which is this computer, another by its address, or
+  a gateway key (`skydiveWhose`, `TestSkydiveRemembersEach`). They are in
+  `skydive-memory` in magpie's config folder, readable by the user alone.
+- **How long**: 30 days (`Days`), and of ChatGPT's no more than `most`. What
+  ChatGPT gives an end of its own goes then. Unfinished tasks are marked done as
+  the next session begins, or it would take them up again unasked
+  (`TestOldAndTooMuch`).
+- **Masking**: the file has the user's own words, and what goes out is masked
+  anew (`Mask`, `TestSkydiveRemembersMasked`). That is the `title`, `request`,
+  `reason` and `text` of a task or a note (`spoken`), and only there is a
+  value put back for the file: anything else ChatGPT wrote stays as it came,
+  or it would go out in the clear the next time (`TestMaskedElsewhere`).
+  Notes from sessions with masking off are never sent with it on, since nobody
+  can mask what is sealed: the two have files of their own.
+- **Two sessions at once**: the newer one's is kept from the first it leaves,
+  and the older is told its own is too (`TestTwoSessions`).
+- "Remember earlier sessions" on the page turns it off
+  (`SkydivePrefs.NoMemory`), as does turning off Show request content. Forget
+  deletes the folder, everyone's (`POST /api/skydive/forget`); a session that is
+  open then brings none of it back (`TestForgotten`).
+  Turned off while a session goes on, nothing more of that session is kept, and
+  nothing of it once it is on again, as its updates build on each other
+  (`Session.Quit`, `TestQuit`, `TestSkydiveRemembersNoMore`). ChatGPT is still
+  told each is kept, or it would never be done.
+- A file that can't be read costs the session its memory and nothing else, and
+  isn't written over (`TestSkydiveMemoryUnreadable`, `TestTasks`).
+- ChatGPT can ask for a file it was given earlier
+  (`memory.attachment.request`). None is kept, and it is told so.
+
 ## The account
 
 With several ChatGPT accounts signed in, the gateway chooses one for each
@@ -137,6 +245,16 @@ other is asked, and the window says to choose another.
   commands decided on before that are given up (`Input`, `allowed`;
   `TestTakeover`). Input in the Skydive window doesn't count
   (`TestComposerIsNoTakeover`).
+- The model is told why a command wasn't done, as it goes on differently after
+  each: `interrupted` for one that was there when the user stepped in
+  (`user_input`, `review_cancelled`), `skipped` for one that came after it but
+  was decided on by a picture from before (`stale_context`), `failed` for one
+  that couldn't be done (`ResultOf`; `TestResults`). While the user is at it,
+  `computer.input.nack` says so at most ten times a second: what they are at,
+  since when and when last, in the seconds of `Engine.awake` that results and
+  pictures use too. It says nothing of keys or places, and isn't sent while
+  nothing is asked (`atHand`; `TestUserAtHand`). The gateway passes on
+  unmasked only one that says exactly that (`skydivePlain`).
 - Stop is the window's button, Esc twice within a second, or
   Cmd+Shift+Period. It holds from that moment: nothing decided on before it is
   done after "Keep going" (`TestStop`, `TestStopStaysAStop`). No picture is
@@ -183,14 +301,15 @@ another model is chosen: that one can't hear.
 
 ## Lock order
 
-`turn`, `words`, then `life` or `sound`, then `mu`, in the engine. Nothing that
+`turn`, `words`, then `life` or `sound`, then `mu`, in the engine. `life` is held over a whole start or end, so that a session connected ahead is
+either taken over or ended (`TestAheadAskedAtTheEnd`). Nothing that
 macOS answers is waited for under `mu`. The `Executor` posts each key, button
 and move with its own `mu` held, after a look at the context, so a stop finds
 either nothing posted or what to let go of (`TestLetGoAsItIsPressed`).
 
 ## Not covered
 
-ChatGPT's memory and task recordings, sound the server sends, and thumbnails
+ChatGPT's task recordings, sound the server sends, and thumbnails
 of the displays (a menu names them). Windows and Linux have no engine. Another
 model has no voice, and works for no client that sends a video alone: nothing
 here decodes one.

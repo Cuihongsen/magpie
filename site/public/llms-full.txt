@@ -8726,7 +8726,7 @@ If nothing opens, no app on this computer handles Cherry Studio’s links yet: o
 
 Cherry Studio lists a provider’s models from `/v1/models`, so the magpie provider offers every model magpie has, named `provider/model` (for example `deepseek/deepseek-v4-pro`). Add the ones you want to the magpie provider in Cherry Studio, and choose them in a chat like any other model.
 
-The list has magpie’s image and video models too. Cherry Studio knows most of them by name (gpt-image-2, Gemini’s image models, Imagen, Seedream, Grok Imagine…) and offers them on its Paintings page, not in a chat. For one it doesn’t know, open the model’s settings in the magpie provider and tick image generation.
+The list has magpie’s image and video models too. Cherry Studio knows most of them by name (GPT Image, Gemini’s image models, Imagen, Seedream, Grok Imagine…) and offers them on its Paintings page, not in a chat. For one it doesn’t know, open the model’s settings in the magpie provider and tick image generation.
 
 A provider you add in magpie later shows up the next time Cherry Studio fetches the list; there is nothing to change in Cherry Studio. Several accounts behind one model, rest periods after a 429 and failover work as they do for every agent.
 
@@ -9402,6 +9402,7 @@ magpie usage --csv 7d             # every request as CSV
 magpie usage --csv --account <name> 30d
 magpie usage --csv --provider <id> 30d
 magpie usage --agent <id> --key <gateway key> today
+magpie route <route_id>           # why one request in the CSV went where it did
 ```
 
 `--last` and `--days` count a window ending now, not from a midnight. `--account` and `--provider` keep one account's or one provider's calls; `--agent`, `--key` (a gateway key's name or id) and `--model` keep one agent's, key's or model's. Given together they narrow the summary and the CSV alike. Each CSV row is one request: the model asked for, sent and served, tokens, cost, time, status and account.
@@ -9637,6 +9638,8 @@ The Bedrock runtime has no model list to ask, so magpie gives it one:
 - OpenAI GPT: `global.openai.gpt-6-astra`, `global.openai.gpt-6-sol`, `global.openai.gpt-6-luna`, global. profiles too.
 - Other makers: in-region ids such as `openai.gpt-oss-120b-1:0`, `qwen.qwen3-coder-480b-a35b-v1:0`, `deepseek.v3.2`, `moonshotai.kimi-k2.5`, `zai.glm-5`, `minimax.minimax-m2.5`, which not every region serves (gpt-oss isn't in ap-southeast-1).
 
+Claude Opus 5.6, Fable 5.1 and Fable 5.2 answer only when the account's [data retention mode](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html) in AWS is `aws_review` (or the older `provider_data_share`) for the region you use. Bedrock Mantle keeps a setting of its own. With Best in family on, such a model is served beside the newest one of its family that needs no change in AWS, such as Opus 5.5, and doesn't take its place.
+
 A profile kept in one geography (`us.`, `eu.`, `apac.`, `jp.`, `au.`) isn't in the list; type it in, as any model of your own is.
 
 ## Use it in an agent
@@ -9809,7 +9812,7 @@ Most of Groq's models are other makers', and models.dev lists them under Groq, s
 
 ## Speech to text and text to speech
 
-The gateway's `/v1/audio/transcriptions` and `/v1/audio/speech` take Groq too: the form and the audio go to Groq as sent, with only the model set to Groq's own id, and the answer comes back in Groq's own format. Text to speech works the same way, with model `groq/playai-tts`.
+The gateway's `/v1/audio/transcriptions` and `/v1/audio/speech` take Groq too: the form and the audio go to Groq as sent, with only the model set to Groq's own id, and the answer comes back in Groq's own format. Text to speech works the same way, with model `groq/canopylabs/orpheus-v1-english`.
 
 ```
 curl http://127.0.0.1:3425/v1/audio/transcriptions \

@@ -29,6 +29,7 @@ import (
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/netproxy"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/skydive/memory"
 	skyrelay "github.com/yetone/magpie/internal/skydive/relay"
 )
 
@@ -44,6 +45,8 @@ type skydiveRelays struct {
 	// deaf are the other computers whose packets didn't reach the gateway,
 	// and until when that is taken to be so
 	deaf map[netip.Addr]time.Time
+	// book is what the sessions leave for the next ones
+	book memory.Book
 }
 
 // skydiveCloser is a session's relay or bridge.
@@ -178,7 +181,7 @@ func (s *skydiveRelays) carry(r *http.Request, c candidate, body []byte) ([]byte
 	var proxied bool
 	o.NoUDP, proxied, o.Dial = skydiveGoesOut(r, c)
 	o.Look = skydiveLook
-	o.Live = skydiveLive(r)
+	o.Live = skydiveLive(r, c)
 	o.Ended = func(st skyrelay.Stats) { s.carried(r, c, proxied, st) }
 	carried, err := skydiveAnswered(body, func(sdp string) (string, error) { return s.open(sdp, skydiveWhose(r), o) })
 	if errors.Is(err, skyrelay.ErrNoAddress) {
@@ -244,11 +247,11 @@ func skydiveDoors(r *http.Request) (skyrelay.Options, bool) {
 
 // skydiveLive says whether r's session, carried sealed, may go on: what may
 // (skydiveMay), but for one of a key that has been given a time since,
-// which isn't counted here.
-func skydiveLive(r *http.Request) func() bool {
+// which isn't counted here, and one that would be masked by now.
+func skydiveLive(r *http.Request, c candidate) func() bool {
 	who := access.Caller(r.Context())
 	return func() bool {
-		if _, why := skydiveMay(who, false); why != "" {
+		if _, why := skydiveMay(r, false); why != "" || skydiveMasks(r, c) {
 			return false
 		}
 		now, ok := access.Lately(who)

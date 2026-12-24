@@ -24,6 +24,7 @@ import (
 // hooks are what the native side calls back; set once before it starts.
 type hooks struct {
 	video  func(annexB []byte, key bool, at time.Time)
+	watch  func() bool // the video is wanted
 	audio  func(opus []byte, at time.Time)
 	user   func(u UserInput)
 	failed func(what int, why string)
@@ -41,6 +42,14 @@ func sdGoVideo(data unsafe.Pointer, n C.int, key C.int, at C.double) {
 	if h := native.Load(); h != nil && h.video != nil {
 		h.video(C.GoBytes(data, n), key != 0, unixTime(float64(at)))
 	}
+}
+
+//export sdGoWatched
+func sdGoWatched() C.int {
+	if h := native.Load(); h != nil && h.watch != nil && h.watch() {
+		return 1
+	}
+	return 0
 }
 
 // screenStill is how long the picture has been still.
@@ -235,9 +244,10 @@ func (m *mac) Type(text string) error {
 	return nil
 }
 
-func (m *mac) Layout(r rune) (uint16, bool) {
-	c := C.sdKeyFor(C.uint32_t(r))
-	return uint16(c), c >= 0
+func (m *mac) Layout(r rune) (code uint16, shift, ok bool) {
+	var s C.int
+	c := C.sdKeyFor(C.uint32_t(r), &s)
+	return uint16(c), s != 0, c >= 0
 }
 
 // maxShapes is the most drawings kept on the screen.

@@ -13,10 +13,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/skydive"
 	"github.com/yetone/magpie/internal/skydive/live"
+	"github.com/yetone/magpie/internal/skydive/memory"
 )
 
 // Skydive in the app: a small window over everything, opened by a shortcut,
@@ -200,14 +202,44 @@ func (d *skydiveDesk) keep(ctx context.Context, c *skydive.Client) {
 func (d *skydiveDesk) window(ids []uint32, shown, typing bool) {
 	d.mu.Lock()
 	same := d.shown == shown && d.typing == typing && slices.Equal(d.ids, ids)
+	came := typing && !d.typing
 	d.shown, d.typing, d.ids = shown, typing, slices.Clone(ids)
 	c := d.client
 	d.mu.Unlock()
-	if same || c == nil {
+	if !same && c != nil {
+		_ = c.Do(skydive.Order{Do: "composer", IDs: ids, On: typing})
+		c.Touch()
+	}
+	if came {
+		go d.ahead(settings.Load())
+	}
+}
+
+// ahead has a session connected before one is asked for, as ChatGPT's own
+// client does when its composer gets the keyboard: connecting takes seconds,
+// and the words are usually typed by then. The engine shows it nothing until
+// it is asked for, and ends it when it isn't. Another model needs none.
+func (d *skydiveDesk) ahead(s settings.Settings) {
+	if !d.available || !s.Skydive || s.SkydivePrefs.By != "" || len(skydiveAccounts()) == 0 {
 		return
 	}
-	_ = c.Do(skydive.Order{Do: "composer", IDs: ids, On: typing})
-	c.Touch()
+	d.mu.Lock()
+	d.asked = time.Now() // the engine stays for as long as it waits
+	d.mu.Unlock()
+	c := d.session()
+	conf, _ := d.config(s.SkydivePrefs, false)
+	_ = c.Do(skydive.Order{Do: "ahead", Config: conf})
+}
+
+// unasked ends the session connected ahead, if there is one: what it was
+// offered with is no longer so.
+func (d *skydiveDesk) unasked() {
+	d.mu.Lock()
+	c := d.client
+	d.mu.Unlock()
+	if c != nil && !c.View().Live() {
+		_ = c.Do(skydive.Order{Do: "end"})
+	}
 }
 
 // config is a session as the user's choices have it, and whether the
@@ -282,6 +314,9 @@ func (d *skydiveDesk) do(host skydiver, a skydiveAsk) error {
 	c := d.session()
 	o := skydive.Order{Do: a.Do, On: a.On}
 	switch a.Do {
+	case "ahead": // words are being typed
+		d.ahead(s)
+		return nil
 	case "show":
 		host.ShowSkydive()
 		return nil
@@ -392,6 +427,8 @@ func (d *skydiveDesk) choose(host skydiver, p settings.SkydivePrefs) error {
 		if p.Display != was.Display {
 			_ = c.Do(skydive.Order{Do: "display", ID: p.Display})
 		}
+	} else if p != was {
+		d.unasked()
 	}
 	c.Touch()
 	return nil
@@ -454,6 +491,11 @@ type skydiveJSON struct {
 	ReadsPictures bool `json:"readsPictures,omitempty"`
 	// Accounts are the ChatGPT accounts a session can be opened on.
 	Accounts []skydiveAccount `json:"accounts,omitempty"`
+	// Kept: there is something remembered of earlier sessions. WordsOff:
+	// the gateway keeps no request's words (gateway.HidesRequestText),
+	// these among them.
+	Kept     bool `json:"kept,omitempty"`
+	WordsOff bool `json:"wordsOff,omitempty"`
 }
 
 // skydiveAccount is one of them. ID is what SkydivePrefs.Account keeps;
@@ -521,7 +563,7 @@ func (d *skydiveDesk) state(v skydive.View) skydiveJSON {
 	reads := name != "" && !s.RedactImagesOff && readerNow() != ""
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return skydiveJSON{Available: true, On: s.Skydive, Shown: d.shown, Shortcut: d.bound, Taken: d.taken, Prefs: &s.SkydivePrefs, ByName: name, ReadsPictures: reads, View: &v, Accounts: accounts}
+	return skydiveJSON{Available: true, On: s.Skydive, Shown: d.shown, Shortcut: d.bound, Taken: d.taken, Prefs: &s.SkydivePrefs, ByName: name, ReadsPictures: reads, View: &v, Accounts: accounts, Kept: memory.Kept(), WordsOff: gateway.HidesRequestText()}
 }
 
 // here is the app behind the page's windows, or nil where Skydive doesn't
@@ -615,6 +657,10 @@ func (d *skydiveDesk) routes(mux *http.ServeMux, w Windows) {
 			p.Folder = dir
 		}
 		return d.choose(host, p)
+	}))
+	mux.HandleFunc("POST /api/skydive/forget", ask(func(skydiver, []byte) error {
+		defer d.unasked()
+		return memory.Forget()
 	}))
 	mux.HandleFunc("POST /api/skydive/do", ask(func(host skydiver, body []byte) error {
 		var in skydiveAsk

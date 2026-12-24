@@ -21,8 +21,10 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/artifact"
+	"github.com/yetone/magpie/internal/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -95,6 +97,11 @@ func isRealtimeVoiceModelID(id string) bool {
 	low := strings.ToLower(strings.TrimSpace(id))
 	return strings.Contains(low, "realtime")
 }
+
+// callNoTalk are realtime models that are none to talk with: they transcribe,
+// read aloud or translate what they are given (gpt-realtime-whisper,
+// qwen3-tts-flash-realtime, scribe-v2-realtime).
+var callNoTalk = lazyre.New(`(?i)whisper|transcri|translat|scribe|paraformer|gummy|cosyvoice|(^|[^a-z])(asr|tts|stt)($|[^a-z])`)
 
 func isGeminiLiveModelID(id string) bool {
 	low := strings.ToLower(strings.TrimSpace(id))
@@ -196,13 +203,17 @@ func (rs *realtimeSession) liveCounted() {
 }
 
 // callRealtimeTarget is the model a call's voice goes to: the one asked
-// for when it is a realtime one, or the first the user has, that is on and
-// that the caller may use. Nil when there is none.
+// for when it is a realtime one, or the first the user has that talks
+// (callNoTalk), that its vendor still serves (provider.ModelEnded), that is
+// on and that the caller may use. Nil when there is none.
 func callRealtimeTarget(r *http.Request, requested string) *realtimeCallTarget {
 	in := sampleInner(r, nil)
 	who, held := keyHolds(in)
+	// a session is dialled here, past the chain that keeps an agent from
+	// the providers kept to others (agentHeld)
+	barred := barredFor(heldAs(in))
 	of := func(p provider.Provider, model string) *realtimeCallTarget {
-		if !p.On() || p.DecideOnly() {
+		if !p.On() || p.DecideOnly() || slices.Contains(barred, p.ID) {
 			return nil
 		}
 		t := &realtimeCallTarget{Provider: p, Model: model, Display: p.ID + "/" + model}
@@ -241,7 +252,7 @@ func callRealtimeTarget(r *http.Request, requested string) *realtimeCallTarget {
 	for _, p := range provider.All() {
 		for _, live := range []bool{false, true} {
 			for _, m := range p.Models {
-				if isGeminiLiveModelID(m) != live {
+				if isGeminiLiveModelID(m) != live || p.ModelEnded(m) || callNoTalk.MatchString(m) {
 					continue
 				}
 				if t := of(p, m); t != nil {
@@ -504,7 +515,8 @@ func (s *Server) artifactCallWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	up, code, err := s.callUpstream(ctx, r, target)
+	var heldBack atomic.Bool // by the masking's rules, or a key's
+	up, code, err := s.callUpstream(context.WithValue(ctx, realtimeHeldBack{}, &heldBack), r, target)
 	if err != nil {
 		// why is in Usage and the log: a vendor's words can name the account
 		errCode := "upstream_error"
@@ -543,17 +555,28 @@ func (s *Server) artifactCallWS(w http.ResponseWriter, r *http.Request) {
 	go func() { ended <- b.fromShell() }()
 	go func() { ended <- b.fromModel() }()
 	go func() { ended <- b.watch(r) }()
+	left := 2
 	err = <-ended
-	if websocket.CloseStatus(err) == websocket.StatusPolicyViolation {
-		// held back by the masking's rules or a key's: which is in the log
+	if errors.Is(err, errCallUnsent) { // the model's side says how it ended
+		err = <-ended
+		left--
+	}
+	var gone callModelGone
+	switch code := websocket.CloseStatus(err); {
+	case heldBack.Load():
+		// which rule held it is in the log
 		_ = b.sendClient(map[string]any{"type": "error", "code": "not_granted", "message": "Magpie ended the call: something in it may not be sent"})
+	case !errors.As(err, &gone) || gone.told || code == websocket.StatusNormalClosure || code == websocket.StatusGoingAway:
+	default:
+		_ = b.sendClient(map[string]any{"type": "error", "code": "upstream_error", "message": "the voice model ended the call; Magpie's Usage says why"})
 	}
 	_ = client.Close(websocket.StatusNormalClosure, "call ended")
 	_ = up.Close(websocket.StatusNormalClosure, "call ended")
 	// nothing of the call runs on once its socket is over
 	cancel()
-	<-ended
-	<-ended
+	for ; left > 0; left-- {
+		<-ended
+	}
 }
 
 // callDeclared: the call's page is still there and the version that
@@ -634,6 +657,18 @@ func (p *callPace) allow(most int) bool {
 }
 
 var errCallOver = errors.New("the call is over")
+
+// errCallUnsent is an event the model's side takes no more.
+var errCallUnsent = errors.New("the voice model takes no more")
+
+// callModelGone is the model's side ended, by its own reader's word.
+type callModelGone struct {
+	err  error
+	told bool // the last it said was an error, which the shell has
+}
+
+func (g callModelGone) Error() string { return g.err.Error() }
+func (g callModelGone) Unwrap() error { return g.err }
 
 // watch ends the session once its call is ended, its page is gone or its
 // viewer is no longer one.
@@ -739,8 +774,8 @@ func (b *callBridge) fromShell() error {
 			events = b.geminiEvents(&m)
 		}
 		for _, ev := range events {
-			if err := b.sendUp(ev); err != nil {
-				return err
+			if b.sendUp(ev) != nil {
+				return errCallUnsent
 			}
 		}
 	}
@@ -1001,6 +1036,17 @@ func buildGeminiLiveSetup(cs *callSession, target *realtimeCallTarget) map[strin
 	return map[string]any{"setup": setup}
 }
 
+// callVendorError is what the shell is told of a vendor's error. Its words
+// can name the account, so they stay in Usage and the log; its code says
+// enough to act on.
+func callVendorError(e gjson.Result) string {
+	msg := "the voice model answered with an error"
+	if code := cmpOr(e.Get("code").String(), e.Get("type").String()); sampleToolName.MatchString(code) {
+		msg += " (" + code + ")"
+	}
+	return msg
+}
+
 func emitWords(sendClient func(map[string]any) error, delta string) {
 	for _, w := range strings.Fields(delta) {
 		_ = sendClient(map[string]any{"type": "word", "word": w})
@@ -1011,15 +1057,17 @@ func emitWords(sendClient func(map[string]any) error, delta string) {
 func (b *callBridge) fromModel() error {
 	sendClient := b.sendClient
 	var replyBuf strings.Builder
+	told := false
 	for {
 		_, raw, err := b.up.Read(b.ctx)
 		if err != nil {
-			return err
+			return callModelGone{err, told}
 		}
 		var ev map[string]any
 		if json.Unmarshal(raw, &ev) != nil {
 			continue
 		}
+		told = ev["type"] == "error"
 
 		if b.target.Protocol == callProtoGeminiLive {
 			if sc, ok := ev["serverContent"].(map[string]any); ok {
@@ -1122,17 +1170,14 @@ func (b *callBridge) fromModel() error {
 				_ = sendClient(map[string]any{"type": "reply", "text": final})
 			}
 			replyBuf.Reset()
+			if gjson.GetBytes(raw, "response.status").String() == "failed" {
+				// out of credit, say: no error event comes with it
+				_ = sendClient(map[string]any{"type": "error", "code": "upstream_error", "unanswered": true,
+					"message": callVendorError(gjson.GetBytes(raw, "response.status_details.error"))})
+			}
 			_ = sendClient(map[string]any{"type": "state", "state": "listening"})
 		case "error":
-			// the vendor's words can name the account, so they stay in Usage
-			// and the log; its code says enough to act on
-			msg := "the voice model answered with an error"
-			if eo, ok := ev["error"].(map[string]any); ok {
-				if code, _ := eo["code"].(string); sampleToolName.MatchString(code) {
-					msg += " (" + code + ")"
-				}
-			}
-			_ = sendClient(map[string]any{"type": "error", "code": "upstream_error", "message": msg})
+			_ = sendClient(map[string]any{"type": "error", "code": "upstream_error", "message": callVendorError(gjson.GetBytes(raw, "error"))})
 		}
 	}
 }

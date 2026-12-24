@@ -711,6 +711,9 @@ type providerJSON struct {
 	// the accounts and keys an agent may be set to, when there are two or
 	// more to choose from
 	AgentChoices []agentChoiceJSON `json:"agentChoices,omitempty"`
+	// the agents that alone may use it, every one when none (CyberCaius on
+	// Discord)
+	OnlyAgents []string `json:"onlyAgents,omitempty"`
 
 	// what it charges against the official price, 0 for that (#819)
 	PriceRate float64     `json:"priceRate,omitempty"`
@@ -825,6 +828,8 @@ type budgetJSON struct {
 	Reset   time.Time `json:"reset"`
 	Held    bool      `json:"held,omitempty"`
 	Unknown bool      `json:"unknown,omitempty"`
+	// UnreadFile is as provider.KeySpend's
+	UnreadFile *provider.UnreadFile `json:"unreadFile,omitempty"`
 }
 
 type moveJSON struct {
@@ -1578,7 +1583,7 @@ func providerInfoIn(p provider.Provider, ls provider.Listing, agents []agentUse,
 	if p.AutoSwitch && p.ID == "agy-cli" {
 		out.AgyWait = provider.AgyWaiting()
 	}
-	out.AgentChoices = agentChoicesOf(p)
+	out.AgentChoices, out.OnlyAgents = agentChoicesOf(p), p.OnlyAgents
 	if p.Account != nil {
 		for _, r := range p.AccountRefs() {
 			if s := provider.SeatNameOf(p.ID, r); s != "" {
@@ -1711,8 +1716,8 @@ func providerInfoIn(p provider.Provider, ls provider.Listing, agents []agentUse,
 			continue
 		}
 		start, reset := sc.Window(time.Now())
-		ks := &provider.KeySpend{SpendCap: sc, Spent: usage.KeySpent(k.ID, start)}
-		ks.Held = ks.Spent >= sc.USD
+		spent, err := usage.KeySpent(k.ID, start, reset)
+		ks := &provider.KeySpend{SpendCap: sc, Spent: spent, Held: err != nil || spent >= sc.USD, Unknown: err != nil, UnreadFile: usage.UnreadFileOf(err)}
 		if !reset.IsZero() {
 			ks.Reset = &reset
 		}
@@ -1722,11 +1727,11 @@ func providerInfoIn(p provider.Provider, ls provider.Listing, agents []agentUse,
 	// provider at them by the same count, gateway.budgetHeld)
 	for _, b := range p.BudgetsOn() {
 		start, reset := b.Window(time.Now())
-		use, ok := usage.ProviderUsed(p.ID, start)
-		j := budgetJSON{SpendCap: b, Spent: use.USD, Reset: reset, Held: !ok || use.USD >= b.USD, Unknown: !ok}
+		use, err := usage.ProviderUsed(p.ID, start, reset)
+		j := budgetJSON{SpendCap: b, Spent: use.USD, Reset: reset, Held: err != nil || use.USD >= b.USD, Unknown: err != nil, UnreadFile: usage.UnreadFileOf(err)}
 		if b.IsTokens() {
 			j.Spent, j.Used = 0, use.Tokens(b.CacheReads)
-			j.Held = !ok || j.Used >= b.Tokens
+			j.Held = err != nil || j.Used >= b.Tokens
 		}
 		out.Budgets = append(out.Budgets, j)
 	}
@@ -3122,6 +3127,9 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			// Agent, for agentaccount: the agent Account is set for, ""
 			// for every one (nb5p on Discord)
 			Agent string `json:"agent"`
+			// Agents, for onlyagents: the agents the provider is kept to,
+			// none for every one
+			Agents []string `json:"agents"`
 			// AllKeys, for key: every key the provider holds, one a line,
 			// for Copy all keys (provider.AllKeys)
 			AllKeys bool `json:"allKeys"`
@@ -3933,6 +3941,7 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 					in.AccountWeights, in.AccountWeightTenths = old.AccountWeights, old.AccountWeightTenths
 					in.AccountNames = old.AccountNames     // with accountname
 					in.AgentAccounts = old.AgentAccounts   // with agentaccount
+					in.OnlyAgents = old.OnlyAgents         // with onlyagents
 					in.KeySpendCaps = old.KeySpendCaps     // with keyspendcap
 					in.Budgets = old.Budgets               // with budget
 					in.KeyOwnBalances = old.KeyOwnBalances // with keyownbalance
@@ -4334,6 +4343,12 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 		case "agentaccount":
 			// the account or key Agent uses alone, "" for every one
 			if err := provider.SetAgentAccount(in.ID, usage.AgentOf(req.Agent), req.Account); err != nil {
+				fail(rw, err)
+				return
+			}
+		case "onlyagents":
+			// the agents that alone may use it, none for every one
+			if err := provider.SetOnlyAgents(in.ID, req.Agents); err != nil {
 				fail(rw, err)
 				return
 			}

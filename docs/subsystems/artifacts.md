@@ -424,7 +424,15 @@ Declaring:
   (`callTurn`, `callToolsOK`). The history sent is the newest
   `artifactSampleText` of text and two frames, cut at whole turns. A page
   keeps `artifactCallPageSess` calls; its oldest ends for one more, never
-  another page's.
+  another page's. A reply that can't be spoken still answers with its text,
+  and `speechError` (code and message) says why: no text-to-speech model, or
+  what the vendor or magpie answered (`callVoice`). An opening the model
+  didn't answer is `replyError`; sound that can't be transcribed fails the
+  turn with the reason. `callTrouble` in `shell.js` tells the page each time
+  (`onError`) and the viewer over the bar, once for each reason, and a sound
+  the browser won't play the same way. Of a voice OpenAI has ended the viewer
+  reads what to do about it, in their language (`callSaid`); the page is told
+  the whole reason.
 - Native desktop bridge (`desktop`): `POST /a/<ref>/_api/desktop` and
   `GET /a/<ref>/_api/desktop/events` (SSE, shell-token-only) implement the
   `claude.use("desktop")` surface (`fs`, `os`, `shell`, `window`,
@@ -1842,7 +1850,9 @@ usemagpie.ai, so its visitors use it together
     JPEG frame streaming (1 fps deduplicated), `holdTurn`/`endTurn` VAD toggling,
     text and barge-in into the events of OpenAI/Qwen/OpenRouter Realtime
     or Gemini Live `BidiGenerateContent`; a call with no such model is
-    `mode: "pipeline"`.
+    `mode: "pipeline"`. One OpenAI has ended is passed over from its last
+    day (`ModelEnded`), but never when the page named it.
+    `TestCallVoicePassesOverAnEndedModel`.
   - It dials no provider itself. `callUpstream` opens the session at this
     gateway's own `/v1/realtime`, in process, so a page's voice is
     [a Realtime session](gateway-routing.md#a-realtime-session) like any
@@ -1877,7 +1887,8 @@ usemagpie.ai, so its visitors use it together
     (`TestCallVoiceErrorNamesNoAccount`).
   - When the socket closes before the call ends (a refusal, the hour, a lost
     connection), the call goes on in typed turns, `POST /call`, and the page
-    gets `switch` with `mode: "pipeline"`. `stopCallMic` lets the microphone
+    gets `switch` with `mode: "pipeline"`, and why (`code`, `message`). So it
+    does when the socket was never let in. `stopCallMic` lets the microphone
     go, since nothing hears it then, one allowed too late included. What was
     typed or noted over the socket and not answered yet (`callSess.asked`) is
     asked there again, in order, with the last frame shared
@@ -1892,6 +1903,20 @@ usemagpie.ai, so its visitors use it together
       the provider's budget (`TestCallVoiceGoesOnInTurns`).
 
     The spoken part of the call, and its history, aren't carried over.
+  - A viewer who isn't heard reads why over the bar, and the bar goes on
+    saying so (`callDeaf`): the voice that went or never came, or the
+    microphone (refused by the browser, missing, in use, unplugged), which the
+    page is told of in `onError` while the model's voice goes on. Unmute tries
+    the microphone again, and once it opens the bar is as before. The
+    viewer's own "Don't allow" is no fault, and says nothing. The vendor's own
+    errors go to the page alone, unless one was its last word or cost an
+    answer (`unanswered`).
+  - The server tells who ended it: `not_granted` only when Magpie held a
+    frame back (`realtimeSession.heldBack`), since a vendor closes with 1008
+    too; a vendor's own end, when it said no error first, points to Usage
+    (`TestCallVoiceSaysWhoEndedIt`). A `response.done` that failed comes with
+    no error event, so its code is sent as one (`callVendorError`,
+    `TestCallVoiceSaysAReplyFailed`).
 - **Runtime Edge APIs, `artifact_repl` & Real-Visit Telemetry
   (`internal/artifact/runtime.js`, `shell.js`, `comments_watch.go`,
   `internal/gateway/artifacts_{self,pagemcp_artifact,telemetry,repl_mcp,check_mcp}.go`)**:

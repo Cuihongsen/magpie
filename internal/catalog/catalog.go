@@ -217,6 +217,9 @@ type Model struct {
 	// their groups of one kind (provider.KindGroup), never offered to
 	// agents as a model to talk to (#5339, XYenon on Discord).
 	Serves string `json:",omitempty"`
+	// Ends is the last day (2006-01-02) its vendor's list gives the model
+	// (OpenAI's shutdown_date): the day it stops being served.
+	Ends string `json:",omitempty"`
 	// Decides marks a decision model another magpie explicitly lists,
 	// including models whose ids don't name Jev.
 	Decides bool `json:",omitempty"`
@@ -930,6 +933,7 @@ func syncLock(ctx context.Context, onlyIfMissing bool) error {
 	// bytes again are only dated now: a Claude account's list asks for a
 	// fetch every 45 minutes (Asked), and each one forgot the parsed
 	// catalog and rewrote every agent's list for nothing changed.
+	keepDropped(probe, b) // before the catalog that has them is gone
 	changed, err := keepFetched(CachePath(), b)
 	if err != nil {
 		return err
@@ -1380,32 +1384,59 @@ func madeByOf(all map[string]mdProvider, at int, b string) *madeBy {
 // $0.30/$1.20, DeepSeek's own price is $0.15/$0.60 (bestony on Discord: a
 // Command Code call costed at the model's official price), and Meta's
 // muse-spark-1.2 and Sakana's fugu-ultra, which no maker preset lists, are
-// priced too. False when no provider lists it as its own, or none of
-// those prices it.
+// priced too. An id its maker sold and lists no more is at what the maker
+// last charged for it (MakerLastPriced). False when no provider is known to
+// have listed it as its own, or none of those prices it.
 func MakerPriced(prefer []string, id string) (Price, bool) {
-	all, at := loadGen()
-	return pricedOnce(at, 'm', prefer, id, func() (Price, bool) { return makerPriced(all, at, prefer, id) })
+	if pr, ok := MakerPricedNow(prefer, id); ok {
+		return pr, true
+	}
+	return MakerLastPriced(prefer, id)
 }
 
-func makerPriced(all map[string]mdProvider, at int, prefer []string, id string) (Price, bool) {
+// MakerPricedNow is MakerPriced for a model its maker lists now.
+func MakerPricedNow(prefer []string, id string) (Price, bool) {
+	all, at := loadGen()
+	return pricedOnce(at, 'm', prefer, id, func() (Price, bool) { return makerPriced(all, at, prefer, id, false) })
+}
+
+// MakerLastPriced is MakerPriced for one it lists no more, at what it last
+// charged for that very id (maker_kept.go). A caller that knows who serves
+// the model asks what that one lists it at first.
+func MakerLastPriced(prefer []string, id string) (Price, bool) {
+	all, at := loadGen()
+	return pricedOnce(at, 'k', prefer, id, func() (Price, bool) { return makerPriced(all, at, prefer, id, true) })
+}
+
+// makerPriced is MakerPricedNow, or MakerLastPriced with last.
+func makerPriced(all map[string]mdProvider, at int, prefer []string, id string, last bool) (Price, bool) {
 	b := bareID(id)
 	if r, ok := unprofiled(b); ok {
 		b = r
 	}
-	x := madeByOf(all, at, b)
-	if x == nil {
-		return Price{}, false
-	}
-	var asked []string
-	for _, pid := range prefer {
-		if slices.ContainsFunc(x.makers, func(mk string) bool { return ownAPI(pid, mk) }) {
-			asked = append(asked, pid)
+	if x := madeByOf(all, at, b); x != nil && !last {
+		var asked []string
+		for _, pid := range prefer {
+			if slices.ContainsFunc(x.makers, func(mk string) bool { return ownAPI(pid, mk) }) {
+				asked = append(asked, pid)
+			}
+		}
+		for _, pid := range append(asked, x.owners...) {
+			if pr, ok := PricedBy([]string{pid}, id); ok {
+				return pr, true
+			}
 		}
 	}
-	for _, pid := range append(asked, x.owners...) {
-		if pr, ok := PricedBy([]string{pid}, id); ok {
-			return pr, true
-		}
+	// one its maker sold is itself, not a rename of another
+	if pr, now, ok := keptPriced(all, at, prefer, bareID(id)); ok {
+		return pr, now != last
+	}
+	// a relay's rename and a window mark are read as PricedBy reads them
+	if r, _, ok := renamed(b); ok {
+		return makerPriced(all, at, prefer, r, last)
+	}
+	if r, _ := unmarked(b); r != b && !knownModel(b) {
+		return makerPriced(all, at, prefer, r, last)
 	}
 	return Price{}, false
 }
@@ -2799,6 +2830,11 @@ func unprofiled(b string) (string, bool) {
 	return "", false
 }
 
+// Unprofiled is a Bedrock inference profile's id without its geography
+// (global.anthropic.claude-fable-5-2 is anthropic.claude-fable-5-2), and
+// whether it had one. id is lowercase, without a provider's "…/" prefix.
+func Unprofiled(id string) (string, bool) { return unprofiled(id) }
+
 // The APIs a model Serves is made for.
 const (
 	ServesEmbedding     = "embedding"
@@ -2813,12 +2849,17 @@ const (
 // bge-reranker-v2-m3, tts-1, gpt-4o-mini-tts, whisper-1,
 // gpt-4o-transcribe). Voyage AI makes embedding models alone, and names
 // them voyage-* (voyage-4, voyage-code-3), with no "embed" in the id.
+// OpenAI's gpt-live-transcribe and gpt-realtime-whisper transcribe over its
+// Realtime API alone, not in answer to a file
+// (developers.openai.com/api/docs/guides/speech-to-text): none of these.
 func ServesOf(id string) string {
 	id = strings.ToLower(id)
 	if i := strings.LastIndex(id, "/"); i >= 0 {
 		id = id[i+1:]
 	}
 	switch {
+	case strings.HasPrefix(id, "gpt-live-") || strings.HasPrefix(id, "gpt-realtime-"):
+		return ""
 	case strings.Contains(id, "rerank"):
 		return ServesRerank
 	case strings.Contains(id, "embed") || strings.HasPrefix(id, "bge-") || strings.HasPrefix(id, "voyage-"):
