@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/skydive/record"
 	"github.com/yetone/magpie/internal/skydive/turn"
 )
 
@@ -103,6 +104,12 @@ type Client struct {
 	Trace func(event, body string)
 	// Forgets says the next session won't know what was said in this one.
 	Forgets func() bool
+	// Through has magpie's own window let the pointer through, or take it
+	// again. It mustn't wait.
+	Through func(on bool)
+
+	// Record is what happened, for a report of a problem.
+	Record record.Log
 
 	every time.Duration // usageEvery, for tests
 
@@ -120,8 +127,11 @@ type Client struct {
 	words   string             // and the last it was asked for in words
 	begun   bool               // which it has worked on
 	window  Order              // the last there was to say of magpie's own window
+	through bool               // that lets the pointer through
 	rested  time.Time          // since when it has had nothing to do
 	lost    bool               // it is paused, and ChatGPT has ended it: going on begins another
+	stated  string             // the last status the record has
+	stood   string             // and the last state
 
 	closeIn, answerIn time.Duration // for tests
 }
@@ -130,6 +140,7 @@ type Client struct {
 func (c *Client) Do(o Order) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.ordered(o)
 	switch o.Do {
 	case "composer":
 		c.window = o
@@ -307,6 +318,7 @@ func (c *Client) answered() {
 			return
 		}
 		log.Println("skydive: the engine didn't answer")
+		c.Record.Add("the engine didn't answer, and is ended")
 		c.part(0)
 		if c.view.Live() {
 			c.view.State, c.view.Reason, c.view.Error = Ended, "crashed", "the engine didn't answer"
@@ -319,6 +331,7 @@ func (c *Client) answered() {
 // if it is still there after the time given.
 func (c *Client) part(within time.Duration) {
 	p, spawn := c.proc, c.Spawn
+	c.lets(false)
 	close(c.send)
 	c.proc, c.send, c.early = nil, nil, nil
 	c.done()
@@ -335,6 +348,15 @@ func (c *Client) part(within time.Duration) {
 			}
 		}
 	}()
+}
+
+// lets has magpie's window let the pointer through or take it again, with mu
+// held. Asked to once more it is told once more: it may be another window.
+func (c *Client) lets(through bool) {
+	if (through || c.through) && c.Through != nil {
+		c.Through(through)
+	}
+	c.through = through
 }
 
 // letGo has a new process let go of the keys and buttons that one which
@@ -361,8 +383,11 @@ func letGo(spawn func() (Process, error)) {
 func (c *Client) spawn() error {
 	p, err := c.Spawn()
 	if err != nil {
+		c.Record.Add("the engine didn't start%s", record.Because("", err.Error()))
 		return err
 	}
+	c.Record.Add("the engine started")
+	c.stated, c.stood = "", ""
 	p.over = make(chan struct{})
 	send := make(chan Order, 256)
 	c.proc, c.send = &p, send
@@ -391,6 +416,7 @@ func (c *Client) afresh() bool {
 	if len(early) == 0 {
 		return false
 	}
+	c.Record.Add("no picture of the screen came: once more in a new engine")
 	c.part(c.within())
 	if c.spawn() != nil {
 		return false
@@ -420,9 +446,15 @@ func (c *Client) read(p *Process) {
 	close(p.over)
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	how := ""
+	if err != nil {
+		how = record.Because("", err.Error())
+	}
+	c.Record.Add("the engine ended%s", how)
 	if c.proc != p {
 		return // closed, or another has taken its place
 	}
+	c.lets(false)
 	close(c.send)
 	c.proc, c.send = nil, nil
 	c.done()
@@ -487,8 +519,17 @@ func (c *Client) note(p *Process, n Note) {
 	if c.proc != p {
 		return
 	}
+	if n.Note == "fact" { // one goes out by the clock, so it is no sign that orders are heard
+		c.Record.Add("%s", n.Body)
+		return
+	}
+	if n.Note == "through" { // nor is this
+		c.lets(n.On)
+		return
+	}
 	c.heard++
 	v := &c.view
+	c.noted(n)
 	switch n.Note {
 	case "status":
 		v.Displays, v.Grants = n.Displays, n.Grants
@@ -564,6 +605,7 @@ func (c *Client) note(p *Process, n Note) {
 func (c *Client) offer(ctx context.Context, p *Process, body string) {
 	r := c.Offer(ctx, body)
 	c.mu.Lock()
+	c.Record.Add("the gateway answered HTTP %d", r.Status)
 	if ctx.Err() != nil || c.proc != p {
 		c.mu.Unlock()
 		return

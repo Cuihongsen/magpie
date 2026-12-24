@@ -760,7 +760,7 @@ var sealedWalk = inputItems
 // mayBeAgentMessage says raw, an input item, holds agent_message as it is
 // or a \u escape that could write one of its characters (mayEscapeASCII).
 func mayBeAgentMessage(raw []byte) bool {
-	return bytes.Contains(raw, agentMessageBytes) || mayEscapeASCII(raw)
+	return bodyHasBytes(raw, agentMessageBytes) || mayEscapeASCII(raw)
 }
 
 var agentMessageBytes = []byte("agent_message")
@@ -2015,7 +2015,8 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 		call.Fallback = strings.TrimSuffix(call.Fallback, "; ")
 	}
 	call.TTFT, call.FirstText = first.ms()
-	uu.add(sniff.usage())
+	// the ChatGPT backend's own reply: no plugin's marks to believe
+	uu.add(sniff.usage().saidBy(provider.Provider{ID: "openai"}))
 	call.FirstReasoning = first.reasonedFrom(start, nt.sentAt(began), uu.Reasoning)
 	call.ReasoningHidden = first.hidesReasoning(provider.Responses, uu.Reasoning)
 	uu.Tier = servedTierAt(provider.HostOf(base), uu.Tier)

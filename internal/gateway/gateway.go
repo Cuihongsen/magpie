@@ -1176,7 +1176,11 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		}
 	})
 	defer stopLimits()
-	// what it starts beside the server ends before it returns (loops.go)
+	// what it starts beside the server ends before it returns (loops.go),
+	// and what waits to be written is written, a server that fails while
+	// ctx goes on included: ctx ends for all of it then too (ended)
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	var bg loops
 	freshCtx, stopFresh := context.WithCancel(ctx)
 	defer stopFresh()
@@ -1376,17 +1380,21 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		StopHub()
 		CloseAllReplSessions()
 	}()
+	// ended waits for the drain and what it writes, then for every loop
+	// started beside the server, once ctx has ended: none writes into the
+	// config folder once this returns
+	ended := func() {
+		s.unread.stop()
+		<-drained
+		if still := endLoops(&bg, &work); len(still) > 0 {
+			log.Printf("gateway: ending with %s still running %s after its end", strings.Join(still, ", "), loopsEndFor)
+		}
+	}
 	for {
 		err := srv.Serve(ln)
 		// or stopAccepting closed it: what this one took finishes once ctx ends
 		if err == nil || errors.Is(err, http.ErrServerClosed) || s.notAccepting.Load() {
-			s.unread.stop()
-			<-drained
-			// ctx has ended, and with it every loop started beside the
-			// server: none writes into the config folder once this returns
-			if still := endLoops(&bg, &work); len(still) > 0 {
-				log.Printf("gateway: ending with %s still running %s after its end", strings.Join(still, ", "), loopsEndFor)
-			}
+			ended()
 			return nil
 		}
 		// Relisten closed it to move the gateway: serve the one it opened
@@ -1394,6 +1402,13 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		next := s.ln
 		s.lnMu.Unlock()
 		if next == ln {
+			// The server failed. Returning at once left its drain, and the
+			// saves in it, to begin whenever the caller's ctx ended, with
+			// no one waiting for them: `magpie serve` exited without the
+			// last seconds of what was sent, and the window's next gateway
+			// could start beside a drain that ends the hub's servers.
+			stop()
+			ended()
 			return err
 		}
 		ln = next
@@ -8566,8 +8581,9 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	// What a plugin estimated (Usage.Estimated, plugins#1615) went to the
 	// client with the reply; from here on the try's usage is what its
 	// vendor counted alone, for the ledger, prices, routing and every other
-	// reader of call.Usage
-	defer func() { call.Usage = call.Usage.real() }()
+	// reader of call.Usage. Only a plugin and another magpie are believed
+	// that a count is one (usage_marks.go)
+	defer func() { call.Usage = call.Usage.saidBy(p).real() }()
 	// Normalize for the actual destination, separately on each fallback.
 	// A call naming no function, and its answer, go to nobody
 	// (nameless_calls.go, #7565), relayed or translated.
@@ -9542,6 +9558,16 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		if o, ua := h.Get("originator"), h.Get("User-Agent"); provider.CodexOwnClient(o, ua) {
 			req.Header.Set("originator", o)
 			req.Header.Set("User-Agent", ua)
+		}
+	}
+	if p.Account != nil && p.Account.Agent == provider.ChatGPTAPIID && codexTurnHeaders(in) {
+		// OpenAI's API gets none of Codex's headers but the two signing
+		// names the conversation in: a subagent's thread is its own there
+		// too, not its parent's (provider.sessionHeaders)
+		for _, k := range []string{"Session-Id", "Thread-Id"} {
+			if v := in.Get(k); v != "" {
+				req.Header.Set(k, v)
+			}
 		}
 	}
 	if p.IsPlugin() {
@@ -11301,7 +11327,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	var heldBody []byte
 	// a message_start that counts no prompt tells the request's estimate
 	// (start_usage.go): Grok Build reads the prompt from it alone
-	fill := startFillFor(proto, sse && gather == nil, body)
+	fill := startFillFor(r, proto, sse && gather == nil, body)
 	write := func(b []byte) (int, error) {
 		if wholeHold {
 			if len(heldBody)+len(b) <= 8<<20 {
@@ -13880,6 +13906,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 	u.add(res2.Usage)
 	u.add(Usage{Served: res2.Model})
 	res2.Usage.searches = max(res2.Usage.searches, u.searches)
+	request.toldTo(r, p)
 	out := renderUsage(from, res2, request, u)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
@@ -14453,9 +14480,9 @@ func makeEncoder(proto provider.Protocol, w *sseWriter, r *Request) streamEncode
 	model := r.Model
 	switch proto {
 	case provider.Chat:
-		return &chatEncoder{w: w, model: model, named: r.Namespaced}
+		return &chatEncoder{w: w, model: model, named: r.Namespaced, marked: r.marked}
 	case provider.Responses:
-		return &responsesEncoder{w: w, model: model, named: r.Namespaced}
+		return &responsesEncoder{w: w, model: model, named: r.Namespaced, marked: r.marked}
 	case provider.Gemini:
 		return &geminiEncoder{w: w, model: model, opened: time.Now()}
 	}
@@ -14477,6 +14504,7 @@ func render(proto provider.Protocol, res Result, r *Request) []byte {
 	}
 	res = freeResult(res, r.Free)
 	res = unfencedResult(res, r)
+	res.Usage.marked = r.marked
 	switch proto {
 	case provider.Chat:
 		return renderChat(res, model, r.Namespaced)
@@ -14677,7 +14705,11 @@ func rewriteModelAndThinkingOffHeldCut(body []byte, model string, cuts modelCuts
 						vs := ke + 1
 						ve := len(out) - 1 - lead
 						shifted = append(shifted, memberSpan{k0: ks, k1: ke, v0: vs, v1: ve})
-						return out, holdBodyScoped(out, &heldLong{n: len(out), valid: true, members: shifted})
+						end := len(b) - 1
+						seen := seenAfter(body, out,
+							bodyEdit{at: idx, old: len(val), now: len(name)},
+							bodyEdit{at: end, old: len(body) - end, now: len(out) - end - len(name) + len(val)})
+						return out, holdBodyScoped(out, &heldLong{n: len(out), valid: true, members: shifted, seen: seen})
 					}
 				}
 			}
@@ -14747,7 +14779,8 @@ func rewriteModelWithLong(body []byte, model string, keepLong bool, cuts modelCu
 					out = append(out, body[idx+len(val):]...)
 					if keepLong {
 						shifted := shiftMembers(oldMembers, m.v0, len(val), len(name))
-						return out, &heldLong{n: len(out), valid: true, members: shifted}
+						seen := seenAfter(body, out, bodyEdit{at: idx, old: len(val), now: len(name)})
+						return out, &heldLong{n: len(out), valid: true, members: shifted, seen: seen}
 					}
 					return out, nil
 				}

@@ -85,6 +85,7 @@ type skydiveDesk struct {
 	available bool
 	make      func() *skydive.Client
 	most      func(skydive.View, bool) time.Duration // skydiveIdle
+	saves     func() string                          // downloads
 
 	mu     sync.Mutex
 	client *skydive.Client
@@ -100,7 +101,7 @@ type skydiveDesk struct {
 }
 
 func newSkydiveDesk(available bool, make func() *skydive.Client) *skydiveDesk {
-	return &skydiveDesk{available: available, make: make, most: skydiveIdle}
+	return &skydiveDesk{available: available, make: make, most: skydiveIdle, saves: downloads}
 }
 
 // theSkydive is the app's.
@@ -113,6 +114,7 @@ func (d *skydiveDesk) session() *skydive.Client {
 	if d.client == nil {
 		d.client = d.make()
 		d.client.Forgets = func() bool { return !gateway.SkydiveRemembers() }
+		d.client.Through = skydiveThrough
 		if !d.closed {
 			ctx, stop := context.WithCancel(context.Background())
 			d.stop = stop
@@ -441,6 +443,10 @@ func (d *skydiveDesk) choose(host skydiver, p settings.SkydivePrefs) error {
 	return nil
 }
 
+// skydiveThrough has the Skydive window let the pointer through to what is
+// under it, or take it again; the Mac app sets it.
+var skydiveThrough = func(on bool) {}
+
 // skydiveKeyHeld says the system itself uses the shortcut; the Mac app sets
 // it.
 var skydiveKeyHeld = func(string) bool { return false }
@@ -681,6 +687,7 @@ func (d *skydiveDesk) routes(mux *http.ServeMux, w Windows) {
 		defer d.unasked()
 		return memory.Forget()
 	}))
+	d.reportRoute(mux, w)
 	mux.HandleFunc("POST /api/skydive/do", ask(func(host skydiver, body []byte) error {
 		var in skydiveAsk
 		if err := json.Unmarshal(body, &in); err != nil {

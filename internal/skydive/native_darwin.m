@@ -1043,6 +1043,16 @@ int sdOverWindow(double x, double y, const uint32_t *ids, int n) {
 	return over;
 }
 
+// The window a click at x, y goes to, any app's, or 0. One that lets the
+// mouse through is passed over, and so is what is transparent of one.
+uint32_t sdWindowAt(double x, double y) {
+	@autoreleasepool {
+		CGFloat h = CGDisplayBounds(CGMainDisplayID()).size.height;
+		NSInteger n = [NSWindow windowNumberAtPoint:NSMakePoint(x, h - y) belowWindowWithWindowNumber:0];
+		return n > 0 ? (uint32_t)n : 0;
+	}
+}
+
 #pragma mark pointer and keyboard
 
 static CGEventSourceRef source(void) {
@@ -1182,9 +1192,10 @@ int sdKeyFor(uint32_t ch, int *shift) {
 }
 
 // while text is typed no input method composes with it: the keyboard is
-// the plain one, and the user's own is put back after
-void sdPlainKeyboard(int on) {
+// the plain one, and the user's own is put back after; whether it was switched
+int sdPlainKeyboard(int on) {
 	static TISInputSourceRef was;
+	__block int did = 0;
 	onMain(^{
 		if (on) {
 			if (was) return;
@@ -1195,15 +1206,19 @@ void sdPlainKeyboard(int on) {
 				return;
 			}
 			TISInputSourceRef plain = TISCopyCurrentASCIICapableKeyboardLayoutInputSource();
-			if (plain && TISSelectInputSource(plain) == noErr) was = now;
-			else CFRelease(now);
+			if (plain && TISSelectInputSource(plain) == noErr) {
+				was = now;
+				did = 1;
+			} else CFRelease(now);
 			if (plain) CFRelease(plain);
 		} else if (was) {
 			TISSelectInputSource(was);
 			CFRelease(was);
 			was = NULL;
+			did = 1;
 		}
 	});
+	return did;
 }
 
 #pragma mark drawings

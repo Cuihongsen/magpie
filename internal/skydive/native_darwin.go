@@ -14,10 +14,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
-	"unicode/utf16"
 	"unsafe"
 )
 
@@ -210,43 +210,16 @@ func (m *mac) Key(k Key, down bool, mods Mod) error {
 	return nil
 }
 
-// Type types text a few characters an event; a new line and a tab are
-// their keys, which is what an app looks for.
 func (m *mac) Type(text string) error {
-	C.sdPlainKeyboard(1)
-	defer C.sdPlainKeyboard(0)
-	var run []uint16
-	flush := func() {
-		for len(run) > 0 {
-			n := min(len(run), 16)
-			if n < len(run) && utf16.IsSurrogate(rune(run[n-1])) && run[n-1] < 0xDC00 {
-				n-- // a pair stays together
-			}
-			C.sdType((*C.uint16_t)(unsafe.Pointer(&run[0])), C.int(n))
-			run = run[n:]
-			time.Sleep(4 * time.Millisecond)
+	typeText(text, func(on bool) bool { return C.sdPlainKeyboard(flag(on)) != 0 }, func(k keystroke) {
+		if k.key != "" {
+			code := C.uint16_t(namedKeys[k.key])
+			C.sdKey(code, 1, 0, 0)
+			C.sdKey(code, 0, 0, 0)
+		} else {
+			C.sdType((*C.uint16_t)(unsafe.Pointer(&k.text[0])), C.int(len(k.text)))
 		}
-		run = nil
-	}
-	for _, r := range text {
-		code := uint16(0)
-		switch r {
-		case '\r':
-			continue
-		case '\n':
-			code = namedKeys["return"]
-		case '\t':
-			code = namedKeys["tab"]
-		default:
-			run = utf16.AppendRune(run, r)
-			continue
-		}
-		flush()
-		C.sdKey(C.uint16_t(code), 1, 0, 0)
-		C.sdKey(C.uint16_t(code), 0, 0, 0)
-		time.Sleep(4 * time.Millisecond)
-	}
-	flush()
+	}, time.Sleep)
 	return nil
 }
 
@@ -384,6 +357,12 @@ func (m *mac) LetGo()          { C.sdLetGo() }
 func (m *mac) Over(x, y float64, ids []uint32) bool {
 	p, n := windowIDs(ids)
 	return C.sdOverWindow(C.double(x), C.double(y), p, n) != 0
+}
+func (m *mac) Under(x, y float64, ids []uint32) bool {
+	if at := uint32(C.sdWindowAt(C.double(x), C.double(y))); at != 0 {
+		return slices.Contains(ids, at)
+	}
+	return m.Over(x, y, ids) // it isn't known
 }
 
 // runApp runs the main thread's loop, which the overlay and the keyboard's

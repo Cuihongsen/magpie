@@ -192,9 +192,12 @@ computer.command.results → computer.still.request → …`, till the model cal
   and the newest picture alone (`driver.ask`). So a long task costs no more a
   step than a short one, and no vendor's rule about an earlier turn is broken by
   leaving old pictures out. At most 60 lines are kept (`trim`, `TestLongTask`).
-- **Several actions in one answer** are done in order without a picture between
-  them. One that fails ends the rest, and the model is told which was
-  (`TestNotDone`).
+- **One answer has many actions**: the one tool that acts, `act`, takes a list
+  of them (`unfold`, `TestManyInOne`). They are done in order without a picture
+  between them. One that fails ends the rest, and the model is told which was
+  (`TestNotDone`). There was a tool for each action before, and the model was
+  told it could call several in an answer. gpt-6.2-sol never did, though asked
+  twice as plainly: a click and the text for it were two answers, 3 s each.
 - **Where a model points** is in the picture's pixels, or in thousandths of its
   sides for those that learned that (`GridOf`: Gemini, Qwen 3 and later, GLM-V),
   each by its maker's own documents (`TestGrid`). A model that is in neither
@@ -288,11 +291,31 @@ other is asked, and the window says to choose another.
 
 ## The user comes first
 
+- Text is typed a character an event (`keystrokes`, `TestTypedACharacterAnEvent`):
+  an app that reads its keys one by one, such as Calculator, takes the first
+  character of an event and drops the rest. With an input method on, the
+  plain keyboard is switched to for the typing, and the typing waits 50ms for
+  the app to take it up (`typeText`, `TestTypedOnceTheKeyboardIsTaken`): typed
+  at once, the first characters were lost or came twice.
 - The user's own mouse or keyboard ends the command being done and holds the
   model off for 0.8s (moved, scrolled), 1.2s (clicked) or 1.5s (typed), and
   commands decided on before that are given up (`Input`, `allowed`;
   `TestTakeover`). Input in the Skydive window doesn't count
   (`TestComposerIsNoTakeover`).
+- The Skydive window is over the other apps and left out of the model's
+  picture, so the model would press its buttons unawares, the one that says yes
+  to a review among them. Before the pointer gets to a point, presses or scrolls
+  there, `Engine.reach` asks macOS which window a click there goes to
+  (`Host.Under`, `windowNumberAtPoint`). When it is that window, note `through`
+  has the app let the pointer through it (`ignoresMouseEvents`), and nothing is
+  done until macOS answers with another window; after a second of that the
+  command fails. The window takes the pointer again as soon as the session isn't
+  at work: at the user's own input (which counts as such over the window too
+  while it lets the pointer through), a stop, a review, the end, or when the
+  model's pointer goes elsewhere. The app does so by itself when the engine is
+  gone. A window the user chose to have in the model's picture is refused
+  instead (`TestReachesUnderTheComposer`, `TestClientThrough`,
+  `TestSkydiveThrough`).
 - The model is told why a command wasn't done, as it goes on differently after
   each: `interrupted` for one that was there when the user stepped in
   (`user_input`, `review_cancelled`), `skipped` for one that came after it but
@@ -388,6 +411,44 @@ the user shows it.
   new engine gets the one order `letgo`, which lets go of every key and button
   that is down (`TestClientEngineCrashes`). macOS doesn't say who holds a key,
   so one the user holds just then comes up too.
+
+## Diagnostics
+
+The page's Advanced has Diagnostic file, whose Save writes a text file to the
+user's downloads (`internal/gui/skydive_report.go`, readable by them alone)
+for a person to read and send with a report. It has the version and the
+system, how Skydive is set, and what happened when, from two records
+(`internal/skydive/record`):
+
+- the client's (`Client.Record`): what was asked of it (that something was,
+  not what), the session's states and why, each command's kind, how it went
+  and where its time went, and every ten seconds the pictures sent, the
+  packets lost and the events that came, by type. The engine tells its lines
+  as notes `fact`. They don't count as a sign that the engine is well, as its
+  clock sends some;
+- the gateway's (`gateway.SkydiveRecord`): which of how many accounts gave the
+  session and what the others answered, how long it was open, how much went
+  each way and over what, and another model's steps. Where the app uses a
+  gateway in another process, that process has them, and the file lacks them.
+
+A record is in memory, the newest 6000 lines of it, and gone when magpie
+ends. What is never in one:
+
+- a picture, or anything typed, said, heard or written, by the user or by the
+  model, or read on the screen;
+- a point on the screen or a key;
+- the name of an account, a key, a display, an app, a model the user named, a
+  file, this computer or its user;
+- another server's own words. They may name an account or give back what was
+  asked, so of a refusal there is the HTTP code or the event's code
+  (`because`, `skydiveSaid`), and of a code that isn't one, "(not a code)"
+  (`record.Word`).
+
+What broke here is told in this app's words or macOS's, through
+`record.Plain`, which takes out what is quoted, links, addresses, paths, ids,
+secrets and the names of this computer and its user. A new line says what
+happened with a fixed text and numbers. Anything else in it goes through
+`Word` or `Plain`, and `TestRecordGivesNothingAway` is given it.
 
 ## macOS's permissions
 

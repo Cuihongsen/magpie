@@ -87,8 +87,11 @@ type subscriptionBridge struct {
 	resuming    map[*savedSession]bool      // taken off the shelf, not yet owned by a run
 	cancelTurns map[*cancelTurn]struct{}    // requests whose cancellation can leave a saved session
 	baseURL     string
-	sweep       sync.Once
-	swept       sync.Map // Claude Code's project folders sweepSessions went through
+	// leaving is the runs asked to end whose Claude Code hasn't yet: out of
+	// runs at once, they are still waited for as the gateway ends (abortAll)
+	leaving sync.Map // *subscriptionRun
+	sweep   sync.Once
+	swept   sync.Map // Claude Code's project folders sweepSessions went through
 	// lost is why each run that had a conversation ended, by that
 	// conversation (convKey), and lostCalls by the tool calls it waited
 	// on or was last handed results for, for the log of a request that
@@ -4014,7 +4017,7 @@ func (r *subscriptionRun) replyWritten() bool {
 	if sid == "" || msg == "" || strings.ContainsAny(sid, `/\`) || strings.Contains(sid, "..") {
 		return false
 	}
-	for deadline := time.Now().Add(cutWait); ; time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Duration(cutWait.Load())); ; time.Sleep(20 * time.Millisecond) {
 		last := time.Now().After(deadline)
 		select {
 		case <-exited:
@@ -4057,8 +4060,13 @@ func (r *subscriptionRun) branchAt(at, msg, owner string, since []Message) *save
 
 // cutWait is how long cutSession waits for the line it cuts after to be
 // in the session's file: Claude Code tells a reply on its output as it
-// writes it to the file.
-var cutWait = 2 * time.Second
+// writes it to the file. A test shortens it, while a one-off's run let go
+// by a test before it may still be waiting (replyWritten), so it is atomic.
+var cutWait = func() *atomic.Int64 {
+	d := new(atomic.Int64) // a time.Duration
+	d.Store(int64(2 * time.Second))
+	return d
+}()
 
 // cutSession copies session sid, from whichever of dirs has it, as far as
 // its line uuid, to a session of a new id beside it, and says the id:
@@ -4194,7 +4202,7 @@ func cutSessionWhere(dirs []string, sid, what string, at func(b []byte, last boo
 	if sid == "" || strings.ContainsAny(sid, `/\`) || strings.Contains(sid, "..") {
 		return "", errors.New("no session to cut")
 	}
-	for deadline := time.Now().Add(cutWait); ; time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Duration(cutWait.Load())); ; time.Sleep(20 * time.Millisecond) {
 		last := time.Now().After(deadline)
 		for _, dir := range dirs {
 			b, err := os.ReadFile(filepath.Join(dir, sid+".jsonl"))
@@ -8462,6 +8470,9 @@ func (r *subscriptionRun) launch() error {
 		close(exited)
 		room, left := r.room, r.roomLeft
 		r.room = nil
+		if r.bridge != nil {
+			r.bridge.leaving.Delete(r)
+		}
 		r.mu.Unlock()
 		if room != nil {
 			room(left)
@@ -8693,6 +8704,9 @@ func (r *subscriptionRun) abort() <-chan struct{} {
 				claudeRoom.leave()
 			}
 			r.killed = true
+			if r.bridge != nil { // a run made in a test may have none
+				r.bridge.leaving.Store(r, nil)
+			}
 		}
 	}
 	r.mu.Unlock()
@@ -8736,6 +8750,12 @@ func (b *subscriptionBridge) abortAll() {
 	for _, run := range runs {
 		stops = append(stops, run.abort())
 	}
+	// one let go just before, as a title's is once its reply is in its
+	// session, is no longer among the runs, but may not have ended yet
+	b.leaving.Range(func(run, _ any) bool {
+		stops = append(stops, run.(*subscriptionRun).abort())
+		return true
+	})
 	for _, s := range stops {
 		<-s
 	}
@@ -10030,6 +10050,7 @@ func (t *relayText) text() string {
 // is answered with (bridgeFailed).
 func relayFailing(w http.ResponseWriter, r *http.Request, from provider.Protocol, name string, req *Request, events <-chan Event, usage *Usage,
 	abort func(code int, msg string), begin func(), ended func(said, stop string, ok bool)) (int, string) {
+	req.toMagpie = magpieAsks(r)
 	stream := req.Stream
 	if stream {
 		// an error before any of the answer — out of quota, rate limited —
