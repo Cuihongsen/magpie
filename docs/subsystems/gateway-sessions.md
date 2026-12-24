@@ -211,6 +211,18 @@ again before, and ~12,000 gateway sessions held the page for minutes
 and a session opened from Usage, ask for every one. See
 [`internal/sessions/gateway_records.go`](../../internal/sessions/gateway_records.go),
 `TestSessionsManagePages` and `sessions-manage-older.test.cjs`.
+A session's details say how many requests it made and how often it called
+each tool (cheez_ai on X), on the Sessions page and in Usage's Sessions
+list. `GET /api/sessions/work?agent=&id=&via=` answers for that one session
+when its details are opened, never with the list. The tools are its parse's
+(`Days`, a subagent's in its session's), and the requests are counted from
+its own files' call readers (`ReadCallSource`), no other session's. `via` is
+the row's calls through magpie: Claude Code's, Codex's and Qoder's files
+hold those too, so the higher number stands; the others' leave them to the
+gateway, so they are added. Droid's and Grok Build's files hold a total and
+some agents' have no reader of calls: requests are 0 then, and the page
+leaves the line out. See [`internal/sessions/work.go`](../../internal/sessions/work.go),
+`TestWorkOf`, `TestWorkOfByWhatFilesSay` and `sessions-work.test.cjs`.
 It answers before a first read of a long history (hey_boyce on X: the page
 stood on its placeholder rows on its first open). A file it would read whole
 (no parse kept, an older index, a file written over, or a Claude Code or
@@ -2719,6 +2731,15 @@ names (`ClientUAHeader`, `claudeCodeAsks`); until 11-26 a Remote magpie
 recorded the relayed helpers unmarked (recih, #7852). The header counts
 only on a magpie's request, so a direct one that sets it is not taken for
 Claude Code's.
+
+An agent's request to name its conversation is told the same way, by the
+prompt it opens with (`titling`, titling.go): DeepSeek Harness's, OpenCode's,
+Qwen Code's and omp's say nowhere else what they are for. The row's Kind is
+`title`, under the Title purpose with Codex's own, which names itself in a
+header. A prompt quoted by the user, or more than `compactLead` bytes into
+the system prompt, stays a turn. The fact is read with the compaction's
+(`bodyFacts`), and marks the kept conversation's turn too. Another agent's
+title prompt goes into `titleSystems`, copied from its release.
 
 A requests page also holds `BigWrite` (big_write.go): the gateway-served
 row that wrote the most to the cache, kept per chunk (`chunkPart.big`) and

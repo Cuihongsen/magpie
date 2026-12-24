@@ -186,12 +186,16 @@ type Affinity struct {
 }
 
 type stick struct {
-	rest       string
-	who        string // the key or account, however many were on
-	model      string // the model it answered as: a group may have several on one account
-	effort     string // the effort the group's member it answered as is fixed at
-	turn       int
-	at         time.Time
+	rest   string
+	who    string // the key or account, however many were on
+	model  string // the model it answered as: a group may have several on one account
+	effort string // the effort the group's member it answered as is fixed at
+	turn   int
+	at     time.Time
+	// turnFor is how long before at the turn it answered began: the user's
+	// change of who goes first made since then, while the turn ran, waits
+	// for the next one (placed). 0 from a file written before it was kept
+	turnFor    time.Duration
 	cacheRead  int
 	cacheWrite int
 	hour       hourCache
@@ -210,6 +214,30 @@ type stick struct {
 	// Strict the member pinned to another since is that account gone,
 	// not the same one (Anifalak on Discord). Kept on disk too
 	pin string
+}
+
+// placed is when routing last had a say in where the conversation goes:
+// as the turn it was last answered in began. An order or a routing the
+// user chose after that hasn't counted for it yet.
+func (st stick) placed() time.Time { return st.at.Add(-st.turnFor) }
+
+// among is which of cs answered it last, -1 for none that ok takes: the
+// account and the model that answered. A group with Opus and Sonnet both
+// on one Claude account, a rule sending the turn to Opus, had the turn's
+// next request kept to the account and so to Sonnet, its first member
+// there; the account alone when the model is gone, and behind a remote
+// magpie the provider there alone (sameVendor).
+func (st stick) among(cs []candidate, ok func(candidate) bool) int {
+	for _, same := range []func(candidate) bool{
+		func(c candidate) bool { return c.who() == st.who && c.model == st.model && c.effort == st.effort },
+		func(c candidate) bool { return c.who() == st.who && c.model == st.model },
+		func(c candidate) bool { return c.sameVendor(st.who, st.model) },
+	} {
+		if i := slices.IndexFunc(cs, func(c candidate) bool { return same(c) && ok(c) }); i >= 0 {
+			return i
+		}
+	}
+	return -1
 }
 
 // hourCache is the part of a conversation's prompt the vendor said it keeps
@@ -366,6 +394,9 @@ type savedStick struct {
 	// Probed is its probed, absent from a file written before it was
 	// kept: such a stick was no probe's, kept by its cache as it was
 	Probed bool `json:"probed,omitempty"`
+	// TurnFor is its turnFor, in nanoseconds, absent from a file written
+	// before it was kept: such a stick was placed as it was answered
+	TurnFor time.Duration `json:"turnFor,omitempty"`
 }
 
 func sticksPath() string { return filepath.Join(filepath.Dir(provider.Path()), "affinity.json") }
@@ -399,7 +430,7 @@ func stickOf(key string) (stick, bool) {
 			continue
 		}
 		sticks.m[k] = stick{rest: v.Rest, who: v.Who, model: v.Model, effort: v.Effort, turn: v.Turn, at: v.At, cacheRead: v.CacheRead, cacheWrite: v.CacheWrite,
-			hour: hourCache{tokens: v.CacheHour, at: v.CacheHourAt}, stoodIn: v.StoodIn, pin: v.Pin, probed: v.Probed}
+			hour: hourCache{tokens: v.CacheHour, at: v.CacheHourAt}, stoodIn: v.StoodIn, pin: v.Pin, probed: v.Probed, turnFor: v.TurnFor}
 	}
 	st, ok := sticks.m[key]
 	return st, ok
@@ -594,6 +625,10 @@ func appendSavedStick(b []byte, st *stick) ([]byte, error) {
 	if st.probed {
 		b = append(b, `,"probed":true`...)
 	}
+	if st.turnFor != 0 {
+		b = append(b, `,"turnFor":`...)
+		b = strconv.AppendInt(b, int64(st.turnFor), 10)
+	}
 	return append(b, '}'), nil
 }
 
@@ -714,11 +749,100 @@ func (f *turnFold) add(n int, m Message) {
 	from := 0
 	for i, p := range m.Parts {
 		if p.opens && i > from {
-			read(Message{Role: m.Role, Parts: m.Parts[from:i]}, turnAt{n, from})
+			readBoth(read, m, n, from, i)
 			from = i
 		}
 	}
-	read(Message{Role: m.Role, Parts: m.Parts[from:]}, turnAt{n, from})
+	readBoth(read, m, n, from, len(m.Parts))
+}
+
+// readBoth reads m's parts from from to end, one message as the agent had it:
+// as two when the user's next message is in it, after tool results
+// (nextSaid).
+func readBoth(read func(Message, turnAt), m Message, n, from, end int) {
+	if i := nextSaid(m.Parts[from:end]); i > 0 {
+		read(Message{Role: m.Role, Parts: m.Parts[from : from+i]}, turnAt{n, from})
+		from += i
+	}
+	read(Message{Role: m.Role, Parts: m.Parts[from:end]}, turnAt{n, from})
+}
+
+// interruptedNote heads what Claude Code tells its model of a turn the
+// user stopped: "[Request interrupted by user]", "[Request interrupted by
+// user for tool use]".
+const interruptedNote = "[Request interrupted by user"
+
+// nextSaid is where in parts, one user message, the user's next message
+// begins after tool results, 0 when they hold none. Claude Code sends the
+// two as one when the turn before was cut short: stopped with Esc while a
+// tool ran, or broken off by an error (magpie restarted, a lost
+// connection) once the tool had answered. Read as tool results alone, that
+// next turn was the old one going on: it stayed on the model the group had
+// before it was edited, its rules never asked (missdeerme on X).
+//
+// Words after the note of an interruption are the user's. Without one, only
+// a text that can't be the agent's is: Claude Code puts its own notices,
+// a skill's text and a message sent mid-turn beside results too
+// (besideResults), and a turn is not to begin in the middle of one.
+func nextSaid(parts []Part) int {
+	last := -1
+	for i := len(parts) - 1; i >= 0; i-- {
+		if parts[i].Kind == ToolResult {
+			last = i
+			break
+		}
+	}
+	if last < 0 || last == len(parts)-1 {
+		return 0
+	}
+	at, stopped, said := 0, false, false
+	for i := last + 1; i < len(parts); i++ {
+		switch p := parts[i]; p.Kind {
+		case Image, File:
+			// a picture of the user's, if words of theirs come with it
+			at = cmp.Or(at, i)
+		case Text:
+			t := strings.TrimSpace(p.Text)
+			switch {
+			case strings.HasPrefix(t, interruptedNote):
+				at, stopped, said = 0, true, false
+			case t == "" || t[0] == '<' || agentNotice(t) || midTurnHead.MatchString(t):
+			case stopped || !besideResults(t):
+				at, said = cmp.Or(at, i), true
+			}
+		}
+	}
+	if !said {
+		return 0
+	}
+	return at
+}
+
+// notesBeside are how the texts Claude Code puts beside tool results
+// begin, besides the notices agentNotice knows: a sub-agent's or another
+// session's message, its asks to go on after a reply cut short, a skill
+// loaded before, what a fork is asked.
+var notesBeside = []string{
+	"The coordinator sent a message", "Another Claude session sent a message",
+	"The previous response ", "Your previous response ", "Your response above ",
+	"Your claude.ai usage limit ", "Skill /", "Tool loaded.", "Caveat: ",
+	"Describe your ", "Stop hook feedback:", "Continue from where you left off.",
+}
+
+// besideResults says text, beside tool results and with no note of an
+// interruption before it, may be the agent's: a note in brackets, a skill's
+// or an instruction's heading, one of notesBeside, or an ask for a summary
+// of the conversation. In doubt it is, and the turn goes on as it did.
+func besideResults(text string) bool {
+	if text[0] == '[' || text[0] == '#' {
+		return true
+	}
+	for _, lead := range notesBeside {
+		if strings.HasPrefix(text, lead) {
+			return true
+		}
+	}
+	return asksSummary(text)
 }
 
 // opened is the user message a turn began with, by where it did.
@@ -1076,33 +1200,23 @@ func affineAt(key, scope, mode string, rotate, spread, inOrder, hoursOver bool, 
 	if had && time.Since(st.at) > stickKeep {
 		had = false
 	}
-	if had && mode == "" && !a.Within && (reorderedSince(st, cs) || reroutedSince(scope, st)) {
+	if had && mode == "" && !a.Within && (reorderedSince(st, cs) || reroutedSince(scope, st, cs)) {
 		// the user put the accounts in another order after this
-		// conversation was last answered: the order they chose counts at
+		// conversation's last turn began: the order they chose counts at
 		// its next turn, whatever the old answerer cached (Richyisaflower
 		// on X: B moved above A, the conversation went on to A); or
-		// changed the group's routing (#6708). Session and Strict, the
+		// changed the group's routing (#6708), or put another model ahead
+		// of the one it is on (missdeerme on X). Session and Strict, the
 		// user's own, and a turn under way keep it
 		had = false
 	}
 	if had {
 		a.Last, a.LastTurn, a.At, a.CacheRead, a.CacheWrite = st.rest, st.turn, st.at, st.cacheRead, st.cacheWrite
 	}
-	// the account and the model that answered: a group with Opus and
-	// Sonnet both on one Claude account, a rule sending the turn to Opus,
-	// had the turn's next request kept to the account and so to Sonnet,
-	// its first member there; the account alone when the model is gone,
-	// and behind a remote magpie the provider there alone (sameVendor)
 	at := -1
-	for _, same := range []func(candidate) bool{
-		func(c candidate) bool { return c.who() == st.who && c.model == st.model && c.effort == st.effort },
-		func(c candidate) bool { return c.who() == st.who && c.model == st.model },
-		func(c candidate) bool { return c.sameVendor(st.who, st.model) },
-	} {
-		for i, c := range cs {
-			if had && at < 0 && same(c) && (mode != provider.AffinityStrict || st.pinned(c)) {
-				at, a.Last = i, c.rest // as it goes by now
-			}
+	if had {
+		if at = st.among(cs, func(c candidate) bool { return mode != provider.AffinityStrict || st.pinned(c) }); at >= 0 {
+			a.Last = cs[at].rest // as it goes by now
 		}
 	}
 	switch {
@@ -1761,13 +1875,15 @@ func after(cs []candidate, pl planned, at int) ([]candidate, planned) {
 // building it afresh elsewhere. A reply that reports no usage at all
 // (Input 0) counts as no cache, as it did.
 func answered(key string, c candidate, turn int, u Usage) {
-	answeredStanding(key, c, turn, u, false, false)
+	answeredStanding(key, c, turn, u, false, false, time.Now())
 }
 
 // answeredStanding is answered, with whether c stood in for a member
-// listed ahead of its own (standsInFor), and whether the request was
-// within a turn (Affinity.Within), which a probe's mark lasts through.
-func answeredStanding(key string, c candidate, turn int, u Usage, stoodIn, within bool) {
+// listed ahead of its own (standsInFor), whether the request was within a
+// turn (Affinity.Within), which a probe's mark lasts through, and when it
+// was asked: the turn's beginning (stick.placed), unless within one c has
+// answered already.
+func answeredStanding(key string, c candidate, turn int, u Usage, stoodIn, within bool, asked time.Time) {
 	probed := probeLead(c)
 	cacheRead, cacheWrite := u.CacheRead, u.CacheWrite
 	if cacheRead == 0 && cacheWrite == 0 {
@@ -1784,9 +1900,12 @@ func answeredStanding(key string, c candidate, turn int, u Usage, stoodIn, withi
 		stoodIn = stoodIn || st.stoodIn
 		// a probe's turn's tool rounds are the probe's still
 		probed = probed || within && st.probed
+		if within {
+			asked = st.placed()
+		}
 	}
 	hour = hour.after(u, now)
-	sticks.m[key] = stick{rest: c.rest, who: c.who(), model: c.model, effort: c.effort, turn: turn, at: now, cacheRead: cacheRead, cacheWrite: cacheWrite, hour: hour, stoodIn: stoodIn, probed: probed, pin: pinOf(c.p)}
+	sticks.m[key] = stick{rest: c.rest, who: c.who(), model: c.model, effort: c.effort, turn: turn, at: now, cacheRead: cacheRead, cacheWrite: cacheWrite, hour: hour, stoodIn: stoodIn, probed: probed, pin: pinOf(c.p), turnFor: max(now.Sub(asked), 0)}
 	delete(sticks.opening, key)
 	if len(sticks.m) > 4096 {
 		for k, st := range sticks.m {
@@ -2408,21 +2527,32 @@ func cacheHolds(st stick, p provider.Provider) bool {
 	return st.cacheRead+st.cacheWrite >= cacheWorth && (time.Since(st.at) <= coldAfter(p) || st.hour.warm(time.Now()))
 }
 
-// reorderedSince: the user changed the order of the accounts of the
-// provider that last answered st after it did. Only that provider's
-// reorder counts: one of another provider's moves no conversation here.
-// reroutedSince says whether the user changed the routing of the group
-// scope is (Group.RoutedAt) after the conversation was last answered: the
-// new routing counts at its next turn, as a reorder does (#6708).
-func reroutedSince(scope string, st stick) bool {
+// reroutedSince says whether the user changed what answers the group
+// scope is after the conversation's last turn began: its routing
+// (Group.RoutedAt, #6708), or, for the member it is on, what is listed
+// ahead of it, in the group or in one in it (candidate.rerouted). The new
+// choice counts at its next turn, as a reorder does. An edit that puts
+// nothing ahead of that member isn't one: its cache is kept.
+func reroutedSince(scope string, st stick, cs []candidate) bool {
 	gid, ok := strings.CutPrefix(scope, provider.GroupPrefix)
-	return ok && st.at.Before(provider.GroupRoutedAt(gid))
+	if !ok {
+		return false
+	}
+	if st.placed().Before(provider.GroupRoutedAt(gid)) {
+		return true
+	}
+	i := st.among(cs, func(candidate) bool { return true })
+	return i >= 0 && st.placed().Before(cs[i].rerouted)
 }
 
+// reorderedSince: the user changed the order of the accounts of the
+// provider that last answered st after that turn began. Only that
+// provider's reorder counts: one of another provider's moves no
+// conversation here.
 func reorderedSince(st stick, cs []candidate) bool {
 	for _, c := range cs {
 		if c.who() == st.who {
-			return st.at.Before(provider.ReorderedAt(c.p.ID))
+			return st.placed().Before(provider.ReorderedAt(c.p.ID))
 		}
 	}
 	return false

@@ -127,6 +127,8 @@ func pluginSubs() []pluginSubJSON {
 type pluginEntryJSON struct {
 	plugin.Entry
 	Error     string   `json:"error,omitempty"`   // why it didn't load
+	Ended     string   `json:"ended,omitempty"`   // plugin.Loaded's Ended,
+	Crashed   bool     `json:"crashed,omitempty"` // and Crashed
 	Providers []string `json:"providers"`         // the names of those it signs in to
 	Version   string   `json:"version,omitempty"` // installed
 	Latest    string   `json:"latest,omitempty"`  // on npm, when the market asked
@@ -328,6 +330,7 @@ func pluginsState(ctx context.Context, w Windows) pluginsJSON {
 	}
 	l := plugin.Load()
 	errs := map[string]string{}
+	how := map[string]plugin.Loaded{}
 	names := map[string][]string{}
 	clashes := map[string][]plugin.Clash{}
 	idName := map[string]string{}
@@ -340,6 +343,7 @@ func pluginsState(ctx context.Context, w Windows) pluginsJSON {
 		}
 		for _, p := range loaded {
 			errs[p.Spec] = p.Error
+			how[p.Spec] = p
 			if p.Error == "" && len(p.Tools) > 0 {
 				tools = append(tools, plugin.PluginTools{Spec: p.Spec, Tools: p.Tools})
 			}
@@ -410,7 +414,7 @@ func pluginsState(ctx context.Context, w Windows) pluginsJSON {
 	}
 	flagged := plugin.Flagged()
 	for _, e := range l.Plugins {
-		j := pluginEntryJSON{Entry: e, Error: errs[e.Spec], Providers: names[e.Spec], Version: plugin.Installed(e.Spec), Named: answered, OwnName: plugin.InstalledName(e.Spec), Auto: plugin.AutoUpdates(e), AutoWanted: plugin.AutoUpdateWanted(e), Pinned: plugin.Pinned(e.Spec)}
+		j := pluginEntryJSON{Entry: e, Error: errs[e.Spec], Ended: how[e.Spec].Ended, Crashed: how[e.Spec].Crashed, Providers: names[e.Spec], Version: plugin.Installed(e.Spec), Named: answered, OwnName: plugin.InstalledName(e.Spec), Auto: plugin.AutoUpdates(e), AutoWanted: plugin.AutoUpdateWanted(e), Pinned: plugin.Pinned(e.Spec)}
 		if plugin.Gateway(plugin.Target(e.Spec)) != "" {
 			j.IsGateway = true
 			j.GatewayOnly = plugin.GatewayOnly(plugin.Target(e.Spec))
@@ -737,6 +741,17 @@ var (
 	updateProgress = plugin.UpdateProgress
 	pluginsNow     = time.Now
 )
+
+// pluginOpLasts is how long an op on plugins may take. One that downloads
+// has longer: a slow registry is waited for as long as it sends anything
+// (#11353), and the download holds no other plugin up.
+func pluginOpLasts(op string) time.Duration {
+	switch op {
+	case "add", "update", "upgrade":
+		return 30 * time.Minute
+	}
+	return 5 * time.Minute
+}
 
 // pluginIdleOf reports whether a provider-only plugin has gone at least 30 days
 // without sign-in or gateway calls. Non-provider plugins (middleware, gateway,
@@ -1101,10 +1116,11 @@ func pluginRoutes(mux *http.ServeMux, w Windows) {
 		// though the page's connection goes: a proxy or tunnel in front of
 		// magpie web gives up first (Cloudflare after 100 seconds, #2032),
 		// and bun stopped halfway leaves plugins/ half-written
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Minute)
+		op := r.PathValue("op")
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), pluginOpLasts(op))
 		defer cancel()
 		var err error
-		switch r.PathValue("op") {
+		switch op {
 		case "add":
 			var held *skillscan.Report
 			_, err = addPlugin(pluginHold(ctx, in.Seen, &held), in.Spec)

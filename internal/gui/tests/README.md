@@ -119,6 +119,17 @@ on Chromium and WebKit; `MAGPIE_ASSETS` selects older assets to see it
 fail (red at 3.0px beside the sidebar), `BROWSER`, `LANGS` and `WIDTHS`
 narrow a run.
 
+`group-off-fold.test.cjs` checks that the user's routing groups switched off
+fold under one line, "Switched off" with how many, after their ones on and
+before the found ones (zoomq on X, #11386: a dozen of 40 stood among the
+ones in use). Folded at first and then as left; a filter, Select and an open
+editor hold it open; the finder and a request's group open it (a found
+group's line too), not kept. A group switched keeps its place until the page
+is left, one alone folds, and with none on there is no line. Folding and
+switching post no order, and a move posts every group's saved one. In six
+languages on Chromium and WebKit, to 420px; `MAGPIE_ASSETS`, `BROWSER` and
+`LANGS` as below.
+
 `group-switch-stays.test.cjs` checks that a routing group's switch leaves
 the page where it was (Jiabubu on Discord: the group went to the ones off
 further down and the page followed it). Scrolled to a group among 26, its
@@ -536,6 +547,16 @@ earlier version from the app's menu (none with one version) and deletes it
 after asking, with no click opening the row twice. None says so, and a
 find field shows from 8. Every language, both engines, a window at 1000
 and 560 and a browser at 420, with no sideways scroll and the API faked.
+
+`artifact-many-open.test.cjs` opens fourteen artifact pages in one browser,
+two for each stream an artifact has, against a real HTTP/1.1 server (#9043):
+all load and hear what changes with none of the browser's six connections
+to a host held, a stream lost and back brings what came meanwhile, and with
+no WebSocket through an EventSource tells it all. Both engines.
+
+`artifact-streams.cjs` is for a test with a fake magpie of its own: with
+`overSockets(server)` the server-sent events its handler writes go out over
+the WebSockets the pages ask for first.
 
 `artifact-runtime.test.cjs` checks the page runtime (internal/artifact/runtime.js)
 as a page written for claude.ai's meets it: window.claude before the page's
@@ -3886,6 +3907,14 @@ observed duration rather than the nominal window name. Regression checks
 cover missing windows, historical end and sampling dates, Used/Left,
 restoring live values on 2 days/current cycle, and hiding live account
 controls while inspecting history.
+
+A past cycle lists the windows recorded in it, whatever the plan has today
+(Norethcy on X): a 5-hour window gone with Plus is back, first, in the cycles
+it was read in, also for a remote card and a pool's window; one the account
+has only since isn't in the cycles before; a window named anew is one row
+with the readings of both names; a window without a limit since keeps its
+one row; what the user hid stays away; and a window gone has no estimate.
+The current cycle, 2 days, 7 days and the tray stay with today's windows.
 
 
 `quota-curve.test.cjs` also checks that a completed cycle loads its own
