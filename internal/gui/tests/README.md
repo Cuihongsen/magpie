@@ -1714,6 +1714,14 @@ Chromium's CPU):
 node --test internal/gui/tests/segs-glide.test.cjs
 ```
 
+`thumb-reduced-motion.test.cjs` clicks the header's tabs, a switch in
+Settings, the tray panel's tabs and the icon rail of the model picker, with
+motion allowed, reduced by the system and reduced in Settings. Reduced, no
+movement starts on the pill and it is under the pick at every frame;
+allowed, it glides once, for as long and on the curve it had. Chromium and
+WebKit, six languages, 900 or 440px and the panel's 420px. `MAGPIE_ASSETS`
+selects older assets to see it fail.
+
 `update-check.test.cjs` checks the version row: the button stays, dimmed,
 through a check, a second click asks nothing, and the answer puts it back.
 A read still out cannot draw "checking" over that answer. A row drawn again
@@ -2638,6 +2646,17 @@ works as follows, in English and Chinese:
   The row then reads "S3 sync" with the bucket and server.
 - Edit opens the form with S3 picked, marked "S3 · on", and the fields as
   saved. The secret field is empty, with "saved" as its placeholder.
+
+`sync-user-agent.test.cjs` checks the User-Agent of S3 and WebDAV sync, for
+a server that takes a key only from the app it was made for (zxg1350480 on
+X, #11241). It is under Advanced, folded while there is none, and an empty
+one posts no field. A server's refusal and a value with a control character
+are said in the page's language, the sentences read from
+`internal/davsync/useragent.go`. One typed is posted, shown with Advanced
+open when the form is opened again, and posted empty when taken away. Each
+kind has its own, the other kinds none, and a pasted setup fills it in. All
+six languages at 390, 420 and 980px, Chromium and WebKit, nothing wider than
+the window or cut off. The API is faked.
 
 `github-sync.test.cjs` checks that Settings offers GitHub beside WebDAV and
 S3 in English, Chinese, Traditional Chinese, Japanese and German at 900px and 440px. It verifies

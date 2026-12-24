@@ -9633,7 +9633,7 @@ function slides(list) {
   for (const d of due) if (d.set) thumbs.set(...d.set);
   thumbsPut(moves.map(({ th, to }) => [th, to]));
   for (const { th, from, to } of moves) {
-    if (!from || thumbSame(from, to)) continue;
+    if (!from || thumbSame(from, to) || calm()) continue;
     // the height is the strip's unless it wraps: only a wrapped one's glides
     const f = thumbAt(from), t = thumbAt(to);
     if (from.h && to.h) { f.height = from.h + "px"; t.height = to.h + "px"; }
@@ -11625,9 +11625,11 @@ function renderModels(p) {
   const apis = modelAPIs(p);
   const apiNow = (id) => draft.modelPrefs?.[id]?.api ?? p.models.find((m) => m.id === id)?.api ?? "";
   // a model on none of the provider's APIs isn't offered and is dimmed (#2094)
-  // dashed: what the vendor's list serves (Best in family: m.best; Free
-  // only: every free one, uncut)
-  const dashed = () => p.models.filter((m) => !noAPI(m) && (draft.free ? listsFree(m) : !draft.best || m.best)).slice(0, draft.free ? 1e9 : 24).map((m) => m.id);
+  // dashed: what the vendor's list serves, as provider.Exposed does (Best
+  // in family: m.best, 48 of them; Free only: every free one, uncut, as
+  // another magpie's are; else the first 24, but for those magpie found
+  // for Bedrock)
+  const dashed = () => p.models.filter((m) => !noAPI(m) && (draft.free ? listsFree(m) : draft.best ? m.best : !m.found)).slice(0, draft.free || p.preset === "remote-magpie" ? 1e9 : draft.best ? 48 : 24).map((m) => m.id);
   const noAPI = (m) => {
     const set = draft.modelPrefs?.[m.id]?.api;
     if (set === "decide") return false;
@@ -17414,13 +17416,16 @@ function renderPanelUse() {
   const tools = el("span", "pu-tools");
   tools.append(...(copts.length ? [comp] : []), pick, el("span", "grow"), open);
   bar.append(per, tools);
-  const out = [bar, el("p", "usage-note", t("Calls through magpie or not; local rejections excluded from totals."))];
+  const none = l && !l.total && !l.day;
+  // why calls may be missing, in plugins/usage/page.js's words once it has run
+  const unread = l?.unread && (self.logUnread?.(l.unread) || "—");
+  const out = [bar, el("p", "usage-note", (unread && !none ? unread + " " : "") + t("Calls through magpie or not; local rejections excluded from totals."))];
   if (!l) {
     out.push(el("span", "skeleton pu-sk"), el("span", "skeleton pu-sk"));
-  } else if (!l.total && !l.day) {
-    const none = el("div", "pu-none");
-    none.append(el("b", "", t(panelUseProvider || panelUsePeriod !== "today" ? "No requests here" : "No requests today")), t("Every request an agent sends to magpie, and every call the agents' own session files record, is counted here."));
-    out.push(none);
+  } else if (none) {
+    const why = el("div", "pu-none", unread || "");
+    if (!unread) why.append(el("b", "", t(panelUseProvider || panelUsePeriod !== "today" ? "No requests here" : "No requests today")), t("Every request an agent sends to magpie, and every call the agents' own session files record, is counted here."));
+    out.push(why);
   } else {
     const hitRate = cacheHitOf(l);
     const tot = el("div", "pu-tot");

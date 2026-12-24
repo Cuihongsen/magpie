@@ -1531,6 +1531,7 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("GET "+StatuslinePath, s.statusline)
 	mux.HandleFunc("POST "+StatuslinePath, s.statusline)
 	mux.HandleFunc("GET /v1/magpie/trace", s.gatewayTrace)
+	mux.HandleFunc("GET "+DoctorPath, s.doctor)
 	// a rest lifted from a magpie here that doesn't serve the gateway
 	// (unrest_owner.go)
 	mux.HandleFunc("POST "+UnrestPath, s.unrestAsked)
@@ -1709,7 +1710,7 @@ var catalogSize stamped[struct{}, int]
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"name": "magpie", "version": Version, "models": catalogSize.get(struct{}{}, func() int { return len(provider.Catalog()) }), "window": Window,
-		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, interactionsQuotaPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", voiceLivePath, "/v1/realtime/sd", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", provider.RemotePlanPath, StatuslinePath, "/v1/magpie/trace", OwnMCPPath, SearchMCPPath, FirecrawlSearchPath, VisionMCPPath, MemoryMCPPath, SessionsMCPPath, SettingsMCPPath, MailboxMCPPath, ArtifactsMCPPath, ImageMCPPath, BrowserMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
+		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, interactionsQuotaPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", voiceLivePath, "/v1/realtime/sd", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", provider.RemotePlanPath, StatuslinePath, "/v1/magpie/trace", DoctorPath, OwnMCPPath, SearchMCPPath, FirecrawlSearchPath, VisionMCPPath, MemoryMCPPath, SessionsMCPPath, SettingsMCPPath, MailboxMCPPath, ArtifactsMCPPath, ImageMCPPath, BrowserMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
 	// whether this is the magpie that asked (selfproof.go): told to anyone,
 	// as it proves nothing to one without the secret
 	if n := r.URL.Query().Get(SelfParam); n != "" && len(n) <= 128 {
@@ -15643,27 +15644,24 @@ func withoutReasoningOff(body []byte) ([]byte, bool) {
 
 // withFields sets top-level fields, keeping every other field as it was.
 func withFields(body []byte, fields map[string]any) []byte {
-	dec := json.NewDecoder(bytes.NewReader(body))
-	dec.UseNumber()
-	var m map[string]any
-	if err := dec.Decode(&m); err != nil {
-		return body
-	}
-	for k, v := range fields {
-		m[k] = v
-	}
-	var out bytes.Buffer
-	enc := json.NewEncoder(&out)
-	enc.SetEscapeHTML(false) // <, > and & as the agent wrote them
-	if enc.Encode(m) != nil {
-		return body
-	}
-	return bytes.TrimSuffix(out.Bytes(), []byte("\n"))
+	out, _ := withFieldsSet(body, fields)
+	return out
 }
 
-// withoutFields drops fields the vendor refuses to see: Qoder asks every
-// model for Qwen's enable_thinking, which OpenAI turns away as an
-// unrecognized argument.
+// withFieldsSet is withFields, saying whether it wrote them: body as it was
+// and false when it isn't an object or a field can't be encoded.
+func withFieldsSet(body []byte, fields map[string]any) ([]byte, bool) {
+	top, ok := fieldsSet(fields)
+	if !ok {
+		return body, false
+	}
+	out, ok := tidyBody(body, top, false) // <, > and & as the agent wrote them
+	if !ok {
+		return body, false
+	}
+	return out, true
+}
+
 // asCompletionTokens asks a chat request's reply length as
 // max_completion_tokens in place of max_tokens, as Bedrock's OpenAI
 // endpoint takes it: its GPT models turn max_tokens away (#176).
@@ -15671,46 +15669,39 @@ func asCompletionTokens(body []byte) []byte {
 	if !bodyHas(body, `"max_tokens"`) {
 		return body
 	}
-	dec := json.NewDecoder(bytes.NewReader(body))
-	dec.UseNumber()
-	var m map[string]any
-	if dec.Decode(&m) != nil {
+	n, found, _ := topMember(body, "max_tokens")
+	if !found {
 		return body
 	}
-	n, ok := m["max_tokens"]
+	top := &tidyTop{drop: []string{"max_tokens"}}
+	if _, has, _ := topMember(body, "max_completion_tokens"); !has {
+		top.put("max_completion_tokens", appendSortedJSON(nil, n))
+	}
+	out, ok := tidyBody(body, top, true)
 	if !ok {
-		return body
-	}
-	delete(m, "max_tokens")
-	if _, has := m["max_completion_tokens"]; !has {
-		m["max_completion_tokens"] = n
-	}
-	out, err := json.Marshal(m)
-	if err != nil {
 		return body
 	}
 	return out
 }
 
+// withoutFields drops fields the vendor refuses to see: Qoder asks every
+// model for Qwen's enable_thinking, which OpenAI turns away as an
+// unrecognized argument. A body with none of them is returned as it is: a
+// conversation can say "model" in every message (a Gemini reply's role)
+// and have no such field.
 func withoutFields(body []byte, fields ...string) []byte {
 	found := false
 	for _, f := range fields {
-		found = found || bodyHas(body, `"`+f+`"`)
+		if bodyHas(body, `"`+f+`"`) {
+			_, has, ok := topMember(body, f)
+			found = found || has || !ok
+		}
 	}
 	if !found {
 		return body
 	}
-	dec := json.NewDecoder(bytes.NewReader(body))
-	dec.UseNumber()
-	var m map[string]any
-	if err := dec.Decode(&m); err != nil {
-		return body
-	}
-	for _, f := range fields {
-		delete(m, f)
-	}
-	out, err := json.Marshal(m)
-	if err != nil {
+	out, ok := tidyBody(body, &tidyTop{drop: fields}, true)
+	if !ok {
 		return body
 	}
 	return out

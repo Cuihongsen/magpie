@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"runtime"
 	"slices"
@@ -111,6 +112,7 @@ func (d *skydiveDesk) session() *skydive.Client {
 	defer d.mu.Unlock()
 	if d.client == nil {
 		d.client = d.make()
+		d.client.Forgets = func() bool { return !gateway.SkydiveRemembers() }
 		if !d.closed {
 			ctx, stop := context.WithCancel(context.Background())
 			d.stop = stop
@@ -237,8 +239,8 @@ func (d *skydiveDesk) unasked() {
 	d.mu.Lock()
 	c := d.client
 	d.mu.Unlock()
-	if c != nil && !c.View().Live() {
-		_ = c.Do(skydive.Order{Do: "end"})
+	if c != nil {
+		_ = c.Do(skydive.Order{Do: "unasked"})
 	}
 }
 
@@ -349,6 +351,11 @@ func (d *skydiveDesk) do(host skydiver, a skydiveAsk) error {
 	if a.Do != "voice" || live {
 		if err := c.Do(o); err != nil {
 			return err
+		}
+	}
+	if a.Do == "text" && gateway.SkydiveRemembers() {
+		if err := memory.AddTyped(o.Text, time.Now()); err != nil {
+			log.Println("skydive: the words typed aren't kept:", err)
 		}
 	}
 	// The model types into the app in front, not into this window, which a
@@ -615,6 +622,18 @@ func (d *skydiveDesk) routes(mux *http.ServeMux, w Windows) {
 			return
 		}
 		writeJSON(rw, map[string]any{"models": skydiveModels()})
+	})
+	// asked as the user goes back through them
+	mux.HandleFunc("GET /api/skydive/typed", func(rw http.ResponseWriter, r *http.Request) {
+		if d.from(w, r) == nil {
+			fail(rw, errSkydiveHere)
+			return
+		}
+		l := []string{}
+		if gateway.SkydiveRemembers() {
+			l = append(l, memory.Typed(time.Now())...)
+		}
+		writeJSON(rw, map[string]any{"typed": l})
 	})
 	ask := func(do func(host skydiver, body []byte) error) http.HandlerFunc {
 		return func(rw http.ResponseWriter, r *http.Request) {

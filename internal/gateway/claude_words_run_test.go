@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -118,6 +119,9 @@ done
 			if got := strings.Contains(string(args), `"deny":["`+textOnlyRule+`"]`); got != c.rule {
 				t.Errorf("the rule in the settings: %v\n%s", got, args)
 			}
+			if got := slices.Contains(strings.Split(string(args), "\n"), wordsOnlyFlag); got != (c.version == textRuleFrom) {
+				t.Errorf("started with %s: %v\n%s", wordsOnlyFlag, got, args)
+			}
 
 			// the words sent beside tool results
 			var run *subscriptionRun
@@ -131,16 +135,21 @@ done
 			}
 			r, w := io.Pipe()
 			beside := &subscriptionRun{stdin: w, words: run.words}
-			beside.exited = make(chan struct{})
-			close(beside.exited)
 			got := make(chan string, 1)
 			go func() {
 				b := make([]byte, 64<<10)
 				n, _ := r.Read(b)
 				got <- string(b[:n])
 				r.Close()
+				// Claude Code says it queued them
+				beside.mu.Lock()
+				defer beside.mu.Unlock()
+				for id, in := range beside.queued {
+					in <- ""
+					delete(beside.queued, id)
+				}
 			}()
-			if err := beside.queue("/beside @agent-Plan and @"+there, nil); err != nil {
+			if err := beside.queue(t.Context(), "/beside @agent-Plan and @"+there, nil); err != nil {
 				t.Fatal(err)
 			}
 			words := want("/beside @agent-Plan and @" + there)
