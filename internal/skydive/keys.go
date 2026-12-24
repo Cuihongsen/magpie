@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf16"
 	"unicode/utf8"
+	"unsafe"
 )
 
 // Mod is a set of modifier keys held down.
@@ -253,6 +254,10 @@ type keystroke struct {
 	text []uint16
 }
 
+// units is the text to set on the key's event and its length: nil and 0 for a
+// key by its name, which has none.
+func (k keystroke) units() (*uint16, int) { return unsafe.SliceData(k.text), len(k.text) }
+
 // keystrokes are the presses that type text, one for each character: an event
 // can hold more, but an app that reads its keys one by one, as Calculator
 // does, takes the first of them and drops the rest. A new line and a tab
@@ -272,6 +277,10 @@ func keystrokes(text string) []keystroke {
 	}
 	return out
 }
+
+// pressed is how long a key that is pressed stays down: a game looks once a
+// frame at what is.
+const pressed = 20 * time.Millisecond
 
 // An app that has the user's input method takes up the plain keyboard a
 // moment after it is switched to: of a text typed at once the first

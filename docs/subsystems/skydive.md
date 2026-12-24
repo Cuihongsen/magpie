@@ -136,8 +136,14 @@ beside them, then `ended`.
     ([the offer](gateway-routing.md#a-skydive-sessions-offer)). Another model
     isn't offered it: it is sent stills as it is.
 - `session.context` has the date, the picture's size, the folder to save in,
-  the user's own instructions, and that the model is to ask with a label before it sends,
-  buys or deletes. It names neither magpie nor a limit of the vendor's.
+  the user's own instructions, and that the model is to ask with a label before it
+  sends a message, pays real money or deletes for good what the user didn't plainly
+  ask it to; what only counts inside a game needs no asking. ChatGPT's own model is
+  told the pointer's speed too, and how to give a move one of its own, as ChatGPT's
+  app tells it. It names neither magpie nor a limit of the vendor's (`TestContext`).
+- The offer asks for `reasoning_effort: xhigh`, as ChatGPT's app does. On 12-24 the
+  first command came 1.1s and 1.2s after the words with it, and 1.0s with `low`. What
+  it takes of the account's allowance wasn't measured.
 - **The model may draw over the screen** (`computer.ink`,
   `computer.annotations.clear`; `ink.go`): pens, a marker (`bg`), a rubber, a
   lasso (`selection`) and texts, each a whole stroke or down, move and lift.
@@ -198,6 +204,12 @@ computer.command.results → computer.still.request → …`, till the model cal
   (`TestNotDone`). There was a tool for each action before, and the model was
   told it could call several in an answer. gpt-6.2-sol never did, though asked
   twice as plainly: a click and the text for it were two answers, 3 s each.
+- **A key can be held** (`TestHold`): `hold` leaves keys down through what
+  follows, in the same answer and the next ones, until `release`, and `key` with
+  `seconds` keeps one down that long. Each picture says what is held
+  (`Still.Held`, from `Executor.Down`) and the ask tells the model, since a held
+  key can't be seen. The engine lets everything go when the task ends
+  (`finished`, `TestTurnsHoldAKey`): nothing else would until the next one.
 - **Where a model points** is in the picture's pixels, or in thousandths of its
   sides for those that learned that (`GridOf`: Gemini, Qwen 3 and later, GLM-V),
   each by its maker's own documents (`TestGrid`). A model that is in neither
@@ -297,11 +309,39 @@ other is asked, and the window says to choose another.
   plain keyboard is switched to for the typing, and the typing waits 50ms for
   the app to take it up (`typeText`, `TestTypedOnceTheKeyboardIsTaken`): typed
   at once, the first characters were lost or came twice.
-- The user's own mouse or keyboard ends the command being done and holds the
-  model off for 0.8s (moved, scrolled), 1.2s (clicked) or 1.5s (typed), and
-  commands decided on before that are given up (`Input`, `allowed`;
-  `TestTakeover`). Input in the Skydive window doesn't count
-  (`TestComposerIsNoTakeover`).
+- A single character is pressed on the key it is on, with the character set on
+  the event (`Executor.character`, `Desktop.Press`; `TestCharacterIsItsKey`): a
+  text field goes by the character and a game by the key, and one typed as text
+  has the code of A whatever it is. One that no key has is typed. A tab and a
+  new line are their keys, with no text on the event
+  (`TestTabAndNewLineAreKeys`): from v0.1.7410 until the fix of 12-24 a
+  tab asked for as a character ended magpie.
+- A key is held by its name or by its character: ChatGPT's model holds 1 or W
+  as `{"type":"computer.hold","character":"1"}` (`TestHeldCharacter`). Until
+  12-24 that was refused as ambiguous, so it could play nothing that wants a key
+  kept down. Pressing a key that is held is refused, with why
+  (`TestPressedWhileHeld`): the press would end by letting it go.
+- The user's own mouse or keyboard takes from the model only what it is at
+  (`UserKind.takes`, `needs`; `TestUserTakesWhatTheyAreAt`). Until 12-24 any of it
+  stopped everything, so a game played by keys stood still, its keys let go, at each
+  nudge of the mouse.
+  - Moving or scrolling takes the pointer: the command that uses it ends, its button
+    is let go, and the model's keys go on, held ones too. Typing takes the keys. A
+    click takes both, as it can change which window the keys go to, and so does
+    anything while the model holds a modifier.
+  - A click, drag or held button of the model's needs both for the same reason: the
+    rest of what the user is writing would go to the window it clicked in. It is refused
+    until 1.5s after their last key (`keyedRest`), in the Skydive window too, unless
+    what they wrote there is sent (`TestNoPressAsTheyType`). A user who stops for
+    longer than that in the middle of a sentence isn't covered.
+  - What it takes is the user's until 250ms after the last of it, 500ms after a key.
+    While a button of theirs is down it stays theirs however still they hold it, for
+    5s at most should the let-go go unheard (`TestUserHoldsAButton`).
+  - A command that needs what was taken, and was decided on by a picture from before,
+    is refused, and with it all that the model said by then: the text for a field it
+    couldn't click would go wherever the keyboard is. A wait goes by what was done
+    before it.
+  - Input in the Skydive window doesn't count (`TestComposerIsNoTakeover`).
 - The Skydive window is over the other apps and left out of the model's
   picture, so the model would press its buttons unawares, the one that says yes
   to a review among them. Before the pointer gets to a point, presses or scrolls
@@ -399,6 +439,24 @@ commands are refused meanwhile, for their coordinates are of the old picture
 (`TestOtherDisplay`, `TestDisplaysChange`, `TestStopWhileTheDisplayChanges`).
 The Skydive window is left out of the picture, and of the small ones, unless
 the user shows it.
+
+## The window looks as magpie does
+
+It is made once and kept, so it can't go by what it was loaded with. Every
+answer to its read says how magpie looks now (`skydiveJSON.Look`: theme, the
+key of the accent's and contrast's stylesheet, reduced motion, language, font),
+and a change in Settings ends the wait of that read (`skydiveDesk.looked`,
+`TestSkydiveLooksAsSettingsSay`). `dress` in `window.js` puts it on.
+
+- The stylesheet is `lookCSS`, as every window's. It knows the panel's colours
+  by app.css's names, so `window.css` uses those and no others, with the values
+  of the quick panel (`TestSkydiveWindowHasThePanelsColours`).
+
+The microphone's button moves with the user's voice while they are listened to:
+the engine measures what it sends (`loud.go`), at most every 80 ms and only
+when it changed, and the app hands that to the page (`skydiveLoud`). It isn't
+part of the view, whose readers it would wake, nor of the record
+(`TestLoud`, `TestClientLoud`).
 
 ## An engine that ends or hangs
 

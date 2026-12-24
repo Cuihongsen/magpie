@@ -1229,7 +1229,12 @@ menu to open one, installs it as an app ([Install as app](#install-as-app)), sha
 is copied) or copies the shared link and stops sharing it, and deletes it
 after asking. `POST /api/artifacts/share {id}` answers `{url, version}`
 and `POST /api/artifacts/unshare {id}` takes the link down; the list
-carries `shared` and `sharedVersion`. A find field shows once there are 8 or more. With
+carries `shared` and `sharedVersion`. A shared link is copied as it is
+sent to someone, here, from the viewer's invite menu and as a 1-time
+link the owner makes on the shared page (site/shares.js): the page's title,
+a space and the address on one line (`titled`), the address alone for a
+page without a title. This computer's own address is copied bare, and
+`magpie artifacts share` prints the bare address. A find field shows once there are 8 or more. With
 none yet, the page says what one is, offers three things to ask an agent
 for in plain words (a click copies one; only its glyph turns to a
 check), and names
@@ -1900,6 +1905,14 @@ usemagpie.ai, so its visitors use it together
     macOS AppKit/Carbon + Windows Win32 (`SetLayeredWindowAttributes`,
     `RegisterHotKey`/`WM_HOTKEY` loop, `TrackPopupMenuEx`, `FlashWindowEx`) +
     Linux D-Bus Unity badge/`xdotool`/`zenity` native host bridges, and tier-downgrade cleanup.
+    A page changes its own window only, by that window's handle (on Linux
+    through GTK: `artifact_desktop_gtk3.go`, `artifact_desktop_gtk4.go`),
+    never the window in use, which may be another app's or hold a question of
+    magpie's. On Windows its icon goes on the window in use only when that is
+    magpie's (`ownFrontWindow`), and a window on every workspace, topmost
+    there, comes down with the rest while the viewer is asked
+    (`wailsArtifactWindow.Hold`). No page's window is under 5% opaque
+    (`artifactOpacity`).
 - **Shared Viewer Shell Parity, Shared `sample` & GUI Access Manager
   (`site/shares.js`, `site/live.js`, `internal/artifact/share.go`,
   `internal/gui/artifacts.go`, `plugins/library/artifacts.js`)**:
@@ -2057,6 +2070,37 @@ usemagpie.ai, so its visitors use it together
     persistent `artifact_comments` `unwatch`/`resume_replies`; real-visit error
     telemetry (`POST /a/{ref}/_api/telemetry`) surfaced in `artifact_check`;
     and `publish_artifact` `force`/`overwrite_unread`.
+  - Phases 18–22 full parity wave:
+    - Share offline packaging (`share.go`): transitively bundles referenced
+      `/a/_libs/*` assets (including `fonts.css` -> `*.woff2`) into `_libs/*`
+      with path-depth-aware relative URL rewriting, pre-compiles supporting
+      `.jsx`/`.tsx`/`.ts` files before upload, and forwards opt-in
+      `sample: {shared: true}` and public 16-char share IDs in `reads.sources`
+      (`SharedCaps` for `ImportShared` stays unchanged).
+    - Viewer Shell inspection tools (`artifacts_shell_api.go`, `shell.js`,
+      `runtime.js`): Trace Inspector (`trace-inspect` toggling
+      `data-inspecting` + floating provenance card), ShellToken-gated version
+      diff drawer (`op: "diff"` reusing `diffRows`), and graphical DB document
+      browser (`db_browse`/`db_put`/`db_delete`).
+    - DB transactions, batches & operators (`db.go`, `artifacts_api.go`,
+      `site/livedb.js`, `runtime.js`): `FieldValue` sentinels (`increment`,
+      `arrayUnion`, `arrayRemove`, `serverTimestamp`, `deleteField`), atomic
+      `batch`, optimistic `commit_tx` (`409 aborted` with auto-retry in
+      `db.runTransaction`), `count()`, and `startAfter` cursor pagination
+      (non-enumerable extensions preserving 0.2.110 `Object.keys(db)`).
+    - Cross-platform desktop bridge & persistent OS installer
+      (`artifact_desktop_windows.go`, `artifact_desktop_linux.go`,
+      `artifacts_desktop_install.go`): Win32 all-workspaces, `WM_NCHITTEST`
+      drag/no-drag regions, PNG->ICO `WM_SETICON`; Linux X11 `wmctrl`/`xprop`/
+      `xdotool` + XDG Desktop Portal `GlobalShortcuts`; persistent
+      `desktop_install.json` + user-space OS app launchers (`.app`/`.desktop`/
+      `.url`) with `desktop.install.uninstall()`.
+    - Offline frontend libs & advanced endpoints (`libs.go`, `jsx.go`,
+      `endpoints.go`, `endpoints_schedule.go`, `artifacts_endpoints_mcp.go`):
+      offline `recharts.js`, `papaparse.js`, `lodash.js`, `/a/_libs/importmap.json`,
+      and virtual `/a/_libs/esm-*.mjs` shims; endpoints binary (`isBase64`/
+      `bodyBase64`), SSE (`chunks` -> `ReadableStream`), `FormData` uploads,
+      and declarative `endpoints.schedules` (`list_schedules`/`run_schedule`).
 
 ## Verification
 

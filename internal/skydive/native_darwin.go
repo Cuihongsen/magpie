@@ -26,6 +26,7 @@ type hooks struct {
 	video  func(annexB []byte, key bool, at time.Time)
 	watch  func() bool // the video is wanted
 	audio  func(opus []byte, at time.Time)
+	loud   func(rms float64) // of what the microphone heard
 	user   func(u UserInput)
 	failed func(what int, why string)
 	clear  func()
@@ -66,6 +67,13 @@ func sdGoFrame(px unsafe.Pointer, stride, w, h C.int) {
 func sdGoAudio(data unsafe.Pointer, n C.int, at C.double) {
 	if h := native.Load(); h != nil && h.audio != nil {
 		h.audio(C.GoBytes(data, n), unixTime(float64(at)))
+	}
+}
+
+//export sdGoLoud
+func sdGoLoud(rms C.double) {
+	if h := native.Load(); h != nil && h.loud != nil {
+		h.loud(float64(rms))
 	}
 }
 
@@ -206,18 +214,33 @@ func (m *mac) Key(k Key, down bool, mods Mod) error {
 	if k.Mod != 0 {
 		mod = 1
 	}
-	C.sdKey(C.uint16_t(k.Code), d, flagsOf(mods), mod)
+	C.sdKey(C.uint16_t(k.Code), d, flagsOf(mods), mod, nil, 0)
+	return nil
+}
+
+// plainKeyboard keeps an input method from composing with what is typed.
+func plainKeyboard(on bool) bool { return C.sdPlainKeyboard(flag(on)) != 0 }
+
+func (m *mac) Press(k Key, mods Mod, text string) error {
+	typeText(text, plainKeyboard, func(s keystroke) {
+		p, n := s.units()
+		u := (*C.uint16_t)(unsafe.Pointer(p))
+		C.sdKey(C.uint16_t(k.Code), 1, flagsOf(mods), 0, u, C.int(n))
+		time.Sleep(pressed)
+		C.sdKey(C.uint16_t(k.Code), 0, flagsOf(mods), 0, u, C.int(n))
+	}, time.Sleep)
 	return nil
 }
 
 func (m *mac) Type(text string) error {
-	typeText(text, func(on bool) bool { return C.sdPlainKeyboard(flag(on)) != 0 }, func(k keystroke) {
+	typeText(text, plainKeyboard, func(k keystroke) {
 		if k.key != "" {
 			code := C.uint16_t(namedKeys[k.key])
-			C.sdKey(code, 1, 0, 0)
-			C.sdKey(code, 0, 0, 0)
+			C.sdKey(code, 1, 0, 0, nil, 0)
+			C.sdKey(code, 0, 0, 0, nil, 0)
 		} else {
-			C.sdType((*C.uint16_t)(unsafe.Pointer(&k.text[0])), C.int(len(k.text)))
+			p, n := k.units()
+			C.sdType((*C.uint16_t)(unsafe.Pointer(p)), C.int(n))
 		}
 	}, time.Sleep)
 	return nil

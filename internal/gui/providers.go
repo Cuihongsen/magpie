@@ -768,6 +768,9 @@ type providerJSON struct {
 	MediaKinds map[string]string `json:"mediaKinds,omitempty"`
 	Unlisted   bool              `json:"unlisted"` // its models serve only through routing groups
 	NoModels   bool              `json:"noModels"` // Select none: none of its models served (#1818)
+	// PicksAway are the picks it serves none without, its list having left
+	// them out for now (provider.PicksAway): the row and the editor say so
+	PicksAway []string `json:"picksAway,omitempty"`
 	// Best in family: with nothing picked, only the newest model of each
 	// family it lists is served (provider.Provider.BestInFamily)
 	BestInFamily bool `json:"bestInFamily"`
@@ -1561,7 +1564,7 @@ func providerInfoIn(p provider.Provider, ls provider.Listing, agents []agentUse,
 		Ready: p.Ready(), Chosen: p.PicksOf(avail), Agents: make([]providerAgent, 0, len(agents)),
 		CrazyRetry: p.CrazyRetry, CrazyRetryCount: p.CrazyRetryCount,
 		ErrorCooldownSeconds: p.ErrorCooldownSeconds,
-		Fallback:             p.Fallback, Routing: p.Routing, Sink: p.Sink, UseFirst: p.UseFirst, NoStandIn: p.NoStandIn, Affinity: p.Affinity, KeepLogin: p.KeepLogin, KeepLoginAs: p.KeepLoginAs, SwitchOnly: p.SwitchOnly, Isolated: p.Isolated, RestartApp: p.RestartApp, AutoSwitch: p.AutoSwitchOn(), PiAutoSwitch: p.PiAutoSwitch, PiPool: p.PiPool, CodexContinue: p.CodexContinue, Self: p.SelfAnswered(), KeepSelf: p.KeepSelf, ThisDevice: p.OnThisDevice(), CapStop: p.CapStop, CapCareful: p.CapCareful, Unlisted: p.Unlisted, NoModels: p.ServesNone(), BestInFamily: p.BestInFamily && !p.Picking() && !p.NoModels, FreeOnly: p.FreeOnly && !p.Picking() && !p.NoModels, Off: p.Off, OffUntil: p.OffUntilAt(), Contexts: p.Contexts,
+		Fallback:             p.Fallback, Routing: p.Routing, Sink: p.Sink, UseFirst: p.UseFirst, NoStandIn: p.NoStandIn, Affinity: p.Affinity, KeepLogin: p.KeepLogin, KeepLoginAs: p.KeepLoginAs, SwitchOnly: p.SwitchOnly, Isolated: p.Isolated, RestartApp: p.RestartApp, AutoSwitch: p.AutoSwitchOn(), PiAutoSwitch: p.PiAutoSwitch, PiPool: p.PiPool, CodexContinue: p.CodexContinue, Self: p.SelfAnswered(), KeepSelf: p.KeepSelf, ThisDevice: p.OnThisDevice(), CapStop: p.CapStop, CapCareful: p.CapCareful, Unlisted: p.Unlisted, NoModels: p.ServesNone(), PicksAway: p.PicksAway(), BestInFamily: p.BestInFamily && !p.Picking() && !p.NoModels, FreeOnly: p.FreeOnly && !p.Picking() && !p.NoModels, Off: p.Off, OffUntil: p.OffUntilAt(), Contexts: p.Contexts,
 
 		MaxConcurrency: p.MaxConcurrency, PluginConcurrency: p.PluginConcurrency(), MaxAccounts: p.MaxAccounts, PluginAccounts: p.PluginAtOnce(), PriceRate: p.PriceRate, KeyPriceRates: p.KeyPriceRates, TopUpRate: p.TopUpRate, RateReadHours: p.RateReadHours, KeyGroupRates: keyGroupRatesOf(p), KeyRateFactors: p.KeyRateFactors, EndpointPriceRates: p.EndpointPriceRates, RateEndpoints: rateEndpointsOf(p), AgentAccounts: p.AgentAccounts,
 		RateWindows: p.RateWindows, RateNow: rateNowOf(p, time.Now()),
@@ -3362,6 +3365,7 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 				pr.NoModels = in.NoModels
 				pr.BestInFamily = in.BestInFamily
 				pr.FreeOnly = in.FreeOnly
+				pr.Delisted = in.Delisted // [] gives up the picks away (DropAway)
 				pr.ListOff = in.ListOff
 				pr.ExtraBody = in.ExtraBody
 				pr.ReplyHeaders = in.ReplyHeaders
@@ -4204,17 +4208,16 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			if p, err := provider.Find(in.ID); err == nil && p.Ready() && !p.Off {
 				ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 				// and each key it didn't have before is given the models
-				// its own list has, beside it (PrefillNewKeys)
+				// its own list has, in the one round of the two where the
+				// list is fetched (FetchNewKeys)
 				had := map[string]map[string]bool{in.ID: {}}
 				if old != nil {
 					for _, k := range old.KeyList() {
 						had[in.ID][k.ID] = true
 					}
 				}
-				var wg sync.WaitGroup
-				wg.Go(func() { provider.PrefillNewKeys(ctx, had, in.ID) })
 				if old == nil || old.Key != p.Key {
-					if _, err := p.Fetch(ctx); err != nil {
+					if _, err := p.FetchNewKeys(ctx, had); err != nil {
 						// a Remote magpie this computer couldn't connect
 						// to is saved all the same, and the page says
 						// what to check on its computer (remote_reach.go;
@@ -4224,7 +4227,7 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 						// China key at Global): the provider moves there
 						if q, at := provider.MoveToKeyPlace(ctx, *p, err); at != "" {
 							placed = at
-							q.Fetch(ctx)
+							q.FetchNewKeys(ctx, had)
 						}
 					}
 				} else {
@@ -4237,10 +4240,11 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 						// older than the vendor's word: asked again now,
 						// so the page and the agents have the window on
 						// this save (list_holds_window.go; qzcn2 on X)
-						p.Fetch(ctx)
+						p.FetchNewKeys(ctx, had)
+					} else {
+						provider.PrefillNewKeys(ctx, had, in.ID)
 					}
 				}
-				wg.Wait()
 				cancel()
 				// a Remote magpie just added with a key that may use all
 				// of it, the user's own hub: its MCP servers, skills and
@@ -5238,8 +5242,8 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 		case "add", "import", "remove", "remove-many":
 			before = keyRefs(in.ID)
 		}
-		// the keys it had, so a key added is asked for its own models
-		// (PrefillNewKeys)
+		// the keys it had, so a key added is given its own models
+		// (FetchNewKeys)
 		var held map[string]map[string]bool
 		if a := r.PathValue("action"); a == "add" || a == "import" {
 			held = provider.KeysHeld(in.ID)
@@ -5302,14 +5306,9 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 		if a := r.PathValue("action"); a == "add" || a == "import" || a == "on" || a == "plan" {
 			if p, err := provider.Find(in.ID); err == nil && p.Ready() && !p.Off && (len(p.KeysOn()) > 1 || a == "plan") {
 				ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
-				// and a key added is given the models its own list has
-				// beside it, in the same wait (Young on Discord)
-				var wg sync.WaitGroup
-				if held != nil {
-					wg.Go(func() { provider.PrefillNewKeys(ctx, held, in.ID) })
-				}
-				p.Fetch(ctx)
-				wg.Wait()
+				// and a key added is given the models its own list has, as
+				// read then (Young on Discord)
+				p.FetchNewKeys(ctx, held)
 				cancel()
 			}
 		}

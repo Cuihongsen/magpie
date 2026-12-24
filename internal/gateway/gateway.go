@@ -779,6 +779,9 @@ type Server struct {
 	// outputCaps are the reply limits providers said were the most they
 	// take when they turned a larger one away (maxoutput.go)
 	outputCaps outputCaps
+	// onlySamplings are the one values servers said they take a sampling
+	// field at (only_sampling.go, #5877)
+	onlySamplings onlySamplings
 	// codexTurns is the model each Codex last had a turn of its own
 	// answered on, by caller (codexMemoryStandIn)
 	codexTurns sync.Map
@@ -3221,6 +3224,12 @@ func (s *Server) countTokens(w http.ResponseWriter, r *http.Request) {
 		writeError(w, provider.Anthropic, 400, decisionGroupRefused(g))
 		return
 	}
+	if !ok {
+		if why, no := noChatGroupRefused(id); no && nameTold(r, id) {
+			writeError(w, provider.Anthropic, 400, why)
+			return
+		}
+	}
 	// Count the same masked prompt that generation sends to the vendor,
 	// and the one as written where generation sends that, masked only
 	// then (#3973)
@@ -4131,6 +4140,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			writeError(w, from, 400, decisionGroupRefused(g))
 			turnedAway()
 			return
+		} else if why, ok := noChatGroupRefused(asked); ok && told {
+			// one of image, embedding or audio models alone: 400, as Claude
+			// Code words a 404 itself and leaves out the reason
+			call.Status, call.Error = 400, "a group with no chat model"
+			writeError(w, from, 400, why)
+			turnedAway()
+			return
 		} else if g, ok := emptyGroup(asked); ok && told {
 			// a group of its own with nothing in it now — its patterns
 			// match no model served (#766) — said so, not the whole list
@@ -4254,10 +4270,12 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		if provider.PausesByFolder(g, ms) {
 			folder = factsOf(from, body).dir
 		}
-		ms, paused = provider.PausedOut(g, ms, ruleAgent, folder, ruleClock())
+		ms, paused = provider.PausedOut(g, ms, ruleAgent, folder, ruleClock(), amountUsed)
 		if len(ms) == 0 && len(paused) > 0 {
-			call.Status, call.Error = 503, "every model paused"
-			writeError(w, from, 503, pausedError(call.Model, paused))
+			st, msg, back := pausedRefusal(call.Model, paused, withKey(r.Context()), ruleClock())
+			retryAfterOn(w, back)
+			call.Status, call.Error = st, pausedRecord(paused)
+			writeError(w, from, st, msg)
 			turnedAway()
 			return
 		}
@@ -4526,7 +4544,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			if provider.PausesByFolder(fg, fms) {
 				folder = factsOf(from, body).dir
 			}
-			kept, _ := provider.PausedOut(fg, fms, ruleAgent, folder, ruleClock())
+			kept, _ := provider.PausedOut(fg, fms, ruleAgent, folder, ruleClock(), amountUsed)
 			return kept
 		}
 		cands, pl = s.planPaused(p, model, from, pausedIn)
@@ -4785,6 +4803,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	// conversation's own (reasoning_recall.go)
 	r = withRecallConversation(r, stickKeyOf("", r.Header, affinity))
 	cands, pl, aff, stuck := affineAt(stickKeyOf(scope, r.Header, affinity), scope, mode, rotate, spread, inOrder, hit != nil && hit.Ended > 0, r.Header, from, plain, cands, pl)
+	if factsOf(from, plain).summary {
+		cands, pl = stayCompacted(scope, stuck, compactedKin(r.Header, affinity, metadata), aff, cands, pl)
+	}
 	if isGroup && g.NoReroute && mode == provider.AffinityStrict && aff.Why == "gone" {
 		// the key or account a strict conversation is on is gone from
 		// the group, and the user set it to be refused then, not routed
@@ -5300,6 +5321,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	// candidate is asked, its row written, or as the request ends, after
 	// its record
 	var budgetLet func()
+	amountsOut := 0 // the candidates left out by amountTake
 	defer func() {
 		if budgetLet != nil {
 			budgetLet()
@@ -5580,7 +5602,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// the next one first, this one kept behind them, else waits for
 			// the turn before it and is held by what that one left. A
 			// conversation kept strictly on it goes on past its cap, as
-			// strictKeep keeps it.
+			// strictKeep keeps it; one that goes on from a plain summary
+			// waits for its turn here (stayCompacted).
 			h := atCap
 			if h == nil {
 				// The slot of its gateway key's is taken first, as every try
@@ -5604,7 +5627,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 					own = 1
 				}
 				out, _, _ := s.lanes.out(c.who())
-				if (!ok || out > own) && i < len(cands)-1 && !nearBehind[c.who()] {
+				if (!ok || out > own) && i < len(cands)-1 && !nearBehind[c.who()] && !(aff.compacted && c.rest == aff.Last) {
 					if ok {
 						done()
 					}
@@ -5725,6 +5748,50 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				failTo(w, kept, from, 429, msg)
 				break
 			}
+		}
+		// the amount a pause rule of its group waits for is checked again
+		// too, and every try counts toward it until its call is in the
+		// log, one of a group with no such rule or of none as well
+		// (pause_amount.go). Used up since the plan, the model is left out
+		// as one paused then is
+		if let, out := amountTake(c, int64(len(body)), ruleClock()); out == nil {
+			held := budgetLet
+			budgetLet = func() {
+				let()
+				if held != nil {
+					held()
+				}
+			}
+		} else {
+			paused = append(slices.Clip(paused), *out)
+			s.trace.update(tr, func(t *Route) {
+				if t.Group != nil {
+					g := *t.Group
+					g.Paused = paused
+					t.Group = &g
+				}
+			})
+			amountsOut++
+			skipped = append(skipped, c.label()+": "+amountReason(pausedToldTo(withKey(r.Context()), []provider.Paused{*out})[0], ruleClock()))
+			if i < len(cands)-1 {
+				continue
+			}
+			if other != nil {
+				call.Status, call.Error, call.Usage.ErrType = other.Status, other.Error, other.errType
+				s.trace.update(tr, func(t *Route) { t.Fail = toldFail(other) })
+				failTo(w, kept, from, call.Status, call.Error)
+				break
+			}
+			st, msg, back := pausedRefusal(call.Model, paused, withKey(r.Context()), ruleClock())
+			if amountsOut < len(cands) || len(pl.left) > 0 {
+				msg = pausedLast(call.Model, *out, withKey(r.Context()), ruleClock())
+			}
+			if !kept.sent {
+				retryAfterOn(w, back)
+			}
+			call.Status, call.Error = st, pausedRecord(paused)
+			failTo(w, kept, from, st, msg)
+			break
 		}
 		if !autoReset && c.onCredits() {
 			// going to the account on its credits, its week used up: a
@@ -9091,6 +9158,13 @@ func (s *Server) forward(ctx context.Context, p provider.Provider, to provider.P
 		// which images a try named by file (deepseek_files.go)
 		ctx = context.WithValue(ctx, dsSentKey{}, &dsSent{})
 	}
+	if !countsTokens(path) {
+		// what a try sent as sampling, for a refusal to be read against
+		// (only_sampling.go)
+		only := &onlySamplingTry{key: onlySamplingKey{p.ID, p.Base(to), model, to}}
+		ctx = context.WithValue(ctx, onlySamplingTryKey{}, only)
+		defer func() { only.sent = nil }() // the reply outlives the body
+	}
 	// the reply limit a vendor turned a larger one away over (maxoutput.go)
 	body = s.withinOutputCap(p, to, model, path, body)
 	// the reasoning a client that doesn't keep it was given with its
@@ -9141,6 +9215,12 @@ func (s *Server) forward(ctx context.Context, p provider.Provider, to provider.P
 		// its errors are the client's to deal with (errors=pass): asked
 		// once, never again in another shape
 		return res, err
+	}
+	if err == nil && res.StatusCode >= 400 {
+		// a sampling field the server takes at one value, which it names:
+		// asked again at it (only_sampling.go), before a field refused is
+		// left out (refusedSampling)
+		res, err = s.retryOnlySampling(ctx, p, to, path, body, in, res)
 	}
 	if err == nil && res.StatusCode >= 400 {
 		// a body over the provider's byte cap: asked again with its
@@ -9395,6 +9475,10 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// none alone, left out where OpenAI's rules run
 		// (reasoning_sampling.go, #6388, #7867)
 		body = openAIReasoningSampling(p, to, body, ownSampling(ctx))
+		// a sampling field at the one value its server said it takes
+		// (only_sampling.go, #5877), whatever else put one in or left it
+		// out
+		body = s.withOnlySampling(ctx, to, body)
 		// Ark's Flex tier, which the provider is set to, where the body
 		// names no tier of its own (ark_flex.go)
 		body = s.withArkFlex(ctx, p, to, path, body)
@@ -10775,7 +10859,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		fs := refusedOptional(res.StatusCode, b, body)
 		// and a sampling parameter the model turned away by name (Copilot's
 		// Auto pick, plugins#2053), remembered for the model alone
-		ss := withReasoningSampling(p, proto, body, refusedSampling(res.StatusCode, b, body))
+		ss := refusedSamplingOf(p, proto, body, b, res)
 		fs = append(fs, ss...)
 		// and an earlier turn's thinking sent back inside messages, which
 		// DeepSeek and Kimi want and a stricter vendor turns away (#494)
@@ -11084,7 +11168,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 			res.Body.Close()
 			res.Body = io.NopCloser(bytes.NewReader(b))
-			fs := withReasoningSampling(p, proto, body, refusedSampling(res.StatusCode, b, body))
+			fs := refusedSamplingOf(p, proto, body, b, res)
 			if len(fs) == 0 {
 				return nil
 			}
@@ -12644,7 +12728,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			r.hourMarks, req = false, &r
 			continue
 		}
-		if ss := withReasoningSampling(p, to, body, refusedSampling(res.StatusCode, b, body)); len(ss) > 0 {
+		if ss := refusedSamplingOf(p, to, body, b, res); len(ss) > 0 {
 			// a sampling parameter the model turns away by name (Copilot's
 			// Auto pick, plugins#2053; a Claude by a name samplingAsTaken
 			// can't read, #1454; a relay's Kimi, whose server fixes it):

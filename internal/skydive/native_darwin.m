@@ -17,6 +17,7 @@ extern void sdGoVideo(void *data, int len, int key, double at);
 extern int sdGoWatched(void);
 extern void sdGoFrame(void *px, int stride, int w, int h);
 extern void sdGoAudio(void *data, int len, double at);
+extern void sdGoLoud(double rms);
 extern void sdGoUser(int kind, double x, double y, int code, uint64_t flags);
 extern void sdGoFailed(int what, char *why);
 extern void sdGoClear(void);
@@ -852,6 +853,9 @@ void sdCaptureHide(const uint32_t *hide, int hidden) {
 		return r;
 	}];
 	if (e || !out.frameLength) return;
+	float rms = 0;
+	vDSP_rmsqv(out.floatChannelData[0], 1, &rms, out.frameLength);
+	sdGoLoud(rms);
 	double head = at - fifo.length / 4 / 48000.0; // when the oldest sample held was heard
 	[fifo appendBytes:out.floatChannelData[0] length:out.frameLength * 4];
 	const NSUInteger packet = 960 * 4;
@@ -929,11 +933,14 @@ static CGEventRef tapped(CGEventTapProxy p, CGEventType type, CGEventRef e, void
 		if (now - since > 150 * NSEC_PER_MSEC) { since = now; moved = 0; }
 		moved += fabs(CGEventGetDoubleValueField(e, kCGMouseEventDeltaX)) + fabs(CGEventGetDoubleValueField(e, kCGMouseEventDeltaY));
 		if (moved < 4) return e;
-		sdGoUser(0, at.x, at.y, 0, flags);
+		sdGoUser(type == kCGEventMouseMoved ? 0 : 2, at.x, at.y, 0, flags);
 		break;
 	}
 	case kCGEventScrollWheel: sdGoUser(1, at.x, at.y, 0, flags); break;
 	case kCGEventKeyDown: sdGoUser(3, at.x, at.y, (int)CGEventGetIntegerValueField(e, kCGKeyboardEventKeycode), flags); break;
+	case kCGEventLeftMouseUp:
+	case kCGEventRightMouseUp:
+	case kCGEventOtherMouseUp: sdGoUser(4, at.x, at.y, 0, flags); break;
 	default: sdGoUser(2, at.x, at.y, 0, flags);
 	}
 	return e;
@@ -986,7 +993,8 @@ char *sdTapStart(void) {
 	if (tap) return NULL;
 	CGEventMask mask = CGEventMaskBit(kCGEventMouseMoved) | CGEventMaskBit(kCGEventLeftMouseDragged) | CGEventMaskBit(kCGEventRightMouseDragged) |
 		CGEventMaskBit(kCGEventOtherMouseDragged) | CGEventMaskBit(kCGEventScrollWheel) | CGEventMaskBit(kCGEventKeyDown) |
-		CGEventMaskBit(kCGEventLeftMouseDown) | CGEventMaskBit(kCGEventRightMouseDown) | CGEventMaskBit(kCGEventOtherMouseDown);
+		CGEventMaskBit(kCGEventLeftMouseDown) | CGEventMaskBit(kCGEventRightMouseDown) | CGEventMaskBit(kCGEventOtherMouseDown) |
+		CGEventMaskBit(kCGEventLeftMouseUp) | CGEventMaskBit(kCGEventRightMouseUp) | CGEventMaskBit(kCGEventOtherMouseUp);
 	CFMachPortRef t = CGEventTapCreate(kCGSessionEventTap, kCGTailAppendEventTap, kCGEventTapOptionListenOnly, mask, tapped, NULL);
 	if (!t) return say(@"no leave to see the keyboard and mouse (Accessibility)");
 	tap = t;
@@ -1111,10 +1119,13 @@ void sdScroll(double dx, double dy, uint64_t flags) {
 	post(e);
 }
 
-void sdKey(uint16_t code, int down, uint64_t flags, int modifier) {
+// s, of n, is the character the key gives, whatever the keyboard in use has
+// there; n 0 leaves it to that
+void sdKey(uint16_t code, int down, uint64_t flags, int modifier, const uint16_t *s, int n) {
 	CGEventRef e = CGEventCreateKeyboardEvent(source(), code, down);
 	if (!e) return;
 	if (modifier) CGEventSetType(e, kCGEventFlagsChanged);
+	if (n) CGEventKeyboardSetUnicodeString(e, n, s);
 	CGEventSetFlags(e, flags | (modifier ? 0 : CGEventGetFlags(e) & (kCGEventFlagMaskNumericPad | kCGEventFlagMaskSecondaryFn)));
 	post(e);
 }
@@ -1127,7 +1138,7 @@ void sdLetGo(void) {
 	for (int b = 0; b < 3; b++)
 		if (CGEventSourceButtonState(kCGEventSourceStateHIDSystemState, b)) sdMouse(2, x, y, b, 1, 0);
 	for (int k = 0; k < 128; k++)
-		if (k != kVK_CapsLock && CGEventSourceKeyState(kCGEventSourceStateHIDSystemState, k)) sdKey(k, 0, 0, k >= kVK_RightCommand && k <= kVK_Function);
+		if (k != kVK_CapsLock && CGEventSourceKeyState(kCGEventSourceStateHIDSystemState, k)) sdKey(k, 0, 0, k >= kVK_RightCommand && k <= kVK_Function, NULL, 0);
 }
 
 void sdType(const uint16_t *s, int n) {

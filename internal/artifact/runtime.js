@@ -74,7 +74,7 @@
   // made. It says hello even when it needs no session, since the link's page
   // may take comments on it.
   var linked = !!C.shared && window.parent !== window;
-  var waitsSession = linked && !!(C.caps.db || C.caps.room || C.caps.user || C.caps.endpoints || C.caps.server || C.caps.sample);
+  var waitsSession = linked && !!(C.caps.db || C.caps.room || C.caps.user || C.caps.endpoints || C.caps.server || C.caps.sample || C.caps.reads);
   function adopt(s) {
     if (!s || typeof s.api !== "string" || typeof s.token !== "string" || !s.viewer || typeof s.viewer !== "object") return;
     C.api = s.api;
@@ -83,8 +83,8 @@
     session = s;
     if (!first) return;
     var caps = s.caps && typeof s.caps === "object" ? s.caps : {};
-    C.caps = Object.assign({}, C.caps, { db: caps.db, room: caps.room, user: caps.user, endpoints: caps.endpoints, server: caps.server, sample: caps.sample });
-    ["db", "room", "user", "endpoints", "server", "sample"].forEach(function (k) { if (!C.caps[k]) delete C.caps[k]; });
+    C.caps = Object.assign({}, C.caps, { db: caps.db, room: caps.room, user: caps.user, endpoints: caps.endpoints, server: caps.server, sample: caps.sample, reads: caps.reads });
+    ["db", "room", "user", "endpoints", "server", "sample", "reads"].forEach(function (k) { if (!C.caps[k]) delete C.caps[k]; });
     C.viewer = { id: typeof s.viewer.id === "string" ? s.viewer.id : "", name: typeof s.viewer.name === "string" ? s.viewer.name : "", owner: !!s.viewer.owner, guest: !!s.viewer.guest };
     level = LEVELS[s.viewer.level] != null ? LEVELS[s.viewer.level] : LEVELS.view;
     served.db = !!C.caps.db;
@@ -94,6 +94,8 @@
     served.endpoints = !!C.caps.endpoints;
     served.server = !!C.caps.server;
     served.sample = !!C.caps.sample && !!s.sampleEnabled;
+    served.reads = !!C.caps.reads;
+    syncReadsAliases();
     whoAmI();
     sessionWait.splice(0).forEach(function (f) { f(); });
   }
@@ -592,8 +594,23 @@
       if (lim !== undefined && (typeof lim !== "number" || lim !== Math.floor(lim) || lim < 1 || lim > 1000)) {
         return Promise.reject(dbError("invalid_argument", "a limit is 1 to 1000"));
       }
-      return call("query", { collection: coll, where: q.where, orderBy: o.field || "", desc: !!o.desc, limit: lim || 0 }).then(function (j) { return j.docs; });
+      return call("query", { collection: coll, where: q.where, orderBy: o.field || "", desc: !!o.desc, limit: lim || 0, startAfter: q.startAfter || "" }).then(function (j) { return j.docs; });
     }
+    Object.defineProperties(self, {
+      startAfter: {
+        value: function (docOrId) {
+          var id = docOrId && typeof docOrId === "object" && typeof docOrId.id === "string" ? docOrId.id : String(docOrId || "");
+          return query(coll, Object.assign({}, q, { startAfter: id }));
+        },
+        enumerable: false,
+      },
+      count: {
+        value: function () {
+          return call("count", { collection: coll, where: q.where }).then(function (j) { return Number(j && j.count) || 0; });
+        },
+        enumerable: false,
+      },
+    });
     return self;
   }
   function querySnap(docs, changes) {
@@ -604,14 +621,102 @@
   function collRef(path) {
     checkPath(path, false);
     var q = query(path, { where: [], orderBy: [] });
-    return freeze(Object.assign({}, q, {
+    var obj = Object.assign({}, q, {
       path: path,
       doc: function (id) { return docRef(path + "/" + (id === undefined ? newId() : checkSegs(id))); },
       add: function (data) {
         var ref = docRef(path + "/" + newId());
         return ref.set(data).then(function () { return ref; });
       },
-    }));
+    });
+    Object.defineProperties(obj, {
+      startAfter: { value: q.startAfter, enumerable: false },
+      count: { value: q.count, enumerable: false },
+    });
+    return freeze(obj);
+  }
+  var FieldValue = freeze({
+    increment: function (n) {
+      if (typeof n !== "number" || !isFinite(n)) throw new TypeError("FieldValue.increment requires a finite number");
+      return freeze({ __magpie_op__: "increment", by: n });
+    },
+    arrayUnion: function () {
+      return freeze({ __magpie_op__: "arrayUnion", elements: Array.prototype.slice.call(arguments) });
+    },
+    arrayRemove: function () {
+      return freeze({ __magpie_op__: "arrayRemove", elements: Array.prototype.slice.call(arguments) });
+    },
+    serverTimestamp: function () { return freeze({ __magpie_op__: "serverTimestamp" }); },
+    deleteField: function () { return freeze({ __magpie_op__: "delete" }); },
+  });
+  function refPathOf(ref) {
+    if (!ref || typeof ref.path !== "string") throw new TypeError("expected a document reference");
+    return checkPath(ref.path, true);
+  }
+  function clonePlainDoc(data) {
+    if (data === null || typeof data !== "object" || Array.isArray(data)) {
+      throw dbError("invalid_argument", "a document's body is a JSON object");
+    }
+    try { return JSON.parse(JSON.stringify(data)); } catch (e) { throw dbError("transform_error", e.message); }
+  }
+  function writeBatch() {
+    var ops = [], committed = false;
+    function push(op, ref, data) {
+      if (committed) throw dbError("invalid_argument", "batch has already been committed");
+      var p = refPathOf(ref);
+      if (op !== "delete") ops.push({ op: op, path: p, data: clonePlainDoc(data) });
+      else ops.push({ op: "delete", path: p });
+      return batchObj;
+    }
+    var batchObj = freeze({
+      set: function (ref, data) { return push("set", ref, data); },
+      update: function (ref, data) { return push("update", ref, data); },
+      delete: function (ref) { return push("delete", ref); },
+      commit: function () {
+        if (committed) return Promise.reject(dbError("invalid_argument", "batch has already been committed"));
+        committed = true;
+        if (!ops.length) return Promise.resolve();
+        var paths = ops.map(function (o) { return o.path; });
+        return call("batch", { ops: ops }).then(function () { heard(paths); });
+      },
+    });
+    return batchObj;
+  }
+  function runTransaction(updateFn, opts) {
+    if (typeof updateFn !== "function") return Promise.reject(new TypeError("runTransaction takes a function"));
+    var maxAttempts = Math.min(10, Math.max(1, (opts && opts.maxAttempts) || 5));
+    function attempt(n) {
+      var reads = new Map(), ops = [];
+      var tx = freeze({
+        get: function (ref) {
+          var p = refPathOf(ref);
+          var id = p.slice(p.lastIndexOf("/") + 1);
+          return call("get", { path: p }).then(function (j) {
+            var d = j && j.doc;
+            if (!reads.has(p)) reads.set(p, { path: p, exists: !!d, version: d ? Number(d.version) || 0 : 0 });
+            return docSnap(id, d, false);
+          });
+        },
+        set: function (ref, data) { ops.push({ op: "set", path: refPathOf(ref), data: clonePlainDoc(data) }); return tx; },
+        update: function (ref, data) { ops.push({ op: "update", path: refPathOf(ref), data: clonePlainDoc(data) }); return tx; },
+        delete: function (ref) { ops.push({ op: "delete", path: refPathOf(ref) }); return tx; },
+      });
+      return Promise.resolve().then(function () { return updateFn(tx); }).then(function (result) {
+        var readList = Array.from(reads.values());
+        if (!readList.length && !ops.length) return result;
+        var paths = ops.map(function (o) { return o.path; });
+        return call("commit_tx", { reads: readList, ops: ops }).then(function () {
+          if (paths.length) heard(paths);
+          return result;
+        }, function (err) {
+          if ((err && (err.code === "aborted" || err.code === "conflict")) && n < maxAttempts) {
+            return new Promise(function (res) { setTimeout(res, 15 * n + Math.floor(Math.random() * 20)); }).then(function () { return attempt(n + 1); });
+          }
+          throw err;
+        });
+      });
+    }
+    return attempt(1);
   }
   var dbObj = {
     doc: function (p) { return docRef(checkPath(p, true)); },
@@ -620,6 +725,9 @@
   Object.defineProperties(dbObj, {
     pendingCount: { value: function () { return dbOfflineQueue.length; }, enumerable: false },
     flush: { value: flushOfflineDB, enumerable: false },
+    FieldValue: { value: FieldValue, enumerable: false },
+    writeBatch: { value: writeBatch, enumerable: false },
+    runTransaction: { value: runTransaction, enumerable: false },
   });
   var db = freeze(dbObj);
 
@@ -806,7 +914,7 @@
   }
   function serializeLiveDoc() {
     var clone = document.documentElement.cloneNode(true);
-    var rm = clone.querySelectorAll("artifact-local, [data-artifact-local], style[data-magpie-sync]");
+    var rm = clone.querySelectorAll("artifact-local, [data-artifact-local], style[data-magpie-sync], [data-magpie-trace-ui]");
     for (var i = 0; i < rm.length; i++) rm[i].remove();
     var scripts = clone.querySelectorAll("script");
     for (var j = 0; j < scripts.length; j++) {
@@ -1748,6 +1856,9 @@
           break;
         case "print":
           try { window.print(); } catch (e) {}
+          break;
+        case "trace-inspect":
+          setTraceInspect(!!d.on);
           break;
         case "hot-snapshot":
           handleHotSnapshot(d);
@@ -4335,7 +4446,9 @@
 
   // -- reads --------------------------------------------------------------
   var readsAliases = new Set();
-  (function () {
+  function syncReadsAliases() {
+    if (!readsAliases) readsAliases = new Set();
+    readsAliases.clear();
     var rc = C.caps.reads;
     if (!rc || typeof rc !== "object") return;
     if (Array.isArray(rc.aliases)) rc.aliases.forEach(function (a) { if (typeof a === "string" && a) readsAliases.add(a); });
@@ -4343,10 +4456,18 @@
       if (Array.isArray(rc.sources)) rc.sources.forEach(function (it) { if (it && typeof it.alias === "string" && it.alias) readsAliases.add(it.alias); });
       else Object.keys(rc.sources).forEach(function (k) { if (k) readsAliases.add(k); });
     }
-  })();
+  }
+  syncReadsAliases();
   var readsStreams = new Map(); // alias -> { es, poll, listeners: Set }
   function readsCall(alias, op, body) {
-    return post("reads", Object.assign({ t: C.token, alias: alias, op: op }, body), dbError, "unavailable");
+    var t = C.token;
+    return post("reads", Object.assign({ t: t, alias: alias, op: op }, body), dbError, "unavailable").catch(function (e) {
+      if (e.code !== "expired" || !C.shared) throw e;
+      return renewed(t).then(function () {
+        if (C.token === t) throw dbError("unavailable", "the page's session ended");
+        return post("reads", Object.assign({ t: C.token, alias: alias, op: op }, body), dbError, "unavailable");
+      });
+    });
   }
   function readsListen(alias, l, error) {
     var entry = readsStreams.get(alias);
@@ -4813,6 +4934,7 @@
   });
 
   // -- trace --------------------------------------------------------------
+  var setTraceInspect = function () {};
   var trace = (function makeTrace() {
     var SYM_PLACES = Symbol.for("claude.places");
     var SYM_TRACED = Symbol.for("claude.traced");
@@ -4973,6 +5095,66 @@
       }
       return out;
     };
+    var traceTip = null, traceStyle = null, traceMove = null;
+    setTraceInspect = function (on) {
+      var root = document.documentElement;
+      if (!root) return;
+      if (!on) {
+        root.removeAttribute("data-inspecting");
+        if (traceMove) { document.removeEventListener("pointermove", traceMove, true); traceMove = null; }
+        if (traceStyle) { traceStyle.remove(); traceStyle = null; }
+        if (traceTip) { traceTip.remove(); traceTip = null; }
+        return;
+      }
+      root.setAttribute("data-inspecting", "1");
+      if (!traceStyle) {
+        traceStyle = document.createElement("style");
+        traceStyle.setAttribute("data-magpie-trace-ui", "1");
+        traceStyle.textContent = "[data-path],[data-trace-from],[data-trace-writes],[data-trace-label]{outline:1.5px dashed #0a84ff!important;outline-offset:2px!important;cursor:help!important}#__magpie_trace_tip{position:fixed;z-index:2147483647;pointer-events:none;max-width:340px;padding:8px 10px;border-radius:8px;background:rgba(18,20,24,.94);color:#f5f7fa;font:11.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;box-shadow:0 8px 24px rgba(0,0,0,.35);white-space:pre-wrap;word-break:break-word;display:none}";
+        (document.head || root).appendChild(traceStyle);
+      }
+      if (!traceTip) {
+        traceTip = document.createElement("div");
+        traceTip.id = "__magpie_trace_tip";
+        traceTip.setAttribute("data-magpie-trace-ui", "1");
+        (document.body || root).appendChild(traceTip);
+      }
+      if (!traceMove) {
+        traceMove = function (ev) {
+          if (!traceTip) return;
+          var cur = ev.target, hit = null;
+          while (cur && cur.nodeType === 1) {
+            if (cur.trace || (cur.hasAttribute && (cur.hasAttribute("data-path") || cur.hasAttribute("data-trace-from") || cur.hasAttribute("data-trace-writes") || cur.hasAttribute("data-trace-label")))) {
+              hit = cur;
+              break;
+            }
+            cur = cur.parentElement;
+          }
+          if (!hit) { traceTip.style.display = "none"; return; }
+          var info = {};
+          if (hit.trace && typeof hit.trace.toJSON === "function") {
+            try { info = hit.trace.toJSON(); } catch (_) {}
+          }
+          ["data-path", "data-field", "data-trace-label", "data-trace-from", "data-trace-writes"].forEach(function (attr) {
+            var val = hit.getAttribute && hit.getAttribute(attr);
+            if (val != null && info[attr] === undefined) info[attr] = val;
+          });
+          var lines = [];
+          if (info.label || info["data-trace-label"]) lines.push("label: " + (info.label || info["data-trace-label"]));
+          if (info.path || info["data-path"]) lines.push("path: " + (info.path || info["data-path"]) + (info.field || info["data-field"] ? "." + (info.field || info["data-field"]) : ""));
+          if (info.from) lines.push("from: " + (typeof info.from === "string" ? info.from : JSON.stringify(info.from)));
+          if (info.writes) lines.push("writes: " + (typeof info.writes === "string" ? info.writes : JSON.stringify(info.writes)));
+          if (!lines.length) lines.push(JSON.stringify(info));
+          traceTip.textContent = lines.join("\n");
+          traceTip.style.display = "block";
+          var x = Math.min(window.innerWidth - 356, Math.max(8, ev.clientX + 14));
+          var y = Math.min(window.innerHeight - 140, Math.max(8, ev.clientY + 14));
+          traceTip.style.left = x + "px";
+          traceTip.style.top = y + "px";
+        };
+        document.addEventListener("pointermove", traceMove, true);
+      }
+    }
     var rootNode = new TraceNode(null, "with", 0, 0);
     return freeze({
       shows: rootNode.shows.bind(rootNode),
@@ -5257,6 +5439,17 @@
         return r.methods[method] && r.segs.length === segs.length && r.segs.every(function (s, i) { return s === null ? segs[i] !== "" : s === segs[i]; });
       });
     }
+    function b64ToU8(b64) {
+      var s = atob(b64);
+      var out = new Uint8Array(s.length);
+      for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+      return out;
+    }
+    function u8ToB64(u8) {
+      var s = "";
+      for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+      return btoa(s);
+    }
     function toResponse(raw) {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
       var status = raw.status;
@@ -5269,8 +5462,54 @@
           if (typeof v === "string" && HDR_RE.test(k) && !/^set-cookie2?$/i.test(k) && !/[\r\n\0]/.test(v)) hdrs.append(k, v);
         });
       }
-      if (!empty && !hdrs.has("content-type")) hdrs.set("content-type", "application/json");
-      return new Response(empty ? null : JSON.stringify(raw.body === undefined ? null : raw.body), { status: status, headers: hdrs });
+      if (empty) return new Response(null, { status: status, headers: hdrs });
+      if (raw.isBase64 && typeof raw.bodyBase64 === "string") {
+        if (!hdrs.has("content-type")) hdrs.set("content-type", "application/octet-stream");
+        return new Response(b64ToU8(raw.bodyBase64), { status: status, headers: hdrs });
+      }
+      if (Array.isArray(raw.chunks)) {
+        if (!hdrs.has("content-type")) hdrs.set("content-type", "text/event-stream; charset=utf-8");
+        var enc = new TextEncoder();
+        var stream = new ReadableStream({
+          start: function (controller) {
+            raw.chunks.forEach(function (ch) { controller.enqueue(enc.encode(String(ch))); });
+            controller.close();
+          }
+        });
+        return new Response(stream, { status: status, headers: hdrs });
+      }
+      var ct = (hdrs.get("content-type") || "").toLowerCase();
+      if (typeof raw.body === "string" && ct && ct.indexOf("application/json") < 0) {
+        return new Response(raw.body, { status: status, headers: hdrs });
+      }
+      if (!hdrs.has("content-type")) hdrs.set("content-type", "application/json");
+      return new Response(JSON.stringify(raw.body === undefined ? null : raw.body), { status: status, headers: hdrs });
+    }
+    function encodeEndpointBody(b) {
+      if (typeof FormData === "function" && b instanceof FormData) {
+        var fields = {}, fileJobs = [];
+        b.forEach(function (val, key) {
+          if (typeof Blob === "function" && val instanceof Blob) {
+            fileJobs.push(val.arrayBuffer().then(function (ab) {
+              var u8 = new Uint8Array(ab);
+              if (u8.length > 524288) throw epErr("invalid_request", "FormData file exceeds 512 KiB");
+              return { name: String(key), filename: typeof val.name === "string" ? val.name : String(key), contentType: val.type || "application/octet-stream", dataBase64: u8ToB64(u8) };
+            }));
+          } else {
+            fields[String(key)] = String(val);
+          }
+        });
+        return Promise.all(fileJobs).then(function (files) { return { formFields: fields, formFiles: files }; });
+      }
+      if (b instanceof Uint8Array || b instanceof ArrayBuffer) {
+        var u8 = b instanceof Uint8Array ? b : new Uint8Array(b);
+        if (u8.length > 524288) return Promise.reject(epErr("invalid_request", "binary body exceeds 512 KiB"));
+        return Promise.resolve({ bodyBase64: u8ToB64(u8) });
+      }
+      var bs;
+      try { bs = JSON.stringify(b); } catch (e) { return Promise.reject(epErr("invalid_request", "body must be JSON-serializable")); }
+      if (typeof bs !== "string" || bs.length > 65536) return Promise.reject(epErr("invalid_request", "body must be JSON-serializable and <=64 KiB"));
+      return Promise.resolve({ body: JSON.parse(bs) });
     }
     return freeze({
       openapi: function () { return Promise.resolve(getSpec().spec); },
@@ -5291,13 +5530,14 @@
           }
           reqBody.query = qobj;
         }
-        if (o.body !== undefined) {
-          if (method === "GET") return Promise.reject(epErr("invalid_request", "a GET carries no body"));
-          var bs;
-          try { bs = JSON.stringify(o.body); } catch (e) { return Promise.reject(epErr("invalid_request", "body must be JSON-serializable")); }
-          if (typeof bs !== "string" || bs.length > 65536) return Promise.reject(epErr("invalid_request", "body must be JSON-serializable and <=64 KiB"));
-          reqBody.body = JSON.parse(bs);
+        if (o.headers && typeof o.headers === "object" && !Array.isArray(o.headers)) {
+          var hdrMap = {};
+          Object.keys(o.headers).slice(0, 32).forEach(function (hk) {
+            if (HDR_RE.test(hk) && typeof o.headers[hk] === "string") hdrMap[hk.toLowerCase()] = o.headers[hk];
+          });
+          if (Object.keys(hdrMap).length) reqBody.headers = hdrMap;
         }
+        if (o.body !== undefined && method === "GET") return Promise.reject(epErr("invalid_request", "a GET carries no body"));
         if (!matchesSpec(method, p)) return Promise.reject(epErr("invalid_request", "no endpoint for " + method + " " + p + " is declared by this artifact"));
         var sig = o.signal;
         if (sig != null && !(sig instanceof AbortSignal)) return Promise.reject(epErr("invalid_request", "signal must be an AbortSignal"));
@@ -5305,7 +5545,11 @@
         var url = C.shared && session ? session.api + "/endpoints" : C.api + "/endpoints";
         var tok = C.shared && session ? session.token : C.token;
         reqBody.t = tok;
-        return fetch(url, { method: "POST", body: JSON.stringify(reqBody), headers: { "Content-Type": "text/plain" }, cache: "no-store", signal: sig }).then(function (r) {
+        var prep = o.body !== undefined ? encodeEndpointBody(o.body) : Promise.resolve({});
+        return prep.then(function (extra) {
+          Object.assign(reqBody, extra);
+          return fetch(url, { method: "POST", body: JSON.stringify(reqBody), headers: { "Content-Type": "text/plain" }, cache: "no-store", signal: sig });
+        }).then(function (r) {
           return r.json().catch(function () { return { error: { code: "upstream_error", message: "status " + r.status } }; }).then(function (j) {
             if (j && j.error) throw epErr(j.error.code || "tool_error", j.error.message || "endpoint error");
             var resp = toResponse(j);
@@ -5915,7 +6159,14 @@
       dialog: wrapMethods("dialog", "showOpenDialog showSaveDialog"),
       clipboard: wrapMethods("clipboard", "readText writeText clear readImage"),
       screen: wrapMethods("screen", "getCursorScreenPoint getAllDisplays"),
-      install: wrapMethods("install", "state request"),
+      install: (function () {
+        var o = {
+          state: function () { return rpc("install", "state"); },
+          request: function () { return rpc("install", "request"); },
+        };
+        Object.defineProperty(o, "uninstall", { value: function () { return rpc("install", "uninstall"); }, enumerable: false });
+        return freeze(o);
+      })(),
       permissions: freeze({
         state: function (tier) { return tier === undefined ? rpc("permissions", "state") : rpc("permissions", "state", tier); },
         request: function (tier) { return rpc("permissions", "request", tier || "app"); },
@@ -6096,7 +6347,7 @@
     name = String(name);
     if (!Object.prototype.hasOwnProperty.call(impls, name)) return later(function () { return null; });
     if (memo[name]) return memo[name];
-    var wait = C.shared && (name === "db" || name === "user" || name === "room" || name === "endpoints" || name === "server" || name === "sample") ? whenSession(10000) : Promise.resolve();
+    var wait = C.shared && (name === "db" || name === "user" || name === "room" || name === "endpoints" || name === "server" || name === "sample" || name === "reads") ? whenSession(10000) : Promise.resolve();
 
     if (name === "dictation" && C.caps.dictation) wait = whenShell();
     return (memo[name] = wait.then(function () {

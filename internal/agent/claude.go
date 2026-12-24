@@ -828,9 +828,9 @@ func claudeIn(at place) *Agent {
 		u, _ := edit.GetJSON(path, "env.ANTHROPIC_BASE_URL")
 		claudeAsk(at, path, u)
 	}
-	return oneWrite(at, path, ask, func(at place, file string) *Agent {
-		return claudeAt(at, file, &stale)
-	})
+	return oneWrite(at, ask, func(at place, files []string) *Agent {
+		return claudeAt(at, files[0], &stale)
+	}, path)
 }
 
 // claudeAt is claudeIn's agent with its settings.json at path: the file's
@@ -1137,8 +1137,8 @@ func claudeAt(at place, path string, stale *string) *Agent {
 			}
 		}
 		var kvs []edit.KV
-		for id, v := range entries {
-			if cur[id] != strconv.Itoa(v) {
+		for _, id := range sortedKeys(entries) {
+			if v := entries[id]; cur[id] != strconv.Itoa(v) {
 				kvs = append(kvs, edit.KV{Path: budgetPath(id), Value: v})
 			}
 		}
