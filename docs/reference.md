@@ -3480,7 +3480,12 @@ models are named `provider/model`.
   goes as sent. A Gemini model on Google's own API or Vertex AI is asked
   there instead: `voice` is one of Gemini's (an OpenAI voice becomes the
   nearest), `instructions` say how to speak, `speed` is left out, and the
-  answer is a WAV, or its samples alone for `pcm`. Any other answer
+  answer is a WAV, or its samples alone for `pcm`. Xiaomi MiMo's
+  `mimo-v2.5-tts` takes MiMo's own voices (`冰糖`, `Mia`; an OpenAI voice
+  becomes `mimo_default`), `instructions`, and `mp3`, `wav` or `pcm`;
+  `mimo-v2.5-tts-voicedesign` needs `instructions` that describe the voice,
+  and `mimo-v2.5-tts-voiceclone` a recording of it as `voice`
+  (`data:audio/wav;base64,…`). Any other answer
   is passed on as it comes, in the vendor's own type: audio (`mp3`,
   `opus`, `aac`, `flac`, `wav`, `pcm`), SSE for `stream_format: "sse"`,
   or the vendor's own JSON (Mistral answers `{"audio_data": base64}`).
@@ -4745,13 +4750,15 @@ make release-linux    # dist/: the Linux app for this machine's arch
 
 The release targets and `make app` pack the UI's files into one zip first
 (`make assets-pack`, `build/assetpack`; embedded by `-tags packedassets`),
-which takes about 6 MB off each binary, and writes the page's scripts in
-ASCII (`internal/jsascii`: WebKit keeps a script with one character past
-Latin-1 at two bytes a character for as long as a window is open), and gzip the JSON snapshots the
-library's market and Codex's catalog ship with (`build/datapack`), about
-0.9 MB more. The chat page's zip goes in with its text as Zstandard and
-without the KaTeX .woff and .ttf fonts no browser loads beside their .woff2
-(`build/chatpack`), about 0.6 MB more. `make build`, `make cli` and the tests embed the tree as it is.
+which takes about 6 MB off each binary. Each file's SHA-256 goes in as its
+entry's comment, so a page load names its scripts without unpacking them.
+`make assets-pack` also writes the page's scripts in ASCII (`internal/jsascii`:
+WebKit keeps a script with one character past Latin-1 at two bytes a character
+for as long as a window is open). `build/datapack` gzips the JSON snapshots the
+library's market and Codex's catalog ship with, about 0.9 MB more. The chat
+page's zip goes in with its text as Zstandard and without the KaTeX .woff and
+.ttf fonts no browser loads beside their .woff2 (`build/chatpack`), about 0.6
+MB more. `make build`, `make cli` and the tests embed the tree as it is.
 
 Linux needs `libgtk-3-dev` and `libwebkit2gtk-4.1-dev` for the app build
 (the Makefile adds the `gtk3` tag; with plain `go build`, pass `-tags gtk3`);
@@ -5304,6 +5311,7 @@ magpie settings set redactWords acme,globex
 magpie settings set maskingOff on   # masking off as a whole, your own words too; every choice under it is kept for when it is on
 magpie settings reset theme     # back to its default
 magpie settings set dayStart 4   # a day starts at 4:00 (0 to 6): the Usage page and daily and monthly key caps cut days there; the Sessions page does not yet
+magpie settings set cardColumns 3   # the Usage page's allowance cards in 3 columns at every window width (1 to 4; 0 fits as many as there is room for)
 magpie settings set timeZone Asia/Shanghai   # this magpie's days and times in that zone, not the computer's: Usage, Sessions, the Routing page's days, each card's credits per day, the day card, the TUI and CLI, key caps, the menu bar, quota alerts, and every time the window shows; reset follows the system
 
 magpie quota                    # what is left of every subscription, plan and key balance

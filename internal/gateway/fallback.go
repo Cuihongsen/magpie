@@ -451,9 +451,9 @@ func perKeyBarred(p provider.Provider, model string, from provider.Protocol) (ou
 // rested one). The ones kept are those not resting first, so an account
 // at the end of its quota hands its seat to the next in the list, and
 // gets it back once it is back; those resting fill seats only when fewer
-// than n are not. The user's order, not routing's, says who is first, so
-// the set stays the same request to request under In turn or By usage.
-// n of 0 keeps them all.
+// than n are not, and those signed out only after them (signed_out.go).
+// The user's order, not routing's, says who is first, so the set stays the
+// same request to request under In turn or By usage. n of 0 keeps them all.
 func keepAtOnce(n int, out, aside []candidate) ([]candidate, []candidate) {
 	if n <= 0 || len(out)+len(aside) <= n {
 		return out, aside
@@ -464,15 +464,21 @@ func keepAtOnce(n int, out, aside []candidate) ([]candidate, []candidate) {
 		byRank[i] = i
 	}
 	slices.SortStableFunc(byRank, func(a, b int) int { return all[a].rank - all[b].rank })
-	resting := make([]bool, len(all))
+	const ready, rests, gone = 0, 1, 2
+	signedOut := provider.SignedOut()
+	state := make([]int, len(all))
 	for i, c := range all {
-		_, resting[i] = restingOf(c)
+		if _, resting := restingOf(c); signedOut(c.p) {
+			state[i] = gone
+		} else if resting {
+			state[i] = rests
+		}
 	}
 	keep := make([]bool, len(all))
 	kept := 0
-	for _, rested := range []bool{false, true} {
+	for _, st := range []int{ready, rests, gone} {
 		for _, i := range byRank {
-			if kept < n && resting[i] == rested && !keep[i] {
+			if kept < n && state[i] == st && !keep[i] {
 				keep[i], kept = true, kept+1
 			}
 		}
@@ -1286,14 +1292,13 @@ func sinkOwn(sub provider.Group, cs []candidate, order []Weighed, depth int) ([]
 	return sinkPlanned(cs, order)
 }
 
-// firstAwake is the first of cs that isn't resting, else the first: what
-// a group in a group, or a provider routed its own way, is weighed by.
+// firstAwake is the first of cs that isn't resting nor signed out, else
+// the first: what a group in a group, or a provider routed its own way, is
+// weighed by.
 func firstAwake(cs []candidate) candidate {
 	for _, c := range cs {
-		if _, resting := restOf(c.restKey()); !resting {
-			if _, resting = restOf(c.restID()); !resting {
-				return c
-			}
+		if !resting(c) {
+			return c
 		}
 	}
 	return cs[0]
@@ -1953,11 +1958,12 @@ func busyOf(c candidate, over int, now time.Time) (float64, bool) {
 }
 
 // probeOne keeps, of the candidates resting after a failure, only the one
-// back soonest (the first in order on a tie), at its place; the ready ones
-// all stay (#1799). Before, every request asked each resting member in
-// turn once those ahead of it failed, so a member that was down was asked
-// by every request its rest was meant to spare it from, and in an outage
-// of the whole group each request went to all of them. Now a request asks
+// back soonest (the first in order on a tie; one signed out only when they
+// all are), at its place; the ready ones all stay (#1799). Before, every
+// request asked each resting member in turn once those ahead of it failed,
+// so a member that was down was asked by every request its rest was meant
+// to spare it from, and in an outage of the whole group each request went
+// to all of them. Now a request asks
 // at most one resting member: the one whose rest is nearest its end,
 // whose answer tells whether it is back, as AxonHub's error-aware
 // balancing lets a failed channel's penalty decay rather than send it
@@ -1984,10 +1990,11 @@ func probeLeft(cs []candidate) (asked, left []candidate) {
 		asked, left = probeLeft(cs)
 		return asked, append(left, lack...)
 	}
-	soonest := -1
+	soonest, soonestOut := -1, false
 	var until time.Time
 	rests := 0
 	rest := make([]bool, len(cs))
+	signedOut := provider.SignedOut()
 	now := time.Now()
 	for i, c := range cs {
 		r, ok := restOf(c.restKey())
@@ -2004,8 +2011,8 @@ func probeLeft(cs []candidate) (asked, left []candidate) {
 			// (creditAsked): back as of then, not when its rung ends
 			back = r.asksAt(now)
 		}
-		if soonest < 0 || back.Before(until) {
-			soonest, until = i, back
+		if out := signedOut(c.p); soonest < 0 || soonestOut && !out || soonestOut == out && back.Before(until) {
+			soonest, soonestOut, until = i, out, back
 		}
 	}
 	if rests < 2 {
@@ -2406,6 +2413,9 @@ var restingUntil = struct {
 	// slowAsks is, by restID, each model resting after slow starts
 	// (failSlow) that a request is asking now (takeSlowAsk)
 	slowAsks map[string]bool
+	// backAsks are the asks of what rested after a refusal, its rest over
+	// and nothing answered since, by the rest's key (back_ask.go)
+	backAsks map[string]*backAsk
 }{m: map[string]time.Time{}, note: map[string]Rest{}, lifted: map[string]time.Time{}}
 
 // handOnEvery is how often at most a member resting for a while magpie
@@ -3913,6 +3923,8 @@ type holdWriter struct {
 	// through as it comes. A refusal isn't a failure of the account, so
 	// nobody rests for it, whatever its timing (#248)
 	refusedAfter bool
+	// errored: the stream's own error went by in the reply (toldError)
+	errored bool
 	// calls: a tool call of some kind has gone by in the reply, so a
 	// refusal after it is not handed over (handsOff): the call the agent
 	// has would sit beside the next member's, broken or doubled
@@ -5010,6 +5022,11 @@ func (h *holdWriter) refusalAfter(b []byte) {
 					h.handOffAfter(status, msg)
 					return
 				}
+				if kind == eventRefusalError {
+					h.toldError()
+				}
+			} else if kind == eventError {
+				h.toldError()
 			}
 		}
 	}
@@ -5019,6 +5036,20 @@ func (h *holdWriter) refusalAfter(b []byte) {
 		return
 	}
 	h.after = append([]byte(nil), buf...)
+}
+
+// toldError notes the stream's own error going by. It ends the reply as
+// its last event does (see): an agent hangs up on reading one — pi-ai, so
+// DeepSeek Harness and OpenClaw, throws there — and the call was booked as
+// the agent's cancel, the vendor's error nowhere (cxzlw on Discord:
+// OpenRouter's DeepSeek, its rows all 499). An agent gone before it was
+// told nothing, nor is one whose try is still held: that one is told once
+// the stream is let through (flow), and never when the try fails.
+func (h *holdWriter) toldError() {
+	h.errored = true
+	if h.passing && (h.ctx == nil || h.ctx.Err() == nil) {
+		h.ended = true
+	}
 }
 
 // mayCall says whether a write of the reply carries a tool call of some
@@ -5066,6 +5097,9 @@ func (h *holdWriter) flow() {
 		h.echoFrom = nil
 		h.passOver(held)
 		return
+	}
+	if h.errored {
+		h.toldError() // the error came in the write its first content did
 	}
 	h.sent(h.held.Bytes())
 	h.w.Write(h.held.Bytes())

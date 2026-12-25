@@ -364,7 +364,8 @@ func (c *summaryCounts) add(u *summaryRun, k *summaryKeying, r Record) {
 			continue
 		}
 		seenGroups[id] = true
-		g := c.routingGroups.at(id, func() Group { return Group{ID: id} })
+		u.key = append(u.key[:0], id...)
+		g := c.routingGroups.at(u.key, func(key string) Group { return Group{ID: key} })
 		g.add(r, pr)
 		g.addOwn(r, pr)
 		leaf = g

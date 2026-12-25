@@ -116,6 +116,10 @@ type Version struct {
 	// Asked: a visitor's comment asked for it, so a shared link stays at
 	// the version before until the user updates it (UpdateLink)
 	Asked bool `json:"asked,omitempty"`
+	// Title is what the artifact was called at this version, kept when one
+	// that waits for the user (Asked) came after it: its own title is the
+	// newest version's
+	Title string `json:"title,omitempty"`
 	// Left are the capabilities, or settings of one, that the version was
 	// published with on another computer and doesn't have here (carry.go)
 	Left []string `json:"left,omitempty"`
@@ -127,6 +131,14 @@ func (a *Artifact) Latest() *Version {
 		return nil
 	}
 	return &a.Versions[len(a.Versions)-1]
+}
+
+// keepTitle has v, a's newest version, keep what a is called now, as one
+// that waits for the user is to come after it.
+func (v *Version) keepTitle(a *Artifact) {
+	if v.Title == "" {
+		v.Title = a.Title
+	}
 }
 
 // Version is version n, nil when there is none; 0 is the newest.
@@ -359,6 +371,7 @@ func Delete(id string) error {
 	if err := unshare(context.Background(), id, false); err != nil && !errors.Is(err, ErrNotFound) {
 		return fmt.Errorf("its shared link couldn't be taken down, so it is kept: %w", err)
 	}
+	UnshareLAN(id) // what can't be removed goes with the folder
 	defer lock()()
 	a, err := readMeta(id)
 	if err != nil {
@@ -722,6 +735,9 @@ func PublishPage(p Publish) (*Artifact, error) {
 	if title == "" {
 		title = "Untitled"
 	}
+	if p.Asked && prev != nil {
+		prev.keepTitle(a)
+	}
 	a.Title = title
 	if desc != "" || prev == nil {
 		a.Description = desc
@@ -745,19 +761,18 @@ func PublishPage(p Publish) (*Artifact, error) {
 	return a, nil
 }
 
-// pageMayWrite refuses, in a page's own publish, the files an endpoint may
-// run: that code is given the artifact's secrets (ctx.env), so a page that
-// could write it would read them, and so would whatever got into the page.
-// They are refused whether or not endpoints is declared yet, or a page could
-// leave one for the day an agent declares it.
+// pageMayWrite refuses, in a page's own publish, the page's server code. An
+// endpoint's is given the artifact's secrets (ctx.env), so a page that could
+// write it would read them, and so would whatever got into the page: what an
+// endpoint may run is refused whether or not endpoints is declared yet, or a
+// page could leave one for the day an agent declares it. The server's
+// reducers decide what everyone with the page is shown.
 func pageMayWrite(caps Capabilities, files map[string][]byte, from map[string]string, removed map[string]bool) error {
 	names := slices.Concat(mapKeys(files), slices.Collect(maps.Keys(from)), slices.Collect(maps.Keys(removed)))
 	slices.Sort(names)
-	for _, h := range endpointHandlers(caps) {
-		for _, f := range names {
-			if strings.EqualFold(f, h) {
-				return fmt.Errorf("%w: %s is what the artifact's endpoints run, with its secrets", ErrAgentsFile, f)
-			}
+	for _, f := range names {
+		if mayRun(caps, f) {
+			return fmt.Errorf("%w: %s is the artifact's server code, which only an agent changes", ErrAgentsFile, f)
 		}
 	}
 	return nil

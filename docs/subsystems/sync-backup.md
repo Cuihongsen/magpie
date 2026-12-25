@@ -228,7 +228,8 @@ clone a working tree or synchronize arbitrary files.
   - What goes is an allow-list: the versions, the page's title, description,
     icon, folder and session memo, and the capabilities a shared page may have
     (`carriedCaps`, `TestCarriedCapsAreNamed`). Its data, comments,
-    permissions, secrets, shared link and its agents' folders stay, and so does
+    permissions, secrets, shared link, its link on the local network and its
+    agents' folders stay, and so does
     any field or file nobody named there (`TestPageCarriesOnlyWhatIsNamed`,
     `TestSyncPagesOnlyWhatIsNamed`). A version that waits for Update link says
     so (`record.Asked`, `TestPageCarriedWaitsForUpdateLink`): a link of the
@@ -240,9 +241,9 @@ clone a working tree or synchronize arbitrary files.
     (`TestSyncPagesStoreLost`, `TestSyncPagesNewComputer`,
     `TestSyncPagesServerLost`). A computer whose store lost pages keeps them in
     its list until they have come in again (`awaited`), so the files stay on
-    the server. One with data, comments or a shared link where it arrives is
-    archived there instead, once. A version published after the one removed
-    brings the page back.
+    the server. One with data, comments or a shared link where it arrives, one
+    on the local network too, is archived there instead, once; the latter link
+    stops. A version published after the one removed brings the page back.
   - A list that can't be read says nothing: no page goes for it and no file
     leaves the server while there is one. A computer whose own list is gone
     from the server looks for each of its files there again and puts the ones
@@ -430,6 +431,23 @@ group whose member names a provider kept elsewhere syncs as it is: the
 member shows as not ready on a computer without it. A file backup
 (`backup.Collect`) still carries the provider, with the mark, and a Restore
 keeps the mark a provider here has.
+
+A subscription, signed in with a built-in or served by a plugin, can be kept
+here the same way (chenxiang on Discord, Dunqing in #7229; the mark was
+dropped without a word before, `TestAccountThisDeviceKept`). What it needs
+travels apart from its record, so that stays too
+([`kept_here.go`](../../internal/davsync/kept_here.go)). Its sign-ins are left
+out both ways, as an unticked subscription's are (`signInsOut`). The plugin
+that serves it (`provider.PluginsKeptHere`: by the plugins' listing, or the
+move that put the subscription on it; one the listing says nothing of counts
+while a provider kept here has no plugin known to be its own) isn't removed
+here when another computer removes it, and doesn't go back up
+(`pluginsStaying`, kept in the state as `PluginsStay`); one added from a
+folder likewise (`localsSync.stays`). Once the provider syncs again, its
+npm plugin goes up as a new one would; the folder's stays this computer's.
+Removing the plugin on the computer that keeps the provider still removes it
+from the others (`TestKeptHereKeepsPluginAndSignIns`,
+`TestKeptHereKeepsLocalPlugin`, `TestPluginsKeptHere`).
 
 Sharing turned on at one computer never turns it on or off at another
 (Lullaby on Discord). A backup restored onto a new computer leaves sharing as
@@ -1333,6 +1351,20 @@ with them (`Parts.AgentFiles`). Back up by itself doesn't carry them.
   disk, and `RequestArchive` synced from a computer with a bucket keeps
   nothing on one without (`TestArchiveNeverOnDiskUnasked`,
   `TestRequestArchiveLocalIsThisComputers`).
+
+Calls are saved one after another, each masked first, so a burst (refusals
+tried again, requests an agent gives up on) waits its turn: up to
+`archiveQueue` (512) calls and `archiveQueueBytes` (1 GiB) of bodies, each
+body's file closed while it waits (`spool.park`). It was 16 calls, and the
+rest of a burst was dropped with only a line in the log while their rows
+named an archive (cxzlw on Discord). `ArchiveMissing` says of a name whether
+it is waiting, was dropped or failed to save (the last 512 lost are
+remembered, until magpie restarts), and a row's archive that can't be opened
+says that (`archiveMissing` in
+[`internal/gui/archive.go`](../../internal/gui/archive.go)). A failed or
+canceled call is archived as one that went well (`TestArchiveKeepsABurst`,
+`TestArchiveSaysWhyACallIsMissing`,
+`TestArchiveKeepsFailedAndCanceledCalls`).
 
 A library skill turned off on one computer (`OffHere`, see
 [library](library.md)) stays off there alone: the library part never carries
