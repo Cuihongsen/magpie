@@ -1287,7 +1287,7 @@ function explainDrift(a) {
 const DRIFT_WHY = {
   unwired: "{agent} no longer goes through magpie — its config was changed",
   replaced: "{agent} was switched off {model} outside magpie",
-  bypassed: "{agent} was used without going through magpie — restart it after applying",
+  bypassed: "{agent} was used without going through magpie — Reconnect, then restart it",
   unreachable: "{agent} is set up, but nothing answers at the address it reaches magpie by",
   proxied: "{agent} reaches magpie through a proxy that doesn't pass its requests on",
   outside: "{agent} is set up, but a setting outside its config takes it past magpie",
@@ -15582,7 +15582,7 @@ function openProtoMenu(anchor, opts, value, choose, head = "Protocol this key sp
     if (picked.length === value.length && picked.every((v) => value.includes(v))) return;
     choose(opts.map((o) => o.v).filter((v) => picked.includes(v)));
   } : null);
-  (typeFirst() && filter || items.find((b) => b.classList.contains("on")) || items[0]).focus(NO_SCROLL);
+  (typeFirst() && filter || items.find((b) => b.classList.contains("on")) || items[0] || filter).focus(NO_SCROLL);
 }
 
 // keyPill is a key provider's row badge: the key in use, or how many are.
@@ -17091,9 +17091,12 @@ let panelArranging = false, panelPeek = "";
 let panelZeroOpen = kept("panelZeroOpen", false);
 // quotaAtZero: a fresh reading with nothing left: each window used up and
 // any balance 0 or less (runking on Discord); not a failed or old one, a
-// percent, a text or unlimited window, Codex's credits, resets or a check-in
+// percent, a text or unlimited window, resets, a check-in, or credits or a
+// wallet it goes on on (provider.GoesOnCredits): Codex's switch is on for an
+// account with none too, whose spent week never folded (nb5p on Discord)
 function quotaAtZero(q) {
-  if (q.error || q.asOf || q.resets?.count || q.checkins || creditsOn(q)) return false;
+  if (q.error || q.asOf || q.resets?.count || q.checkins || q.wallet && creditsOn(q)
+    || q.windows?.some((w) => w.credits && (q.provider !== "codex" || creditsOn(q)))) return false;
   const ns = (q.balanceParts?.length ? q.balanceParts.map((p) => p.text) : q.balance ? [q.balance] : []).map((s) => String(s || "").match(/^(-?)[^\d-]*(-?)(\d[\d,]*(?:\.\d+)?)[^\d%]*$/));
   const ws = q.windows || [];
   return ws.length + ns.length > 0 && ns.every((m) => m && (m[1] || m[2] || !(+m[3].replace(/,/g, "") > 0)))
@@ -17539,6 +17542,9 @@ function renderPanelQuota(lazy) {
   const { cards, away } = panelPageCut(quotas, peek, hidden);
   // a balance, or a vendor's every account, at 0: behind the foot's button
   const zero = new Set(cards.filter((q) => quotaAtZero(q) && !peek(q)));
+  // with every one at 0 there is none to make room for: they stay, and say
+  // when they come back
+  if (!cards.some((q) => !zero.has(q) && !quotaSilent(q) && !away.has(q.provider) && !q.off)) zero.clear();
   let atZero = 0;
   // the sections in order: a vendor's accounts, or a run of balances
   const parts = [], groups = new Map();

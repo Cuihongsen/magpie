@@ -10,7 +10,10 @@ const I18N = {
     "Crazy retry": "疯狂重试",
     "Retry count": "重试次数",
     "Off by default. Retries within a request run every 100ms, ignoring longer Retry-After. Count: 1–100; 0 or empty uses 50.": "默认关闭。单个请求内每次疯狂重试固定间隔 100ms，忽略更长的 Retry-After。次数为 1–100；0 或留空表示 50 次。",
-    "Retry count: a whole number from 0 to 100; 0 uses 50": "重试次数：请输入 0 到 100 的整数；0 表示 50 次",    // a Take over of a project's own skill turned down (library.TakeOverRefused)
+    "Retry count: a whole number from 0 to 100; 0 uses 50": "重试次数：请输入 0 到 100 的整数；0 表示 50 次",
+    "Labels": "标签",
+    // a Take over of a project's own skill turned down (library.TakeOverRefused)
+
     "{name} is a link: magpie takes over only a folder, and leaves a link as it is": "{name} 是一个链接：magpie 只接管文件夹，链接保持不动",
     "The library has another skill called {name}: nothing is taken over, so neither is lost. Rename the project's folder, then take it over": "资源库里已经有另一个叫 {name} 的技能：这次没有接管，两边都不会丢。把项目里的文件夹改个名，再接管",
     "{name} is in the project's git, so the repository gives it to everyone who clones it: magpie leaves it as the project's own": "{name} 在项目的 git 里，克隆这个仓库的人都会拿到它：magpie 让它继续作为项目自带",
@@ -1375,7 +1378,7 @@ const I18N = {
     "Keep current settings": "保留当前设置",
     "{agent} no longer goes through magpie — its config was changed": "{agent} 已不经过 magpie：配置已变更",
     "{agent} was switched off {model} outside magpie": "{agent} 已在 magpie 之外换掉 {model}",
-    "{agent} was used without going through magpie — restart it after applying": "{agent} 最近绕过了 magpie，重新应用后请重启",
+    "{agent} was used without going through magpie — Reconnect, then restart it": "{agent} 最近绕过了 magpie，重新接入后请重启",
     "{agent} is set up, but nothing answers at the address it reaches magpie by": "{agent} 已设好，但它连 magpie 用的地址没有回应",
     "{agent} reaches magpie through a proxy that doesn't pass its requests on": "{agent} 经代理连 magpie，但这个代理没把它的请求转给 magpie",
     "{agent} is set up, but a setting outside its config takes it past magpie": "{agent} 已设好，但配置之外的一项设置让它绕过了 magpie",
@@ -4737,7 +4740,7 @@ const I18N = {
     "Library: instructions, MCP servers, skills, hooks, subagents and Claude plugins": "资源库：指令、MCP 服务器、技能、Hooks、子代理和 Claude 插件",
     "Claude plugins": "Claude 插件",
     "Usage: this computer's calls, for the Usage page on the others": "用量：本机的请求，在其他电脑的用量页里显示",
-    "Usage goes as a file a day: times, tokens, models, costs and the Git repository, never what was said. Turn it on on each computer that shares its own.": "用量每天一个文件：时间、token、模型、费用和所在的 Git 仓库，不含对话内容。每台要共享用量的电脑都需各自打开。",
+    "Usage goes as a file a day: times, tokens, models, costs, the Git repository and your session labels, never what was said. Turn it on on each computer that shares its own.": "用量每天一个文件：时间、token、模型、费用、所在的 Git 仓库和你给会话加的标签，不含对话内容。每台要共享用量的电脑都需各自打开。",
     "usage": "用量",
     "sign-ins": "登录信息",
     "Sign-ins: subscription accounts and plugin sign-ins": "登录信息：订阅账号和插件的登录",
@@ -6833,6 +6836,23 @@ const I18N = {
     "Once it answers here and WSL still can't connect, Windows' firewall may be keeping WSL out: allow the port {port} for the WSL network.": "若本机已有回应而 WSL 仍无法连接，可能是 Windows 防火墙阻止了 WSL 的访问：请为 WSL 网络放行端口 {port}。",
     "{agent} is pointed at magpie at {addr}, where nothing answers from this computer, though magpie answers at {url}.": "{agent} 指向 magpie 的 {addr}，从本机访问该地址没有回应，而 magpie 在 {url} 可正常回应。",
     "Whatever forwarded {host} to magpie isn't listening now; start it again, or point {agent} at {url}.": "将 {host} 转发到 magpie 的程序现在没有监听；请重新启动它，或将 {agent} 指向 {url}。",
+    "{agent}'s config was changed outside magpie: {field} is {now}, not {want} as magpie set it.": "{agent} 的配置在 magpie 之外被改动：{field} 现在是 {now}，而 magpie 设置的是 {want}。",
+    "{agent}'s config was changed outside magpie: {field} is the agent's default, not {want} as magpie set it.": "{agent} 的配置在 magpie 之外被改动：{field} 现在是默认值，而 magpie 设置的是 {want}。",
+    "{agent}'s last request ({time}) went to {host}, not magpie — it was started before magpie set it up and still runs on its old config: quit and reopen it.": "{agent} 最近一次请求（{time}）发往 {host}，而不是 magpie。它在接入 magpie 之前就已启动，仍在使用旧配置，请退出后重新打开。",
+    "{agent} couldn't reach magpie at {time} — magpie wasn't running then, so it has none of magpie's models: quit and reopen it.": "{agent} 在 {time} 无法连接 magpie：当时 magpie 没有运行，因此它没有 magpie 的模型。请退出后重新打开。",
+    "{agent} was used at {time} but none of its requests reached magpie — one started before magpie set it up still runs on its old config: restart it.": "{agent} 在 {time} 使用过，但没有请求到达 magpie。接入 magpie 之前启动的 {agent} 仍在使用旧配置，请重启 {agent}。",
+    "{agent}'s request to magpie ({host}) at {time} was answered with {status} by something other than magpie: magpie never got it, so restarting {agent} won't help.": "{agent} 在 {time} 发往 magpie（{host}）的请求收到了 {status}，但回应的不是 magpie。magpie 没有收到该请求，重启 {agent} 无法解决。",
+    "Most likely a proxy {agent} sends it through answered: HTTP_PROXY, HTTPS_PROXY or ALL_PROXY where it runs, or Windows' proxy settings.": "回应的很可能是 {agent} 经过的代理：来自它运行环境中的 HTTP_PROXY、HTTPS_PROXY 或 ALL_PROXY，或 Windows 代理设置。",
+    "Most likely a proxy {agent} sends it through answered: HTTP_PROXY, HTTPS_PROXY or ALL_PROXY where it runs, or the system's proxy settings.": "回应的很可能是 {agent} 经过的代理：来自它运行环境中的 HTTP_PROXY、HTTPS_PROXY 或 ALL_PROXY，或系统代理设置。",
+    "Add 127.0.0.1 to NO_PROXY where that proxy is set, or to \"Don't use the proxy server for addresses beginning with\" in Windows' proxy settings (127.* there is not enough for {agent}), or have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), then quit and reopen {agent}.": "请在设置该代理的地方把 127.0.0.1 加进 NO_PROXY，或在 Windows 代理设置的「请勿对以下列条目开头的地址使用代理服务器」里加上 127.0.0.1（只写 127.* 对 {agent} 不够），也可以让代理对 127.0.0.1 直连（给 127.0.0.0/8 加一条 DIRECT 规则，或用规则模式而不是全局模式），然后退出并重新打开 {agent}。",
+    "Add 127.0.0.1 to NO_PROXY where that proxy is set (export NO_PROXY=127.0.0.1 in your shell profile, such as ~/.zshrc), or have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), then quit and reopen {agent}.": "请在设置该代理的地方把 127.0.0.1 加进 NO_PROXY（在 shell 配置，如 ~/.zshrc 里加上 export NO_PROXY=127.0.0.1），也可以让代理对 127.0.0.1 直连（给 127.0.0.0/8 加一条 DIRECT 规则，或用规则模式而不是全局模式），然后退出并重新打开 {agent}。",
+    "Until then, Disconnect from magpie puts {agent}'s config back as it was.": "在此之前，可以点击「断开 magpie（还原配置）」，把 {agent} 的配置恢复原样。",
+    "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in {var}, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.": "Codex 发给 magpie（{host}）的请求经过 {var} 里设置的代理 {proxy}，没有到达 magpie：每一轮都返回 502 Bad Gateway，换哪个模型都一样。",
+    "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in Windows' proxy settings, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.": "Codex 发给 magpie（{host}）的请求经过 Windows 代理设置里的代理 {proxy}，没有到达 magpie：每一轮都返回 502 Bad Gateway，换哪个模型都一样。",
+    "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in the system's proxy settings, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.": "Codex 发给 magpie（{host}）的请求经过系统代理设置里的代理 {proxy}，没有到达 magpie：每一轮都返回 502 Bad Gateway，换哪个模型都一样。",
+    "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add 127.0.0.1 to NO_PROXY where {var} is set (your shell profile, such as ~/.zshrc, if it's there), then quit and reopen Codex.": "请让代理对 127.0.0.1 直连（给 127.0.0.0/8 加一条 DIRECT 规则，或用规则模式而不是全局模式），或在设置 {var} 的地方（可能在 ~/.zshrc 等 shell 配置里）把 127.0.0.1 加进 NO_PROXY，然后退出并重新打开 Codex。",
+    "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add 127.0.0.1 to \"Don't use the proxy server for addresses beginning with\" in Windows' proxy settings (127.* there is not enough for Codex), then quit and reopen Codex.": "请让代理对 127.0.0.1 直连（给 127.0.0.0/8 加一条 DIRECT 规则，或用规则模式而不是全局模式），或在 Windows 代理设置的「请勿对以下列条目开头的地址使用代理服务器」里加上 127.0.0.1（只写 127.* 对 Codex 不够），然后退出并重新打开 Codex。",
+    "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add export NO_PROXY=127.0.0.1 to your shell profile (~/.zshrc): Codex in a terminal and the ChatGPT app's Codex both read it, then quit and reopen Codex.": "请让代理对 127.0.0.1 直连（给 127.0.0.0/8 加一条 DIRECT 规则，或用规则模式而不是全局模式），或在 shell 配置（~/.zshrc）里加上 export NO_PROXY=127.0.0.1（终端里的 Codex 和 ChatGPT 应用里的 Codex 都会读到），然后退出并重新打开 Codex。",
     // agents' advice after a change (NOTICES)
     "Ante reads its catalog at start-up — restart open ante sessions to use this.": "Ante 启动时读取模型目录，需重启已打开的 ante 会话才会生效。",
     "AtomCode reads its settings at start-up — restart open atomcode sessions to use this.": "AtomCode 启动时读取设置，需重启已打开的 atomcode 会话才会生效。",
@@ -7340,7 +7360,10 @@ const I18N = {
     "Crazy retry": "瘋狂重試",
     "Retry count": "重試次數",
     "Off by default. Retries within a request run every 100ms, ignoring longer Retry-After. Count: 1–100; 0 or empty uses 50.": "預設關閉。單一請求內每次瘋狂重試固定間隔 100ms，忽略更長的 Retry-After。次數為 1–100；0 或留空表示 50 次。",
-    "Retry count: a whole number from 0 to 100; 0 uses 50": "重試次數：請輸入 0 到 100 的整數；0 表示 50 次",    // a Take over of a project's own skill turned down (library.TakeOverRefused)
+    "Retry count: a whole number from 0 to 100; 0 uses 50": "重試次數：請輸入 0 到 100 的整數；0 表示 50 次",
+    "Labels": "標籤",
+    // a Take over of a project's own skill turned down (library.TakeOverRefused)
+
     "{name} is a link: magpie takes over only a folder, and leaves a link as it is": "{name} 是一個連結：magpie 只接管資料夾，連結保持不動",
     "The library has another skill called {name}: nothing is taken over, so neither is lost. Rename the project's folder, then take it over": "資源庫裡已經有另一個叫 {name} 的技能：這次沒有接管，兩邊都不會遺失。把專案裡的資料夾改個名，再接管",
     "{name} is in the project's git, so the repository gives it to everyone who clones it: magpie leaves it as the project's own": "{name} 在專案的 git 裡，複製這個儲存庫的人都會拿到它：magpie 讓它繼續作為專案自帶",
@@ -8713,7 +8736,7 @@ const I18N = {
     "Keep current settings": "保留目前設定",
     "{agent} no longer goes through magpie — its config was changed": "{agent} 已不經過 magpie：設定已變更",
     "{agent} was switched off {model} outside magpie": "{agent} 已在 magpie 之外換掉 {model}",
-    "{agent} was used without going through magpie — restart it after applying": "{agent} 最近繞過了 magpie，重新應用後請重啟",
+    "{agent} was used without going through magpie — Reconnect, then restart it": "{agent} 最近繞過了 magpie，重新接入後請重啟",
     "{agent} is set up, but nothing answers at the address it reaches magpie by": "{agent} 已設好，但它連 magpie 用的位址沒有回應",
     "{agent} reaches magpie through a proxy that doesn't pass its requests on": "{agent} 經代理連 magpie，但這個代理沒把它的請求轉給 magpie",
     "{agent} is set up, but a setting outside its config takes it past magpie": "{agent} 已設定好，但設定檔之外的一項設定讓它繞過了 magpie",
@@ -12044,7 +12067,7 @@ const I18N = {
     "Library: instructions, MCP servers, skills, hooks, subagents and Claude plugins": "資源庫：指令、MCP 伺服器、技能、Hooks、子代理和 Claude 外掛",
     "Claude plugins": "Claude 外掛",
     "Usage: this computer's calls, for the Usage page on the others": "用量：本機的請求，在其他電腦的用量頁裡顯示",
-    "Usage goes as a file a day: times, tokens, models, costs and the Git repository, never what was said. Turn it on on each computer that shares its own.": "用量每天一個檔案：時間、token、模型、費用和所在的 Git 倉庫，不含對話內容。每臺要共享用量的電腦都需各自開啟。",
+    "Usage goes as a file a day: times, tokens, models, costs, the Git repository and your session labels, never what was said. Turn it on on each computer that shares its own.": "用量每天一個檔案：時間、token、模型、費用、所在的 Git 倉庫和你給會話加的標籤，不含對話內容。每臺要共享用量的電腦都需各自開啟。",
     "usage": "用量",
     "sign-ins": "登入資訊",
     "Sign-ins: subscription accounts and plugin sign-ins": "登入資訊：訂閱帳號和外掛的登入",
@@ -14147,6 +14170,23 @@ const I18N = {
     "Once it answers here and WSL still can't connect, Windows' firewall may be keeping WSL out: allow the port {port} for the WSL network.": "若本機已有回應而 WSL 仍無法連線，可能是 Windows 防火牆封鎖了 WSL 的存取：請為 WSL 網路放行連接埠 {port}。",
     "{agent} is pointed at magpie at {addr}, where nothing answers from this computer, though magpie answers at {url}.": "{agent} 指向 magpie 的 {addr}，從本機存取該位址沒有回應，而 magpie 在 {url} 可正常回應。",
     "Whatever forwarded {host} to magpie isn't listening now; start it again, or point {agent} at {url}.": "將 {host} 轉發到 magpie 的程式現在沒有監聽；請重新啟動它，或將 {agent} 指向 {url}。",
+    "{agent}'s config was changed outside magpie: {field} is {now}, not {want} as magpie set it.": "{agent} 的設定在 magpie 之外被改動：{field} 現在是 {now}，而 magpie 設定的是 {want}。",
+    "{agent}'s config was changed outside magpie: {field} is the agent's default, not {want} as magpie set it.": "{agent} 的設定在 magpie 之外被改動：{field} 現在是預設值，而 magpie 設定的是 {want}。",
+    "{agent}'s last request ({time}) went to {host}, not magpie — it was started before magpie set it up and still runs on its old config: quit and reopen it.": "{agent} 最近一次請求（{time}）發往 {host}，而不是 magpie。它在接入 magpie 之前就已啟動，仍在使用舊設定，請退出後重新開啟。",
+    "{agent} couldn't reach magpie at {time} — magpie wasn't running then, so it has none of magpie's models: quit and reopen it.": "{agent} 在 {time} 無法連接 magpie：當時 magpie 沒有執行，因此它沒有 magpie 的模型。請退出後重新開啟。",
+    "{agent} was used at {time} but none of its requests reached magpie — one started before magpie set it up still runs on its old config: restart it.": "{agent} 在 {time} 使用過，但沒有請求到達 magpie。接入 magpie 之前啟動的 {agent} 仍在使用舊設定，請重啟 {agent}。",
+    "{agent}'s request to magpie ({host}) at {time} was answered with {status} by something other than magpie: magpie never got it, so restarting {agent} won't help.": "{agent} 在 {time} 發往 magpie（{host}）的請求收到了 {status}，但回應的不是 magpie。magpie 沒有收到該請求，重啟 {agent} 無法解決。",
+    "Most likely a proxy {agent} sends it through answered: HTTP_PROXY, HTTPS_PROXY or ALL_PROXY where it runs, or Windows' proxy settings.": "回應的很可能是 {agent} 經過的代理：來自它執行環境中的 HTTP_PROXY、HTTPS_PROXY 或 ALL_PROXY，或 Windows 代理設定。",
+    "Most likely a proxy {agent} sends it through answered: HTTP_PROXY, HTTPS_PROXY or ALL_PROXY where it runs, or the system's proxy settings.": "回應的很可能是 {agent} 經過的代理：來自它執行環境中的 HTTP_PROXY、HTTPS_PROXY 或 ALL_PROXY，或系統代理設定。",
+    "Add 127.0.0.1 to NO_PROXY where that proxy is set, or to \"Don't use the proxy server for addresses beginning with\" in Windows' proxy settings (127.* there is not enough for {agent}), or have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), then quit and reopen {agent}.": "請在設定該代理的地方把 127.0.0.1 加進 NO_PROXY，或加進 Windows 代理設定中不使用代理的位址清單（只寫 127.* 對 {agent} 不夠），也可以讓代理對 127.0.0.1 直連（為 127.0.0.0/8 加一條 DIRECT 規則，或用規則模式而不是全域模式），然後退出並重新開啟 {agent}。",
+    "Add 127.0.0.1 to NO_PROXY where that proxy is set (export NO_PROXY=127.0.0.1 in your shell profile, such as ~/.zshrc), or have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), then quit and reopen {agent}.": "請在設定該代理的地方把 127.0.0.1 加進 NO_PROXY（在 shell 設定檔，如 ~/.zshrc 裡加上 export NO_PROXY=127.0.0.1），也可以讓代理對 127.0.0.1 直連（為 127.0.0.0/8 加一條 DIRECT 規則，或用規則模式而不是全域模式），然後退出並重新開啟 {agent}。",
+    "Until then, Disconnect from magpie puts {agent}'s config back as it was.": "在此之前，可以點擊「斷開 magpie（還原設定）」，把 {agent} 的設定恢復原樣。",
+    "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in {var}, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.": "Codex 發給 magpie（{host}）的請求經過 {var} 裡設定的代理 {proxy}，沒有到達 magpie：每一輪都傳回 502 Bad Gateway，換哪個模型都一樣。",
+    "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in Windows' proxy settings, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.": "Codex 發給 magpie（{host}）的請求經過 Windows 代理設定裡的代理 {proxy}，沒有到達 magpie：每一輪都傳回 502 Bad Gateway，換哪個模型都一樣。",
+    "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in the system's proxy settings, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.": "Codex 發給 magpie（{host}）的請求經過系統代理設定裡的代理 {proxy}，沒有到達 magpie：每一輪都傳回 502 Bad Gateway，換哪個模型都一樣。",
+    "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add 127.0.0.1 to NO_PROXY where {var} is set (your shell profile, such as ~/.zshrc, if it's there), then quit and reopen Codex.": "請讓代理對 127.0.0.1 直連（為 127.0.0.0/8 加一條 DIRECT 規則，或用規則模式而不是全域模式），或在設定 {var} 的地方（可能在 ~/.zshrc 等 shell 設定檔裡）把 127.0.0.1 加進 NO_PROXY，然後退出並重新開啟 Codex。",
+    "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add 127.0.0.1 to \"Don't use the proxy server for addresses beginning with\" in Windows' proxy settings (127.* there is not enough for Codex), then quit and reopen Codex.": "請讓代理對 127.0.0.1 直連（為 127.0.0.0/8 加一條 DIRECT 規則，或用規則模式而不是全域模式），或把 127.0.0.1 加進 Windows 代理設定中不使用代理的位址清單（只寫 127.* 對 Codex 不夠），然後退出並重新開啟 Codex。",
+    "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add export NO_PROXY=127.0.0.1 to your shell profile (~/.zshrc): Codex in a terminal and the ChatGPT app's Codex both read it, then quit and reopen Codex.": "請讓代理對 127.0.0.1 直連（為 127.0.0.0/8 加一條 DIRECT 規則，或用規則模式而不是全域模式），或在 shell 設定檔（~/.zshrc）裡加上 export NO_PROXY=127.0.0.1（終端機裡的 Codex 和 ChatGPT 應用程式裡的 Codex 都會讀到），然後退出並重新開啟 Codex。",
     // agents' advice after a change (NOTICES)
     "Ante reads its catalog at start-up — restart open ante sessions to use this.": "Ante 啟動時讀取模型目錄，需重啟已打開的 ante 會話才會生效。",
     "AtomCode reads its settings at start-up — restart open atomcode sessions to use this.": "AtomCode 啟動時讀取設定，需重啟已打開的 atomcode 會話才會生效。",
@@ -14654,7 +14694,10 @@ const I18N = {
     "Crazy retry": "クレイジーリトライ",
     "Retry count": "再試行回数",
     "Off by default. Retries within a request run every 100ms, ignoring longer Retry-After. Count: 1–100; 0 or empty uses 50.": "初期設定はオフです。同じリクエスト内の再試行間隔は 100ms 固定で、より長い Retry-After は無視します。回数は 1〜100、0 または空欄は 50 回です。",
-    "Retry count: a whole number from 0 to 100; 0 uses 50": "再試行回数：0〜100 の整数を入力してください。0 は 50 回です",    // a Take over of a project's own skill turned down (library.TakeOverRefused)
+    "Retry count: a whole number from 0 to 100; 0 uses 50": "再試行回数：0〜100 の整数を入力してください。0 は 50 回です",
+    "Labels": "ラベル",
+    // a Take over of a project's own skill turned down (library.TakeOverRefused)
+
     "{name} is a link: magpie takes over only a folder, and leaves a link as it is": "{name} はリンクです。magpie が引き継ぐのはフォルダーだけで、リンクはそのままにします",
     "The library has another skill called {name}: nothing is taken over, so neither is lost. Rename the project's folder, then take it over": "ライブラリには {name} という別のスキルがすでにあります。引き継がなかったので、どちらも失われません。プロジェクトのフォルダー名を変えてから引き継いでください",
     "{name} is in the project's git, so the repository gives it to everyone who clones it: magpie leaves it as the project's own": "{name} はプロジェクトの git に入っていて、リポジトリをクローンした人全員に届きます。magpie はプロジェクト自身のもののままにします",
@@ -16007,7 +16050,7 @@ const I18N = {
     "Keep current settings": "現在の設定を維持",
     "{agent} no longer goes through magpie — its config was changed": "{agent} は magpie を経由しなくなりました — 設定が変更されています",
     "{agent} was switched off {model} outside magpie": "{agent} は magpie の外で {model} から切り替えられました",
-    "{agent} was used without going through magpie — restart it after applying": "{agent} は magpie を経由せずに使われました — 適用後に再起動してください",
+    "{agent} was used without going through magpie — Reconnect, then restart it": "{agent} は magpie を経由せずに使われました — 再接続してから再起動してください",
     "{agent} is set up, but nothing answers at the address it reaches magpie by": "{agent} は設定済みですが、magpie につなぐアドレスから応答がありません",
     "{agent} reaches magpie through a proxy that doesn't pass its requests on": "{agent} はプロキシ経由で magpie につなぎますが、そのプロキシがリクエストを magpie に渡していません",
     "{agent} is set up, but a setting outside its config takes it past magpie": "{agent} は設定済みですが、設定ファイル外の設定により magpie を経由していません",
@@ -19352,7 +19395,7 @@ const I18N = {
     "Library: instructions, MCP servers, skills, hooks, subagents and Claude plugins": "ライブラリ：指示、MCP サーバー、スキル、フック、サブエージェント、Claude プラグイン",
     "Claude plugins": "Claude プラグイン",
     "Usage: this computer's calls, for the Usage page on the others": "使用量：このコンピューターの呼び出し（他のコンピューターの「使用量」ページ用）",
-    "Usage goes as a file a day: times, tokens, models, costs and the Git repository, never what was said. Turn it on on each computer that shares its own.": "使用量は1日1ファイルで送られます：時刻、トークン、モデル、費用、Git リポジトリのみで、会話内容は含みません。自分の使用量を共有する各コンピューターでオンにしてください。",
+    "Usage goes as a file a day: times, tokens, models, costs, the Git repository and your session labels, never what was said. Turn it on on each computer that shares its own.": "使用量は1日1ファイルで送られます：時刻、トークン、モデル、費用、Git リポジトリ、セッションに付けたラベルのみで、会話内容は含みません。自分の使用量を共有する各コンピューターでオンにしてください。",
     "usage": "使用量",
     "sign-ins": "サインイン",
     "Sign-ins: subscription accounts and plugin sign-ins": "サインイン：サブスクリプションのアカウントとプラグインのサインイン",
@@ -21463,6 +21506,23 @@ const I18N = {
     "Once it answers here and WSL still can't connect, Windows' firewall may be keeping WSL out: allow the port {port} for the WSL network.": "ここで応答するようになっても WSL から接続できない場合は、Windows のファイアウォールが WSL を遮断している可能性があります：WSL のネットワークにポート {port} を許可してください。",
     "{agent} is pointed at magpie at {addr}, where nothing answers from this computer, though magpie answers at {url}.": "{agent} の接続先は magpie の {addr} ですが、このコンピューターからは応答がありません。magpie は {url} では応答しています。",
     "Whatever forwarded {host} to magpie isn't listening now; start it again, or point {agent} at {url}.": "{host} を magpie に転送していたものが、いまは待ち受けていません。起動し直すか、{agent} の接続先を {url} にしてください。",
+    "{agent}'s config was changed outside magpie: {field} is {now}, not {want} as magpie set it.": "{agent} の設定が magpie の外で変更されました：{field} は現在 {now} ですが、magpie が設定したのは {want} です。",
+    "{agent}'s config was changed outside magpie: {field} is the agent's default, not {want} as magpie set it.": "{agent} の設定が magpie の外で変更されました：{field} は現在デフォルトですが、magpie が設定したのは {want} です。",
+    "{agent}'s last request ({time}) went to {host}, not magpie — it was started before magpie set it up and still runs on its old config: quit and reopen it.": "{agent} の最後のリクエスト（{time}）は magpie ではなく {host} に送られました。magpie に接続する前に起動したもので、古い設定のまま動いています。終了して開き直してください。",
+    "{agent} couldn't reach magpie at {time} — magpie wasn't running then, so it has none of magpie's models: quit and reopen it.": "{agent} は {time} に magpie に接続できませんでした。そのとき magpie が動いていなかったため、magpie のモデルがありません。終了して開き直してください。",
+    "{agent} was used at {time} but none of its requests reached magpie — one started before magpie set it up still runs on its old config: restart it.": "{agent} は {time} に使われましたが、リクエストは magpie に届いていません。magpie に接続する前に起動した {agent} は古い設定のまま動いているので、再起動してください。",
+    "{agent}'s request to magpie ({host}) at {time} was answered with {status} by something other than magpie: magpie never got it, so restarting {agent} won't help.": "{agent} が {time} に magpie（{host}）へ送ったリクエストには {status} が返りましたが、応答したのは magpie ではありません。magpie には届いていないため、{agent} を再起動しても直りません。",
+    "Most likely a proxy {agent} sends it through answered: HTTP_PROXY, HTTPS_PROXY or ALL_PROXY where it runs, or Windows' proxy settings.": "応答したのは、おそらく {agent} が経由するプロキシです：実行環境の HTTP_PROXY、HTTPS_PROXY、ALL_PROXY か、Windows のプロキシ設定によるものです。",
+    "Most likely a proxy {agent} sends it through answered: HTTP_PROXY, HTTPS_PROXY or ALL_PROXY where it runs, or the system's proxy settings.": "応答したのは、おそらく {agent} が経由するプロキシです：実行環境の HTTP_PROXY、HTTPS_PROXY、ALL_PROXY か、システムのプロキシ設定によるものです。",
+    "Add 127.0.0.1 to NO_PROXY where that proxy is set, or to \"Don't use the proxy server for addresses beginning with\" in Windows' proxy settings (127.* there is not enough for {agent}), or have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), then quit and reopen {agent}.": "そのプロキシを設定している場所で NO_PROXY に 127.0.0.1 を加えるか、Windows のプロキシ設定の「次のエントリで始まるアドレス以外にプロキシ サーバーを使います」に 127.0.0.1 を加える（127.* だけでは {agent} には足りません）か、プロキシで 127.0.0.1 を直結にして（127.0.0.0/8 に DIRECT ルールを足すか、グローバルではなくルールモードにする）、{agent} を終了して開き直してください。",
+    "Add 127.0.0.1 to NO_PROXY where that proxy is set (export NO_PROXY=127.0.0.1 in your shell profile, such as ~/.zshrc), or have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), then quit and reopen {agent}.": "そのプロキシを設定している場所で NO_PROXY に 127.0.0.1 を加える（~/.zshrc などのシェルの設定に export NO_PROXY=127.0.0.1）か、プロキシで 127.0.0.1 を直結にして（127.0.0.0/8 に DIRECT ルールを足すか、グローバルではなくルールモードにする）、{agent} を終了して開き直してください。",
+    "Until then, Disconnect from magpie puts {agent}'s config back as it was.": "それまでは、「magpie から切断」で {agent} の設定を元に戻せます。",
+    "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in {var}, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.": "Codex の magpie（{host}）宛てのリクエストは、{var} に設定されたプロキシ {proxy} を経由しますが、そのプロキシが magpie に渡していません。どのモデルでも毎ターン 502 Bad Gateway で失敗します。",
+    "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in Windows' proxy settings, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.": "Codex の magpie（{host}）宛てのリクエストは、Windows のプロキシ設定に設定されたプロキシ {proxy} を経由しますが、そのプロキシが magpie に渡していません。どのモデルでも毎ターン 502 Bad Gateway で失敗します。",
+    "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in the system's proxy settings, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.": "Codex の magpie（{host}）宛てのリクエストは、システムのプロキシ設定に設定されたプロキシ {proxy} を経由しますが、そのプロキシが magpie に渡していません。どのモデルでも毎ターン 502 Bad Gateway で失敗します。",
+    "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add 127.0.0.1 to NO_PROXY where {var} is set (your shell profile, such as ~/.zshrc, if it's there), then quit and reopen Codex.": "プロキシで 127.0.0.1 を直結にする（127.0.0.0/8 に DIRECT ルールを足すか、グローバルではなくルールモードにする）か、{var} を設定している場所（シェルの設定なら ~/.zshrc など）で NO_PROXY に 127.0.0.1 を加えて、Codex を終了して開き直してください。",
+    "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add 127.0.0.1 to \"Don't use the proxy server for addresses beginning with\" in Windows' proxy settings (127.* there is not enough for Codex), then quit and reopen Codex.": "プロキシで 127.0.0.1 を直結にする（127.0.0.0/8 に DIRECT ルールを足すか、グローバルではなくルールモードにする）か、Windows のプロキシ設定の「次のエントリで始まるアドレス以外にプロキシ サーバーを使います」に 127.0.0.1 を加えて（127.* だけでは Codex には足りません）、Codex を終了して開き直してください。",
+    "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add export NO_PROXY=127.0.0.1 to your shell profile (~/.zshrc): Codex in a terminal and the ChatGPT app's Codex both read it, then quit and reopen Codex.": "プロキシで 127.0.0.1 を直結にする（127.0.0.0/8 に DIRECT ルールを足すか、グローバルではなくルールモードにする）か、シェルの設定（~/.zshrc）に export NO_PROXY=127.0.0.1 を加えて（ターミナルの Codex も ChatGPT アプリの Codex も読みます）、Codex を終了して開き直してください。",
     // agents' advice after a change (NOTICES)
     "Ante reads its catalog at start-up — restart open ante sessions to use this.": "Ante は起動時にカタログを読み込みます。反映するには開いている ante セッションを再起動してください。",
     "AtomCode reads its settings at start-up — restart open atomcode sessions to use this.": "AtomCode は起動時に設定を読み込みます。反映するには開いている atomcode セッションを再起動してください。",
@@ -21970,7 +22030,10 @@ const I18N = {
     "Crazy retry": "Intensive Wiederholungen",
     "Retry count": "Anzahl der Wiederholungen",
     "Off by default. Retries within a request run every 100ms, ignoring longer Retry-After. Count: 1–100; 0 or empty uses 50.": "Standardmäßig aus. Wiederholungen innerhalb einer Anfrage erfolgen fest alle 100ms; längere Retry-After-Werte werden ignoriert. Anzahl: 1–100; 0 oder leer bedeutet 50.",
-    "Retry count: a whole number from 0 to 100; 0 uses 50": "Wiederholungen: eine ganze Zahl von 0 bis 100; 0 bedeutet 50",    // a Take over of a project's own skill turned down (library.TakeOverRefused)
+    "Retry count: a whole number from 0 to 100; 0 uses 50": "Wiederholungen: eine ganze Zahl von 0 bis 100; 0 bedeutet 50",
+    "Labels": "Labels",
+    // a Take over of a project's own skill turned down (library.TakeOverRefused)
+
     "{name} is a link: magpie takes over only a folder, and leaves a link as it is": "{name} ist ein Link: magpie übernimmt nur Ordner und lässt einen Link, wie er ist",
     "The library has another skill called {name}: nothing is taken over, so neither is lost. Rename the project's folder, then take it over": "Die Bibliothek hat schon einen anderen Skill namens {name}: Nichts wurde übernommen, also geht keiner verloren. Benenne den Ordner im Projekt um und übernimm ihn dann",
     "{name} is in the project's git, so the repository gives it to everyone who clones it: magpie leaves it as the project's own": "{name} ist im Git des Projekts, das Repository gibt ihn also allen, die es klonen: magpie lässt ihn als Eigenen des Projekts",
@@ -23323,7 +23386,7 @@ const I18N = {
     "Keep current settings": "Aktuelle Einstellungen behalten",
     "{agent} no longer goes through magpie — its config was changed": "{agent} läuft nicht mehr über magpie — seine Konfiguration wurde geändert",
     "{agent} was switched off {model} outside magpie": "{agent} wurde außerhalb von magpie von {model} weggeschaltet",
-    "{agent} was used without going through magpie — restart it after applying": "{agent} wurde ohne magpie verwendet — nach dem Anwenden neu starten",
+    "{agent} was used without going through magpie — Reconnect, then restart it": "{agent} wurde ohne magpie verwendet — erneut verbinden, dann neu starten",
     "{agent} is set up, but nothing answers at the address it reaches magpie by": "{agent} ist eingerichtet, aber unter der Adresse, über die es magpie erreicht, antwortet nichts",
     "{agent} reaches magpie through a proxy that doesn't pass its requests on": "{agent} erreicht magpie über einen Proxy, der seine Anfragen nicht an magpie weitergibt",
     "{agent} is set up, but a setting outside its config takes it past magpie": "{agent} ist eingerichtet, aber eine Einstellung außerhalb seiner Konfiguration leitet es an magpie vorbei",
@@ -26685,7 +26748,7 @@ const I18N = {
     "Library: instructions, MCP servers, skills, hooks, subagents and Claude plugins": "Bibliothek: Anweisungen, MCP-Server, Skills, Hooks, Subagenten und Claude-Plugins",
     "Claude plugins": "Claude-Plugins",
     "Usage: this computer's calls, for the Usage page on the others": "Nutzung: Aufrufe dieses Computers, für die Seite „Nutzung“ auf den anderen",
-    "Usage goes as a file a day: times, tokens, models, costs and the Git repository, never what was said. Turn it on on each computer that shares its own.": "Die Nutzung wird als eine Datei pro Tag übertragen: Zeiten, Token, Modelle, Kosten und das Git-Repository, nie die Inhalte. Auf jedem Computer einschalten, der seine eigene teilt.",
+    "Usage goes as a file a day: times, tokens, models, costs, the Git repository and your session labels, never what was said. Turn it on on each computer that shares its own.": "Die Nutzung wird als eine Datei pro Tag übertragen: Zeiten, Token, Modelle, Kosten, das Git-Repository und deine Sitzungs-Labels, nie die Inhalte. Auf jedem Computer einschalten, der seine eigene teilt.",
     "usage": "Nutzung",
     "sign-ins": "Anmeldungen",
     "Sign-ins: subscription accounts and plugin sign-ins": "Anmeldungen: Abo-Konten und Plugin-Anmeldungen",
@@ -28779,6 +28842,23 @@ const I18N = {
     "Once it answers here and WSL still can't connect, Windows' firewall may be keeping WSL out: allow the port {port} for the WSL network.": "Antwortet es hier und WSL kommt trotzdem nicht durch, hält womöglich die Windows-Firewall WSL ab: Port {port} für das WSL-Netzwerk freigeben.",
     "{agent} is pointed at magpie at {addr}, where nothing answers from this computer, though magpie answers at {url}.": "{agent} zeigt auf magpie unter {addr}, wo von diesem Computer aus nichts antwortet, obwohl magpie unter {url} antwortet.",
     "Whatever forwarded {host} to magpie isn't listening now; start it again, or point {agent} at {url}.": "Was {host} an magpie weitergeleitet hat, lauscht gerade nicht; neu starten oder {agent} auf {url} richten.",
+    "{agent}'s config was changed outside magpie: {field} is {now}, not {want} as magpie set it.": "Die Konfiguration von {agent} wurde außerhalb von magpie geändert: {field} ist jetzt {now}, magpie hatte {want} gesetzt.",
+    "{agent}'s config was changed outside magpie: {field} is the agent's default, not {want} as magpie set it.": "Die Konfiguration von {agent} wurde außerhalb von magpie geändert: {field} steht jetzt auf dem Standardwert, magpie hatte {want} gesetzt.",
+    "{agent}'s last request ({time}) went to {host}, not magpie — it was started before magpie set it up and still runs on its old config: quit and reopen it.": "Die letzte Anfrage von {agent} ({time}) ging an {host}, nicht an magpie: {agent} wurde vor der Einrichtung durch magpie gestartet und läuft noch mit der alten Konfiguration. Beenden und neu öffnen.",
+    "{agent} couldn't reach magpie at {time} — magpie wasn't running then, so it has none of magpie's models: quit and reopen it.": "{agent} konnte magpie um {time} nicht erreichen: magpie lief da nicht, deshalb fehlen {agent} die Modelle von magpie. Beenden und neu öffnen.",
+    "{agent} was used at {time} but none of its requests reached magpie — one started before magpie set it up still runs on its old config: restart it.": "{agent} wurde um {time} verwendet, aber keine der Anfragen hat magpie erreicht. Ein vor der Einrichtung durch magpie gestartetes {agent} läuft noch mit der alten Konfiguration: neu starten.",
+    "{agent}'s request to magpie ({host}) at {time} was answered with {status} by something other than magpie: magpie never got it, so restarting {agent} won't help.": "Die Anfrage von {agent} an magpie ({host}) um {time} wurde mit {status} beantwortet, aber nicht von magpie. Sie kam nie bei magpie an, ein Neustart von {agent} hilft also nicht.",
+    "Most likely a proxy {agent} sends it through answered: HTTP_PROXY, HTTPS_PROXY or ALL_PROXY where it runs, or Windows' proxy settings.": "Geantwortet hat wahrscheinlich ein Proxy, über den {agent} sie sendet: HTTP_PROXY, HTTPS_PROXY oder ALL_PROXY in seiner Umgebung oder die Proxyeinstellungen von Windows.",
+    "Most likely a proxy {agent} sends it through answered: HTTP_PROXY, HTTPS_PROXY or ALL_PROXY where it runs, or the system's proxy settings.": "Geantwortet hat wahrscheinlich ein Proxy, über den {agent} sie sendet: HTTP_PROXY, HTTPS_PROXY oder ALL_PROXY in seiner Umgebung oder die Proxyeinstellungen des Systems.",
+    "Add 127.0.0.1 to NO_PROXY where that proxy is set, or to \"Don't use the proxy server for addresses beginning with\" in Windows' proxy settings (127.* there is not enough for {agent}), or have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), then quit and reopen {agent}.": "127.0.0.1 dort, wo dieser Proxy gesetzt ist, in NO_PROXY eintragen oder in den Proxyeinstellungen von Windows bei den Adressen, für die kein Proxyserver verwendet wird (127.* allein reicht für {agent} nicht), oder den Proxy 127.0.0.1 direkt verbinden lassen (eine DIRECT-Regel für 127.0.0.0/8 oder Regelmodus statt global). Danach {agent} beenden und neu öffnen.",
+    "Add 127.0.0.1 to NO_PROXY where that proxy is set (export NO_PROXY=127.0.0.1 in your shell profile, such as ~/.zshrc), or have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), then quit and reopen {agent}.": "127.0.0.1 dort, wo dieser Proxy gesetzt ist, in NO_PROXY eintragen (export NO_PROXY=127.0.0.1 im Shell-Profil, etwa ~/.zshrc) oder den Proxy 127.0.0.1 direkt verbinden lassen (eine DIRECT-Regel für 127.0.0.0/8 oder Regelmodus statt global). Danach {agent} beenden und neu öffnen.",
+    "Until then, Disconnect from magpie puts {agent}'s config back as it was.": "Bis dahin stellt „Von magpie trennen“ die Konfiguration von {agent} wieder her, wie sie war.",
+    "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in {var}, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.": "Codex sendet seine Anfragen für magpie ({host}) über den Proxy {proxy}, gesetzt in {var}, und dieser Proxy gibt sie nicht an magpie weiter: Jede Runde schlägt mit 502 Bad Gateway fehl, egal mit welchem Modell.",
+    "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in Windows' proxy settings, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.": "Codex sendet seine Anfragen für magpie ({host}) über den Proxy {proxy}, gesetzt in den Proxyeinstellungen von Windows, und dieser Proxy gibt sie nicht an magpie weiter: Jede Runde schlägt mit 502 Bad Gateway fehl, egal mit welchem Modell.",
+    "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in the system's proxy settings, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.": "Codex sendet seine Anfragen für magpie ({host}) über den Proxy {proxy}, gesetzt in den Proxyeinstellungen des Systems, und dieser Proxy gibt sie nicht an magpie weiter: Jede Runde schlägt mit 502 Bad Gateway fehl, egal mit welchem Modell.",
+    "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add 127.0.0.1 to NO_PROXY where {var} is set (your shell profile, such as ~/.zshrc, if it's there), then quit and reopen Codex.": "Den Proxy 127.0.0.1 direkt verbinden lassen (eine DIRECT-Regel für 127.0.0.0/8 oder Regelmodus statt global) oder 127.0.0.1 dort in NO_PROXY eintragen, wo {var} gesetzt ist (im Shell-Profil, etwa ~/.zshrc, falls es dort steht). Danach Codex beenden und neu öffnen.",
+    "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add 127.0.0.1 to \"Don't use the proxy server for addresses beginning with\" in Windows' proxy settings (127.* there is not enough for Codex), then quit and reopen Codex.": "Den Proxy 127.0.0.1 direkt verbinden lassen (eine DIRECT-Regel für 127.0.0.0/8 oder Regelmodus statt global) oder 127.0.0.1 in den Proxyeinstellungen von Windows bei den Adressen eintragen, für die kein Proxyserver verwendet wird (127.* allein reicht für Codex nicht). Danach Codex beenden und neu öffnen.",
+    "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add export NO_PROXY=127.0.0.1 to your shell profile (~/.zshrc): Codex in a terminal and the ChatGPT app's Codex both read it, then quit and reopen Codex.": "Den Proxy 127.0.0.1 direkt verbinden lassen (eine DIRECT-Regel für 127.0.0.0/8 oder Regelmodus statt global) oder export NO_PROXY=127.0.0.1 ins Shell-Profil (~/.zshrc) eintragen, das Codex im Terminal und das Codex der ChatGPT-App beide lesen. Danach Codex beenden und neu öffnen.",
     // agents' advice after a change (NOTICES)
     "Ante reads its catalog at start-up — restart open ante sessions to use this.": "Ante liest seinen Katalog beim Start – offene ante-Sitzungen neu starten, damit es gilt.",
     "AtomCode reads its settings at start-up — restart open atomcode sessions to use this.": "AtomCode liest seine Einstellungen beim Start – offene atomcode-Sitzungen neu starten, damit es gilt.",
@@ -29280,6 +29360,7 @@ const I18N = {
     "extra body's \"{f}\" is not JSON": "„{f}“ im zusätzlichen Body ist kein JSON",
   },
   ko: {
+    "Labels": "라벨",
     // a Take over of a project's own skill turned down (library.TakeOverRefused)
     "{name} is a link: magpie takes over only a folder, and leaves a link as it is": "{name} 항목은 링크예요. magpie는 폴더만 넘겨받고 링크는 그대로 둬요",
     "The library has another skill called {name}: nothing is taken over, so neither is lost. Rename the project's folder, then take it over": "라이브러리에 {name}(이)라는 다른 스킬이 이미 있어요. 넘겨받지 않았으니 어느 쪽도 잃지 않아요. 프로젝트의 폴더 이름을 바꾼 뒤 넘겨받으세요",
@@ -30637,7 +30718,7 @@ const I18N = {
     "Keep current settings": "현재 설정 유지",
     "{agent} no longer goes through magpie — its config was changed": "{agent}에서 더 이상 magpie를 거치지 않아요 — 설정이 바뀌었어요",
     "{agent} was switched off {model} outside magpie": "magpie 밖에서 {agent}의 모델이 {model}에서 다른 모델로 전환됐어요",
-    "{agent} was used without going through magpie — restart it after applying": "{agent}에서 magpie를 거치지 않고 쓴 기록이 있어요 — 적용한 뒤 재시작해 주세요",
+    "{agent} was used without going through magpie — Reconnect, then restart it": "{agent}에서 magpie를 거치지 않고 쓴 기록이 있어요 — 다시 연결한 뒤 재시작해 주세요",
     "{agent} is set up, but nothing answers at the address it reaches magpie by": "{agent} 설정은 끝났지만, magpie에 연결하는 주소에서 응답이 없어요",
     "{agent} reaches magpie through a proxy that doesn't pass its requests on": "{agent}에서 프록시를 거쳐 magpie에 연결하는데, 이 프록시가 request를 전달하지 않아요",
     "{agent} is set up, but a setting outside its config takes it past magpie": "{agent} 설정은 끝났지만, 설정 파일이 아닌 다른 곳의 설정 때문에 magpie를 우회해요",
@@ -33993,7 +34074,7 @@ const I18N = {
     "Library: instructions, MCP servers, skills, hooks, subagents and Claude plugins": "라이브러리: instructions, MCP 서버, skill, hook, subagent, Claude 플러그인",
     "Claude plugins": "Claude 플러그인",
     "Usage: this computer's calls, for the Usage page on the others": "사용량: 다른 컴퓨터의 사용량 페이지에 표시할 이 컴퓨터의 호출 기록",
-    "Usage goes as a file a day: times, tokens, models, costs and the Git repository, never what was said. Turn it on on each computer that shares its own.": "사용량은 하루에 파일 하나로 보내요. 시간, 토큰, 모델, 비용, Git 저장소만 담고 대화 내용은 절대 담지 않아요. 자기 사용량을 공유할 컴퓨터마다 켜 주세요.",
+    "Usage goes as a file a day: times, tokens, models, costs, the Git repository and your session labels, never what was said. Turn it on on each computer that shares its own.": "사용량은 하루에 파일 하나로 보내요. 시간, 토큰, 모델, 비용, Git 저장소와 세션에 붙인 라벨만 담고 대화 내용은 절대 담지 않아요. 자기 사용량을 공유할 컴퓨터마다 켜 주세요.",
     "usage": "사용량",
     "sign-ins": "로그인 정보",
     "Sign-ins: subscription accounts and plugin sign-ins": "로그인 정보: 구독 계정과 플러그인 로그인",
@@ -36139,6 +36220,23 @@ const I18N = {
     "Once it answers here and WSL still can't connect, Windows' firewall may be keeping WSL out: allow the port {port} for the WSL network.": "여기서는 응답하는데 WSL에서 여전히 연결되지 않으면 Windows 방화벽이 WSL을 막고 있을 수 있어요: WSL 네트워크에 {port} 포트를 허용하세요.",
     "{agent} is pointed at magpie at {addr}, where nothing answers from this computer, though magpie answers at {url}.": "{agent} 에이전트는 {addr} 주소의 magpie를 가리키지만 이 컴퓨터에서는 응답이 없어요. magpie는 {url} 주소에서 응답하고 있어요.",
     "Whatever forwarded {host} to magpie isn't listening now; start it again, or point {agent} at {url}.": "{host} 주소를 magpie로 전달하던 프로그램이 지금 수신 대기하지 않아요. 다시 시작하거나 {agent} 에이전트가 {url} 주소를 가리키게 하세요.",
+    "{agent}'s config was changed outside magpie: {field} is {now}, not {want} as magpie set it.": "{agent} 설정이 magpie 밖에서 바뀌었어요. {field}의 현재 값은 {now}, magpie가 설정한 값은 {want}.",
+    "{agent}'s config was changed outside magpie: {field} is the agent's default, not {want} as magpie set it.": "{agent} 설정이 magpie 밖에서 바뀌었어요. {field}의 현재 값은 기본값, magpie가 설정한 값은 {want}.",
+    "{agent}'s last request ({time}) went to {host}, not magpie — it was started before magpie set it up and still runs on its old config: quit and reopen it.": "{agent} 에이전트의 마지막 request({time})는 magpie가 아니라 {host} 주소로 갔어요. magpie에 연결하기 전에 시작되어 아직 이전 설정으로 실행 중이니, 종료했다가 다시 열어 주세요.",
+    "{agent} couldn't reach magpie at {time} — magpie wasn't running then, so it has none of magpie's models: quit and reopen it.": "{agent} 에이전트가 {time}에 magpie에 연결하지 못했어요. 그때 magpie가 실행 중이 아니어서 magpie의 모델이 없어요. 종료했다가 다시 열어 주세요.",
+    "{agent} was used at {time} but none of its requests reached magpie — one started before magpie set it up still runs on its old config: restart it.": "{agent} 에이전트를 {time}에 썼지만 magpie에 도착한 request가 없어요. magpie에 연결하기 전에 시작한 {agent} 에이전트는 아직 이전 설정으로 실행 중이니 재시작해 주세요.",
+    "{agent}'s request to magpie ({host}) at {time} was answered with {status} by something other than magpie: magpie never got it, so restarting {agent} won't help.": "{agent} 에이전트가 {time}에 magpie({host})로 보낸 request에 {status} 응답이 왔지만, 응답한 것은 magpie가 아니에요. magpie는 이 request를 받지 못했으니 {agent} 에이전트를 재시작해도 해결되지 않아요.",
+    "Most likely a proxy {agent} sends it through answered: HTTP_PROXY, HTTPS_PROXY or ALL_PROXY where it runs, or Windows' proxy settings.": "아마 {agent} 에이전트가 거치는 프록시가 응답했을 거예요: 실행 환경의 HTTP_PROXY, HTTPS_PROXY, ALL_PROXY 또는 Windows 프록시 설정에서 온 프록시예요.",
+    "Most likely a proxy {agent} sends it through answered: HTTP_PROXY, HTTPS_PROXY or ALL_PROXY where it runs, or the system's proxy settings.": "아마 {agent} 에이전트가 거치는 프록시가 응답했을 거예요: 실행 환경의 HTTP_PROXY, HTTPS_PROXY, ALL_PROXY 또는 시스템 프록시 설정에서 온 프록시예요.",
+    "Add 127.0.0.1 to NO_PROXY where that proxy is set, or to \"Don't use the proxy server for addresses beginning with\" in Windows' proxy settings (127.* there is not enough for {agent}), or have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), then quit and reopen {agent}.": "그 프록시를 설정한 곳에서 NO_PROXY에 127.0.0.1을 추가하거나, Windows 프록시 설정의 프록시를 쓰지 않는 주소 목록에 127.0.0.1을 추가하거나(127.*만으로는 {agent} 에이전트에 충분하지 않아요), 프록시가 127.0.0.1로 직접 연결하게 하세요(127.0.0.0/8에 DIRECT 규칙을 추가하거나 전역 모드 대신 규칙 모드 사용). 그런 다음 {agent} 에이전트를 종료했다가 다시 열어 주세요.",
+    "Add 127.0.0.1 to NO_PROXY where that proxy is set (export NO_PROXY=127.0.0.1 in your shell profile, such as ~/.zshrc), or have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), then quit and reopen {agent}.": "그 프록시를 설정한 곳에서 NO_PROXY에 127.0.0.1을 추가하거나(~/.zshrc 같은 셸 설정 파일에 export NO_PROXY=127.0.0.1), 프록시가 127.0.0.1로 직접 연결하게 하세요(127.0.0.0/8에 DIRECT 규칙을 추가하거나 전역 모드 대신 규칙 모드 사용). 그런 다음 {agent} 에이전트를 종료했다가 다시 열어 주세요.",
+    "Until then, Disconnect from magpie puts {agent}'s config back as it was.": "그때까지는 ‘magpie 연결 해제’로 {agent} 설정을 원래대로 되돌릴 수 있어요.",
+    "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in {var}, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.": "Codex가 magpie({host})로 보내는 request는 {var}에 설정된 프록시 {proxy} 주소를 거치는데, 이 프록시가 magpie로 전달하지 않아요. 어떤 모델이든 모든 턴이 502 Bad Gateway로 실패해요.",
+    "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in Windows' proxy settings, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.": "Codex가 magpie({host})로 보내는 request는 Windows 프록시 설정에 설정된 프록시 {proxy} 주소를 거치는데, 이 프록시가 magpie로 전달하지 않아요. 어떤 모델이든 모든 턴이 502 Bad Gateway로 실패해요.",
+    "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in the system's proxy settings, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.": "Codex가 magpie({host})로 보내는 request는 시스템 프록시 설정에 설정된 프록시 {proxy} 주소를 거치는데, 이 프록시가 magpie로 전달하지 않아요. 어떤 모델이든 모든 턴이 502 Bad Gateway로 실패해요.",
+    "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add 127.0.0.1 to NO_PROXY where {var} is set (your shell profile, such as ~/.zshrc, if it's there), then quit and reopen Codex.": "프록시가 127.0.0.1로 직접 연결하게 하거나(127.0.0.0/8에 DIRECT 규칙을 추가하거나 전역 모드 대신 규칙 모드 사용), {var} 변수를 설정한 곳(셸 설정이라면 ~/.zshrc 같은 파일)에서 NO_PROXY에 127.0.0.1을 추가하세요. 그런 다음 Codex를 종료했다가 다시 열어 주세요.",
+    "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add 127.0.0.1 to \"Don't use the proxy server for addresses beginning with\" in Windows' proxy settings (127.* there is not enough for Codex), then quit and reopen Codex.": "프록시가 127.0.0.1로 직접 연결하게 하거나(127.0.0.0/8에 DIRECT 규칙을 추가하거나 전역 모드 대신 규칙 모드 사용), Windows 프록시 설정의 프록시를 쓰지 않는 주소 목록에 127.0.0.1을 추가하세요(127.*만으로는 Codex에 충분하지 않아요). 그런 다음 Codex를 종료했다가 다시 열어 주세요.",
+    "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add export NO_PROXY=127.0.0.1 to your shell profile (~/.zshrc): Codex in a terminal and the ChatGPT app's Codex both read it, then quit and reopen Codex.": "프록시가 127.0.0.1로 직접 연결하게 하거나(127.0.0.0/8에 DIRECT 규칙을 추가하거나 전역 모드 대신 규칙 모드 사용), 셸 설정 파일(~/.zshrc)에 export NO_PROXY=127.0.0.1을 추가하세요(터미널의 Codex와 ChatGPT 앱의 Codex 모두 이 값을 읽어요). 그런 다음 Codex를 종료했다가 다시 열어 주세요.",
     "Codex builds its model list at start-up — restart the Codex app, open codex sessions and the app-server they share ({command}) to see this.": "Codex는 시작할 때 모델 목록을 만들어요 — 반영된 내용을 보려면 Codex 앱, 열려 있는 codex 세션, 세션들이 함께 쓰는 app-server({command})를 재시작하세요.",
     "Codex builds its model list at start-up, and the app-server open codex sessions share started before this: restart it (Restart on magpie's Agents page, or {command}) and the Codex app to see this.": "Codex는 시작할 때 모델 목록을 만드는데, 열려 있는 codex 세션이 함께 쓰는 app-server는 이 변경 전에 시작됐어요. 반영된 내용을 보려면 app-server(magpie 에이전트 페이지의 재시작 또는 {command})와 Codex 앱을 재시작하세요.",
     "Command Code wants its own sign-in (cmd login) even for models through magpie.": "Command Code는 magpie를 거치는 모델에도 자체 로그인(cmd login)이 필요해요.",
@@ -36872,6 +36970,23 @@ const NOTICES = [
   "Once it answers here and WSL still can't connect, Windows' firewall may be keeping WSL out: allow the port {port} for the WSL network.",
   "{agent} is pointed at magpie at {addr}, where nothing answers from this computer, though magpie answers at {url}.",
   "Whatever forwarded {host} to magpie isn't listening now; start it again, or point {agent} at {url}.",
+  "{agent}'s config was changed outside magpie: {field} is {now}, not {want} as magpie set it.",
+  "{agent}'s config was changed outside magpie: {field} is the agent's default, not {want} as magpie set it.",
+  "{agent}'s last request ({time}) went to {host}, not magpie — it was started before magpie set it up and still runs on its old config: quit and reopen it.",
+  "{agent} couldn't reach magpie at {time} — magpie wasn't running then, so it has none of magpie's models: quit and reopen it.",
+  "{agent} was used at {time} but none of its requests reached magpie — one started before magpie set it up still runs on its old config: restart it.",
+  "{agent}'s request to magpie ({host}) at {time} was answered with {status} by something other than magpie: magpie never got it, so restarting {agent} won't help.",
+  "Most likely a proxy {agent} sends it through answered: HTTP_PROXY, HTTPS_PROXY or ALL_PROXY where it runs, or Windows' proxy settings.",
+  "Most likely a proxy {agent} sends it through answered: HTTP_PROXY, HTTPS_PROXY or ALL_PROXY where it runs, or the system's proxy settings.",
+  "Add 127.0.0.1 to NO_PROXY where that proxy is set, or to \"Don't use the proxy server for addresses beginning with\" in Windows' proxy settings (127.* there is not enough for {agent}), or have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), then quit and reopen {agent}.",
+  "Add 127.0.0.1 to NO_PROXY where that proxy is set (export NO_PROXY=127.0.0.1 in your shell profile, such as ~/.zshrc), or have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), then quit and reopen {agent}.",
+  "Until then, Disconnect from magpie puts {agent}'s config back as it was.",
+  "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in {var}, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.",
+  "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in Windows' proxy settings, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.",
+  "Codex sends its requests for magpie ({host}) through the proxy at {proxy}, set in the system's proxy settings, and that proxy doesn't pass them on to magpie: every turn fails, with 502 Bad Gateway, whichever model it is on.",
+  "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add 127.0.0.1 to NO_PROXY where {var} is set (your shell profile, such as ~/.zshrc, if it's there), then quit and reopen Codex.",
+  "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add 127.0.0.1 to \"Don't use the proxy server for addresses beginning with\" in Windows' proxy settings (127.* there is not enough for Codex), then quit and reopen Codex.",
+  "Have the proxy send 127.0.0.1 direct (a DIRECT rule for 127.0.0.0/8, or rule mode rather than global), or add export NO_PROXY=127.0.0.1 to your shell profile (~/.zshrc): Codex in a terminal and the ChatGPT app's Codex both read it, then quit and reopen Codex.",
 ];
 
 // The active language: a ?locale= URL parameter wins, then the saved
@@ -36982,6 +37097,12 @@ function windowWords(n, prompt) {
   return prompt > 0 && prompt < n ? t("holds {n} tokens, a prompt up to {m}", { n: at(n), m: at(prompt) }) : t("holds {n} tokens", { n: at(n) });
 }
 
+// noticeTime is a notice's {time}, magpie's "15:04", as the page writes one.
+function noticeTime(s) {
+  const [h, m] = s.split(":");
+  return /^\d\d:\d\d$/.test(s) ? dateFmt({ hour: "2-digit", minute: "2-digit", ...hourClock() }).format(new Date(2000, 0, 1, h, m)) : s;
+}
+
 // tNotice is an agent's advice after a change (state.notice) in the
 // reader's language (#1508). magpie writes it from the templates in
 // NOTICES, with names, paths and commands in their {slots}, and may join
@@ -36990,8 +37111,9 @@ function windowWords(n, prompt) {
 // advice) reads as given.
 let noticeRes;
 function tNotice(s) {
-  if (!s || !I18N[locale]) return s;
-  if (I18N[locale][s]) return I18N[locale][s];
+  // English is as magpie wrote it, but for a time in it
+  if (!s || !I18N[locale] && !/\b\d\d:\d\d\b/.test(s)) return s;
+  if (I18N[locale]?.[s]) return I18N[locale][s];
   noticeRes ??= NOTICES.map((en) => {
     const parts = en.split(/\{(\w+)\}/), names = [];
     let re = "";
@@ -37013,7 +37135,7 @@ function tNotice(s) {
     }
     if (!hit) return s;
     const vars = {};
-    hit.n.names.forEach((k, i) => (vars[k] ??= hit.m[i + 1]));
+    hit.n.names.forEach((k, i) => (vars[k] ??= k === "time" ? noticeTime(hit.m[i + 1]) : hit.m[i + 1]));
     out.push(t(hit.n.en, vars));
     rest = rest.slice(hit.m[0].length).replace(/^ /, "");
   }

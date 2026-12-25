@@ -61,6 +61,9 @@ type candidate struct {
 	// an image, a video, speech, a transcription, an embedding or a rerank,
 	// or a decision (weighRouted)
 	media, decides bool
+	// size is the request's body as the agent sent it, in bytes, for Speed
+	// first to count its upload (speed.go); 0 for one it doesn't
+	size int
 	// effort is the reasoning the group's member it is of is fixed at
 	// ("provider/model:low"); "" for one that follows the agent or the group
 	effort string
@@ -721,7 +724,7 @@ func (s *Server) planFor(p provider.Provider, model string, from provider.Protoc
 	add := func(q provider.Provider, m string, fallback bool) []candidate {
 		cs, aside, left, barred := perKeyBarred(q, m, from)
 		for i := range cs {
-			cs[i].media, cs[i].decides = pl.media, pl.decides
+			cs[i].media, cs[i].decides, cs[i].size = pl.media, pl.decides, pl.size
 		}
 		pl.left = append(pl.left, barredOf(barred, q, fallback, from, nil)...)
 		pl.held = append(pl.held, creditsHeld(barred)...)
@@ -1084,7 +1087,7 @@ func planLevel(root, g provider.Group, ms []provider.Member, depth int, from pro
 				l[i].caps = caps
 				l[i].amounts = m.Amounts
 				l[i].rerouted = rerouted
-				l[i].media, l[i].decides = pl.media, pl.decides
+				l[i].media, l[i].decides, l[i].size = pl.media, pl.decides, pl.size
 				if len(m.Path) > 0 {
 					l[i].member = m.Path[0]
 				}
@@ -1139,7 +1142,7 @@ func planLevel(root, g provider.Group, ms []provider.Member, depth int, from pro
 				for j < len(ms) && len(ms[j].Path) > depth+1 && ms[j].Path[depth] == m.Path[depth] {
 					j++
 				}
-				sub := planned{dry: pl.dry, media: pl.media, decides: pl.decides}
+				sub := planned{dry: pl.dry, media: pl.media, decides: pl.decides, size: pl.size}
 				cs := planLevel(root, m.Via[depth], ms[i:j], depth+1, from, &sub, asides, wAsides, hold)
 				cs, sub.order = sinkOwn(m.Via[depth], cs, sub.order, depth+1)
 				pl.left = append(pl.left, sub.left...)
@@ -2797,7 +2800,10 @@ func promptRefused(status int, body []byte) bool {
 // 'reasoning' found using 'type' does not match any of the expected tags:
 // 'message', 'tool_result'" (yyhhyyyyyy on X): the same kind as xAI's
 // unknown item type, which DeepSeek's own API, another member, takes.
-var shapeWords = lazyre.New(`(?i)failed to deserialize|unknown (item |content |input )?(type|variant|field|parameter)|does not match any of the expected tags|unknown_parameter|unrecognized (request argument|field|parameter)|extra (inputs|fields) are not permitted|additional properties are not allowed|schema exceeds the maximum (nesting )?depth|schema[^"]{0,60}\bnesting depth\b|function_declarations\[\d+\]\.parameters\b|schema specified other fields alongside any_?of|InferHub\.001001005\.400`)
+// So is OpenRouter's "Invalid Anthropic Messages API request", its own
+// request schema's word, with what it found in metadata.raw (cxzlw on
+// Discord): a group of it, then another vendor, stopped there.
+var shapeWords = lazyre.New(`(?i)failed to deserialize|unknown (item |content |input )?(type|variant|field|parameter)|does not match any of the expected tags|unknown_parameter|unrecognized (request argument|field|parameter)|extra (inputs|fields) are not permitted|additional properties are not allowed|schema exceeds the maximum (nesting )?depth|schema[^"]{0,60}\bnesting depth\b|function_declarations\[\d+\]\.parameters\b|schema specified other fields alongside any_?of|InferHub\.001001005\.400|invalid anthropic messages api request`)
 
 // unsaidWords are Command Code's Provider API turning a request away with
 // nothing but a trace id: {"message":"invalid request error trace_id:
@@ -6026,6 +6032,7 @@ func eventOf(name string, data []byte) (kind, status int, msg string) {
 		if len(v.Response.Error) > 0 && string(v.Response.Error) != "null" {
 			raw = v.Response.Error
 		}
+		raw = withErrorType(raw, data)
 		if len(raw) == 0 || string(raw) == "null" {
 			// Responses' own error event: its code and message on it
 			if note, ok := policyRefusal(data); ok {
@@ -6465,6 +6472,9 @@ func policyRefusal(raw []byte) (string, bool) {
 	if c == "" {
 		c = typ
 	}
+	// OpenRouter's canonical type says a refusal its type and code don't:
+	// invalid_request_error on Messages, the number 403 on Chat
+	c = cmp.Or(typedRefusal(raw), c)
 	note := func(reason string) (string, bool) {
 		if msg = strings.TrimSpace(msg); msg != "" {
 			// long enough for the vendor's own advice after its words:
@@ -6623,7 +6633,11 @@ func refusedCode(data string) string {
 		if len(raw) == 0 || string(raw) == "null" {
 			continue
 		}
+		raw = withErrorType(raw, []byte(data))
 		if _, ok := policyRefusal(raw); ok {
+			if name := typedRefusal(raw); name != "" {
+				return name
+			}
 			if c := errorCode(raw); c != "" && c != "error" {
 				return c
 			}
@@ -6791,7 +6805,7 @@ func errorReply(body []byte) (status int, msg string, ok bool) {
 	} else if json.Unmarshal(v.Error, &e) != nil || e.Message == nil && e.Type == nil && e.Code == nil && e.Status == nil {
 		return 0, "", false
 	}
-	if said := namedStatusOf(v.Error); said != 0 {
+	if said := namedStatusOf(withErrorType(v.Error, b)); said != 0 {
 		// the error names its own status (#4855)
 		return said, provider.APIError(b, "the upstream reported an error"), true
 	}
@@ -6808,7 +6822,7 @@ func namedStatus(body []byte) int {
 	}
 	if b := bytes.TrimSpace(body); len(b) > 0 && b[0] == '{' {
 		if json.Unmarshal(b, &v) == nil && carries(v.Error) {
-			return namedStatusOf(v.Error)
+			return namedStatusOf(withErrorType(v.Error, b))
 		}
 		return 0
 	}
@@ -6834,7 +6848,8 @@ func namedEventStatus(data string) int {
 	if json.Unmarshal([]byte(data), &v) != nil {
 		return 0
 	}
-	return cmp.Or(namedStatusOf(v.Response.Error), namedStatusOf(v.Error))
+	d := []byte(data)
+	return cmp.Or(namedStatusOf(withErrorType(v.Response.Error, d)), namedStatusOf(withErrorType(v.Error, d)))
 }
 
 // namedStatusOf is the status an error object names for itself (#4855):
@@ -6842,7 +6857,8 @@ func namedEventStatus(data string) int {
 // say what went wrong in the frame, and the status it names there is the
 // routing signal. A number 400–599 on a member of its own, status first,
 // then code as Gemini's relays carry it (a string code is not a status);
-// else the status its message names in words (textStatus). 0 when it
+// else the one its canonical type stands for (typedStatus); else the
+// status its message names in words (textStatus). 0 when it
 // names none, when its words say the request is too long (its overflow is
 // read from the words, wherever it is said), and for magpie's own words,
 // which a magpie relayed to says too (magpieSaid).
@@ -6882,7 +6898,54 @@ func namedStatusOf(errRaw []byte) int {
 			return n
 		}
 	}
-	return textStatus(msg)
+	return cmp.Or(typedStatus(errRaw), textStatus(msg))
+}
+
+// typedStatus is the status an error's canonical type stands for
+// (provider.TypedError), 0 when it names none, or names an overflow, which
+// is read from the words wherever it is said, its type's among them.
+func typedStatus(raw []byte) int {
+	name, status := provider.TypedError(raw)
+	if name == "context_length_exceeded" {
+		return 0
+	}
+	return status
+}
+
+// typedRefusal is an error's canonical type when it says a content policy
+// refused the request, "" otherwise.
+func typedRefusal(raw []byte) string {
+	switch name, _ := provider.TypedError(raw); name {
+	case "content_policy_violation", "refusal":
+		return name
+	}
+	return ""
+}
+
+// withErrorType is an error object with the canonical type that what it
+// came in, a body or a stream's event, names beside it, as a Responses
+// object does. errRaw as it is when it names its own, or none is named.
+func withErrorType(errRaw json.RawMessage, from []byte) json.RawMessage {
+	if len(errRaw) == 0 || errRaw[0] != '{' {
+		return errRaw
+	}
+	name, _ := provider.TypedError(from)
+	if name == "" {
+		return errRaw
+	}
+	if own, _ := provider.TypedError(errRaw); own != "" {
+		return errRaw
+	}
+	var e map[string]json.RawMessage
+	if json.Unmarshal(errRaw, &e) != nil {
+		return errRaw
+	}
+	e["error_type"], _ = json.Marshal(name)
+	b, err := json.Marshal(e)
+	if err != nil {
+		return errRaw
+	}
+	return b
 }
 
 // httpSaid is a status an error's words name as one, "(HTTP 503)" or

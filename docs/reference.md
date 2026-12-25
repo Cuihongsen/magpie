@@ -2538,6 +2538,7 @@ magpie group token opus-anywhere --out share.token   # a file only you can read;
 magpie group import - --to opus-anywhere < share.token  # there: manage it with a group of yours
 magpie group import - --add < share.token               # or with one added from the share
 magpie group share opus-anywhere                     # then share a new version, or --stop it
+magpie group share opus-anywhere --auto on           # take the other computers' versions by itself
 ```
 
 In the app: the share sheet's Advanced → Copy management token, pasted into
@@ -2834,6 +2835,15 @@ each of these groups ordered by the share used.
   streamed answers took to their first token and how many tokens a second
   they wrote after it, newer answers counting more (a 20-minute
   half-life), and ranks them by the time a 200-token reply would take.
+  A request bigger than those it was timed by (images in it, a very long
+  conversation) counts what it takes more to go up, too, where the upload
+  was measured in the last hour. No request is sent to measure it, and
+  only a big one tells: from about 1 to 1.5 MB sent directly, 2 to 5 MB
+  through a proxy on your computer, as the buffers on the way take a
+  smaller one whole. Until one such request has gone there in the last
+  hour, the order is as it is without it, and requests a plugin or a CLI
+  sends itself are never measured. The Routing page says how fast a try's
+  request went up beside the time it took ("Sending 3.2 s (310 KB/s)").
   Those within a tenth of each other count as alike and keep their order.
   One with no answer in the last hour isn't measured: one request in five
   goes to such a one, so a channel that was slow once is tried again, and
@@ -4053,7 +4063,10 @@ have none of them:
   API's words (`reasoning_effort`, `reasoning.effort`, Anthropic's
   `output_config` effort or thinking budget as the nearest level), before a
   routing group or the model's own levels changed it. `effort` is still
-  the one the model took.
+  the one the model took. Codex's Persistent reads `persistent` in both
+  here, in `/v1/magpie/route` and in `--csv`: the Responses API says it as
+  `disabled`, the word `usage.jsonl` keeps. Any other API's `disabled` is
+  given as it was said.
 - `upstream_status`: the HTTP status of the vendor's reply to the
   request's last try, which may differ from `status`, what magpie
   answered its client (a fallback after a 500, a reply magpie rewrote).
@@ -5461,7 +5474,9 @@ below). The usage history comes
 along too (unless `--no-usage`): every call in `usage.jsonl`, gzipped, and
 the quota cards' history. Restoring merges it with the history there: a call
 already there is never added again, so restoring the same backup twice counts
-nothing twice (`magpie restore --no-usage` leaves it out). Piped
+nothing twice (`magpie restore --no-usage` leaves it out). The labels you put
+on sessions go with the usage history, and are merged the same way: of two
+changes to one label of a session, the later stands. Piped
 in, the passphrase is the first line of stdin.
 
 ### Keeping machines in sync
@@ -5980,6 +5995,9 @@ The gateway and usage:
   client, and the `client_metadata` of Codex's last Responses body, for a
   test asked as that client (from the CLI too)
 - `gateway-sessions-hidden.json` — gateway sessions you deleted
+- `session-labels.json` — the labels you put on sessions: each session's id,
+  its labels and when each was put on or taken off (0600). It goes to your
+  other computers with shared usage, and into a backup with its usage history
 - `kept-calls/` — what the calls of sessions you deleted, or whose files
   went, spent, numbers only, so Usage still counts them
 
