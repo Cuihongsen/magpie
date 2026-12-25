@@ -842,6 +842,7 @@ magpie gateway-key mcp <id> github fs/read_file   # only these MCP servers and t
 magpie gateway-key mcp <id> none        # no MCP server (all: every one)
 magpie gateway-key quotas <id> on      # told the quotas of what it may use
 magpie gateway-key kinds <id> all      # /v1/models lists its image, video, embedding and rerank models too (chat: chat models alone)
+magpie gateway-key levels <id> low high  # the lowest and highest thinking levels it may use (any: an open end; one any: every level)
 magpie gateway-key admin <id> local     # may manage magpie through /v1/magpie/admin/, from this computer (any: from the network too; off)
 magpie gateway-key library <id> any     # may write the Library's instructions and skills through /v1/magpie/admin/library/, and nothing else there (local; off)
 ```
@@ -2764,7 +2765,10 @@ each of these groups ordered by the share used.
   routing; alone, or with every one used up, it is still asked.
 - **Least used first**: the lowest share used first; then the account
   magpie sent the fewest tokens lately (half of them stop counting after an
-  hour). An account not known counts as unused.
+  hour). An account not known counts as unused. For images, videos, speech,
+  transcriptions, embeddings and rerank, which are charged by the picture,
+  the second or the character, it is the fewest such requests lately
+  instead, counted apart from the tokens of chats.
 - **Use before expiry**: the account with the highest pace first. Pace is the
   share of the week left divided by the hours until the week renews (at
   least 1): 60% left with 20 hours to go is 3 per hour. With two weekly
@@ -2813,8 +2817,12 @@ each of these groups ordered by the share used.
   Session or Strict, aren't counted in the five. One
   resting after a failure goes behind the others, as in any routing.
   Replies that aren't streamed tell no speed, and a restart starts the
-  measuring over. The Routing page says why the first went first:
-  "answered fastest lately — first token in 0.8s, 62 tokens a second".
+  measuring over. Images, videos, speech, transcriptions, embeddings and
+  rerank tell none either: for them Speed first keeps the list order, and
+  no request is spent on measuring. A decision (System One) goes by the
+  speed the model's chats told, with none spent on measuring too. The
+  Routing page says why the first went first: "answered fastest lately —
+  first token in 0.8s, 62 tokens a second".
 - **Cheapest first** (routing groups only): the member whose model costs
   least now first, by its price a million tokens in and out at the hour of
   the request, as Usage would count a call made then: the price you set

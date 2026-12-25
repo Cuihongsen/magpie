@@ -1689,16 +1689,16 @@ func MembersOf(g Group) []Member {
 	return membersIn(entries, append(all, cloneGroup(g)), cloneGroup(g))
 }
 
-// ServingMembersOf are the members of such a group that serve an API that
-// is no chat (ServesOnly), which MembersOf leaves out: a group of those
-// alone is planned by them.
-func ServingMembersOf(g Group) []Member {
+// NoChatMembersOf are the members of such a group no chat goes to
+// (noChatIn), which MembersOf leaves out: a group of those alone is
+// planned by them.
+func NoChatMembersOf(g Group) []Member {
 	entries := providerEntries()
 	find := entriesBy(entries)
 	all := slices.DeleteFunc(slices.Clone(sharedGroupsIn(entries)), func(x Group) bool { return x.ID == g.ID })
-	serves := func(p Provider, model string) bool { return ServesOnly(p, model, find(p.ID, model) >= 0) != "" }
-	return slices.DeleteFunc(membersFound(entries, find, append(all, cloneGroup(g)), cloneGroup(g), disabledNow(), serves),
-		func(m Member) bool { return !serves(m.Provider, m.Model) })
+	kept := func(p Provider, model string) bool { return noChatIn(entries, find, p, model) != "" }
+	return slices.DeleteFunc(membersFound(entries, find, append(all, cloneGroup(g)), cloneGroup(g), disabledNow(), kept),
+		func(m Member) bool { return !kept(m.Provider, m.Model) })
 }
 
 // FallbackGroup is the routing group a provider's fallback entry names
@@ -2188,7 +2188,7 @@ func membersFound(entries []Entry, find entryOf, all []Group, g Group, off func(
 				out[i].Also = append(out[i].Also, mem)
 				continue
 			}
-			if off(p.ID, m) {
+			if off(p.ID, m) || find(p.ID, m) < 0 && offAsListed(p, m) {
 				continue // the user turned it off (#1867): a group never reaches it
 			}
 			seen[key] = len(out)
@@ -2408,7 +2408,9 @@ func Unticked(id string) (Provider, string, bool) {
 		return -1
 	}
 	if unpicked(find, p, m) {
-		m = listedSpelling(entries, p.ID, m)
+		// by the id its box has: the vendor's own id of a model listed by
+		// one of the user's had no box, so it was served with that unticked
+		m = listedSpelling(entries, p.ID, p.spelledFor(p.listedFor(m)))
 	}
 	if !unpicked(find, p, m) {
 		return Provider{}, "", false
@@ -2864,6 +2866,11 @@ func SaveGroupPinnedSince(g Group) error { return saveGroup(g, false, true) }
 // no Placed keeps its members' own order, rather than each kept from the
 // group saved. pinned is SaveGroupPinnedSince's.
 func saveGroup(g Group, whole, pinned bool) error {
+	// the catalog is built once for every member checked: the TUI and the
+	// CLI save with nothing holding it, and each built it again (43 times
+	// for a group of 40). The write drops it, so a caller reading the group
+	// back has the one saved, in a Hold of its own too
+	defer Hold()()
 	f, err := read()
 	if err != nil {
 		return err

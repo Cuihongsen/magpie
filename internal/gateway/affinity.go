@@ -87,8 +87,14 @@ const (
 	// refuses the reasoning the first sealed (invalid_encrypted_content;
 	// npikng161274 on X).
 	stickKeep = 30 * 24 * time.Hour
-	// sticksKept is how many conversations, the latest, are kept on disk.
+	// sticksKept is how many conversations, the latest, are kept on disk,
+	// and what each in-memory stickKeep map trims back to past sticksMost.
 	sticksKept = 4096
+	// sticksMost bounds the in-memory stickKeep maps: past it, entries
+	// older than stickKeep go, and then the oldest down to sticksKept, so
+	// eviction runs at most once every sticksKept new conversations
+	// (trimMap, #10395).
+	sticksMost = sticksKept * 2
 )
 
 // coldAfter is how long p's vendor keeps a prompt cached without it being
@@ -286,6 +292,8 @@ var sticks = struct {
 	// handing over to this one) are read again when a conversation is missed
 	from string
 	mod  time.Time
+	// when m and forks are trimmed (trimMap)
+	bound, forksBound mapBound
 }{m: map[string]stick{}, opening: map[string]stick{}, forks: map[string]string{}}
 
 // sticksSaving keeps one write of the file at a time, the latest last.
@@ -432,7 +440,10 @@ func stickOf(key string) (stick, bool) {
 		sticks.m[k] = stick{rest: v.Rest, who: v.Who, model: v.Model, effort: v.Effort, turn: v.Turn, at: v.At, cacheRead: v.CacheRead, cacheWrite: v.CacheWrite,
 			hour: hourCache{tokens: v.CacheHour, at: v.CacheHourAt}, stoodIn: v.StoodIn, pin: v.Pin, probed: v.Probed, turnFor: v.TurnFor}
 	}
+	// read before the trim: the file's may be the oldest of them all, and
+	// it is what this request asked for
 	st, ok := sticks.m[key]
+	trimSticks(time.Now())
 	return st, ok
 }
 
@@ -981,16 +992,9 @@ func strictStick(scope string, in http.Header, key string, written []byte) (stic
 	at := scope + "|" + hid
 	if had {
 		if from, ok := sticks.forks[at]; !ok || from == key {
-			sticks.forks[at] = key
+			keepFork(at, key, time.Now())
 		} else if pst, ok := stickOf(from); !ok || time.Since(pst.at) > stickKeep {
-			sticks.forks[at] = key // the one it was is gone
-		}
-		if len(sticks.forks) > 4096 {
-			for h, k := range sticks.forks {
-				if pst, ok := sticks.m[k]; !ok || time.Since(pst.at) > stickKeep {
-					delete(sticks.forks, h)
-				}
-			}
+			keepFork(at, key, time.Now()) // the one it was is gone
 		}
 		return st, had, false
 	}
@@ -1905,15 +1909,8 @@ func answeredStanding(key string, c candidate, turn int, u Usage, stoodIn, withi
 		}
 	}
 	hour = hour.after(u, now)
-	sticks.m[key] = stick{rest: c.rest, who: c.who(), model: c.model, effort: c.effort, turn: turn, at: now, cacheRead: cacheRead, cacheWrite: cacheWrite, hour: hour, stoodIn: stoodIn, probed: probed, pin: pinOf(c.p), turnFor: max(now.Sub(asked), 0)}
+	keepStick(key, stick{rest: c.rest, who: c.who(), model: c.model, effort: c.effort, turn: turn, at: now, cacheRead: cacheRead, cacheWrite: cacheWrite, hour: hour, stoodIn: stoodIn, probed: probed, pin: pinOf(c.p), turnFor: max(now.Sub(asked), 0)}, now)
 	delete(sticks.opening, key)
-	if len(sticks.m) > 4096 {
-		for k, st := range sticks.m {
-			if now.Sub(st.at) > stickKeep {
-				delete(sticks.m, k)
-			}
-		}
-	}
 	sticks.Unlock()
 	noteSticks()
 }
@@ -1998,11 +1995,14 @@ var foreignReasoning = lazyre.New(`(?i)invalid_encrypted_content|reasoning[ _]it
 // when the conversation comes back to it (sealedWho).
 var refusedSeals = struct {
 	sync.Mutex
-	m map[string]sealsRefused // scope|conversation|who → what it refused
+	m     map[string]sealsRefused // scope|conversation|who → what it refused
+	bound mapBound                // when m is trimmed (trimMap)
 }{m: map[string]sealsRefused{}}
 
 type sealsRefused struct {
 	at    time.Time
+	used  time.Time // when a request last went by it (lastUsed)
+	conv  string    // the conversation, whose turn under way keeps it (keepRefused)
 	seals map[[sha256.Size]byte]bool
 }
 
@@ -2083,15 +2083,8 @@ func noteRefused(key, who string, ss [][sha256.Size]byte) {
 	for _, s := range ss {
 		r.seals[s] = true
 	}
-	r.at = now
-	refusedSeals.m[k] = r
-	if len(refusedSeals.m) > 4096 {
-		for k, r := range refusedSeals.m {
-			if now.Sub(r.at) > stickKeep {
-				delete(refusedSeals.m, k)
-			}
-		}
-	}
+	r.at, r.conv = now, key
+	keepRefused(k, r, now)
 }
 
 // withoutRefused takes out of a Responses request what who already
@@ -2104,6 +2097,9 @@ func withoutRefused(key, who string, body []byte) ([]byte, bool) {
 	if ok && time.Since(r.at) > stickKeep {
 		delete(refusedSeals.m, k)
 		ok = false
+	}
+	if ok {
+		keepRefused(k, r, time.Now())
 	}
 	refusedSeals.Unlock()
 	if !ok {
@@ -2367,7 +2363,8 @@ func withoutCompactionOf(body []byte, kinds []string) ([]byte, bool) {
 // agent's wait.
 var overflowLearned = struct {
 	sync.Mutex
-	m map[string]map[string]refusedLong // conversation → provider\x00model → what it refused
+	m     map[string]map[string]refusedLong // conversation → provider\x00model → what it refused
+	bound mapBound                          // when m is trimmed (trimMap)
 }{m: map[string]map[string]refusedLong{}}
 
 // refusedLong is a request a conversation's member refused as too long:
@@ -2377,6 +2374,7 @@ var overflowLearned = struct {
 // remembered yields.
 type refusedLong struct {
 	at    time.Time
+	used  time.Time // when a request last went by it (keepOverflow)
 	bytes int
 }
 
@@ -2389,22 +2387,9 @@ func noteOverflow(key string, c candidate, size int) {
 	m := overflowLearned.m[key]
 	if m == nil {
 		m = map[string]refusedLong{}
-		overflowLearned.m[key] = m
 	}
 	m[c.p.ID+"\x00"+c.model] = refusedLong{at: now, bytes: size}
-	if len(overflowLearned.m) > 4096 {
-		for k, m := range overflowLearned.m {
-			old := true
-			for _, r := range m {
-				if now.Sub(r.at) <= stickKeep {
-					old = false
-				}
-			}
-			if old {
-				delete(overflowLearned.m, k)
-			}
-		}
-	}
+	keepOverflow(key, m, now)
 }
 
 // forgetOverflow drops what was remembered of c's model refusing this
@@ -2448,6 +2433,9 @@ func behindOverflow(key string, cs []candidate, pl planned, size int) ([]candida
 			continue
 		}
 		ready, readyW = append(ready, c), append(readyW, pl.order[i])
+	}
+	if noted != nil {
+		keepOverflow(key, noted, time.Now())
 	}
 	overflowLearned.Unlock()
 	if len(behind) == 0 || len(ready) == 0 {
