@@ -74,6 +74,7 @@ function serve(lang, posts, start = {}) {
     group("two", "Two", ["a/m"]),
     group("auto-x", "x", ["a/x", "b/x"], { auto: true }),
   ];
+  for (const g of list) if (start.notes?.[g.id]) g.note = start.notes[g.id];
   let links = start.links || {};
   // what another computer did to the share (groups/status), and what
   // stands in the way here: a test sets them
@@ -497,6 +498,58 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     await up.waitFor();
     assert.deepEqual(errors, []);
   });
+
+  // NG_shiyu on X: the note is what a share is described with. The sheet
+  // opens with it, says it will be public, and types nothing back into it
+  for (const [lang, width] of [...LANGS.map((l) => [l, 420]), ["ko", 420], ["zh", 1280]]) {
+    test(`${engine} ${lang} ${width}: a group's note opens in its share sheet`, async (t) => {
+      const url = "https://usemagpie.ai/g/abc";
+      const two = { id: "abc", url, version: 3, title: "Old", description: "as it was", public: true, opens: { title: "Two", description: "for the office", author: "ann", public: false } };
+      const { page, errors, posts, say, status, snap } = await open(t, engine, lang, "", width, { links: { two }, updates: {}, notes: { one: "my own card", two: "for the office" } });
+      const sheet = page.locator("#modal .rt-gshare"), about = sheet.locator("textarea"), hint = sheet.locator(".fld .hint");
+      const share = async (id, item) => {
+        await page.locator(`.rt-group[data-id=${id}] .main`).click({ button: "right" });
+        await page.locator(".row-menu").getByRole("menuitem", { name: await say(item), exact: true }).click();
+        await sheet.waitFor();
+      };
+      await share("one", "Share…");
+      assert.equal(await about.inputValue(), "my own card");
+      assert.equal(await hint.textContent(), await say("This is the group’s note. Once shared, anyone can read it."));
+      await within(hint, "the note's hint", width);
+      const pads = await sheet.locator("input:not([type=checkbox]), textarea").evaluateAll((all) => all.map((e) => getComputedStyle(e).paddingLeft));
+      assert.deepEqual(pads, ["9px", "9px", "9px"], "the words sit on their field's edge");
+      // the sheet in place, not on its way there
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect.getComputedTiming().endTime === Infinity));
+      // Description's name: level with its first line, or over it on a phone
+      const [named, box] = [await sheet.locator("label:has(+ div > textarea)").evaluate((e) => {
+        const r = document.createRange();
+        r.selectNodeContents(e);
+        const b = r.getBoundingClientRect();
+        return { mid: (b.top + b.bottom) / 2, bottom: b.bottom, right: b.right };
+      }), await about.boundingBox()];
+      if (named.right <= box.x) assert(Math.abs(named.mid - box.y - 15) <= 2, `Description's name is ${named.mid - box.y}px down its field`);
+      else assert(named.bottom <= box.y, "Description's name is over its words");
+      await snap(`note-${width}`);
+      // something else typed is no note
+      await about.fill("for everyone");
+      assert(await hint.isHidden(), "words typed for the share are called the note");
+      await about.fill("my own card");
+      assert(await hint.isVisible(), "the note typed again isn't said to be it");
+      await sheet.locator(".rt-gshare-go").click();
+      await status("{name} is shared: its link is copied", { name: "One" });
+      const sent = posts.splice(0).filter(([act]) => act !== "copy");
+      assert.deepEqual(sent, [["publish", { id: "one", meta: { title: "One", description: "my own card", author: "", public: true } }]]);
+      await sheet.locator(".rt-gshare-stop").waitFor();
+      assert.equal(await hint.count(), 0, "a note already shared is said to go out");
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+      // shared before, its note written since: as the server says it opens
+      await share("two", "Shared…");
+      assert.deepEqual([await sheet.locator("input:not([type=checkbox])").first().inputValue(), await about.inputValue(), await hint.isVisible()], ["Two", "for the office", true]);
+      if (lang !== "en") assert.notEqual(await hint.textContent(), "This is the group’s note. Once shared, anyone can read it.", "in English");
+      assert.deepEqual(errors, []);
+    });
+  }
 
   for (const [lang, width] of [...LANGS.map((l) => [l, 420]), ["zh", 980]]) {
     test(`${engine} ${lang} ${width}: the management token is copied, and another computer's changes told`, async (t) => {

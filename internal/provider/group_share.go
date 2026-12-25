@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +31,19 @@ type SharedGroup struct {
 	Magpie  string `json:"magpie"`
 	Version int    `json:"version"`
 	Group   Group  `json:"group"`
+	// slug is the id a group made of it asks for, when it goes by another
+	// name than Group.Name (Worded)
+	slug string
+}
+
+// Worded is s named and noted so. A group made of it still goes by the
+// id its own name makes: what its author's agents ask for.
+func (s SharedGroup) Worded(name, note string) SharedGroup {
+	if name = strings.TrimSpace(name); name != "" && name != strings.TrimSpace(s.Group.Name) {
+		s.slug, s.Group.Name = cmp.Or(s.slug, GroupSlug(s.Group.Name)), name
+	}
+	s.Group.Note = note
+	return s
 }
 
 // ShareGroup is group id as text to paste into another magpie: its
@@ -133,8 +147,9 @@ type Imported struct {
 	// same model (AutoGroupOf), "shared → here"; and the patterns of a
 	// provider that isn't here taken from one that is (WithPatterns).
 	Instead []string `json:"instead,omitempty"`
-	// NoMatch are those patterns kept as written, which match nothing, and
-	// Patterns what use said of each, itself for one the user left so: an
+	// NoMatch are the patterns that match nothing here now, one of a
+	// provider that isn't here kept as written among them, and Patterns
+	// what use said of each of those, itself for one the user left so: an
 	// import of a later version says the same again (WithPatterns).
 	NoMatch  []string          `json:"noMatch,omitempty"`
 	Patterns map[string]string `json:"-"`
@@ -225,6 +240,11 @@ func importGroup(text string, over bool) (Imported, error) {
 // sent to one of this magpie's instead, or left out (""), in place of
 // what memberHere finds.
 func ImportShared(s SharedGroup, use map[string]string, over bool) (Imported, error) {
+	// ReadShared refused it already; a caller that read it another way is
+	// held to the same
+	if err := sharedWork(s.Group); err != nil {
+		return Imported{}, &ShareError{Why: "unreadable", Err: err}
+	}
 	g, res, err := planShared(s, use, over)
 	if err != nil {
 		return res, err
@@ -259,8 +279,12 @@ type ImportPlan struct {
 	ClassifierShared string `json:"classifierShared,omitempty"`
 	ClassifierPicked bool   `json:"classifierPicked,omitempty"`
 	Asks             bool   `json:"asks,omitempty"`
-	// Replaces is the user's group importing replaces (over), by id.
+	// Replaces is the user's group importing replaces (over), by id; Was
+	// is that group now, and To what importing makes of it, for what
+	// changes in it to be shown: nil when it replaces none, To when Empty.
 	Replaces string `json:"replaces,omitempty"`
+	Was      *Group `json:"was,omitempty"`
+	To       *Group `json:"to,omitempty"`
 	// Empty: none of its members is here, so nothing would be added
 	// (ShareError none_here).
 	Empty bool `json:"empty,omitempty"`
@@ -294,15 +318,21 @@ func PlanImport(s SharedGroup, use map[string]string, over bool) ImportPlan {
 	if cs := s.Group.Classifiers(); len(cs) > 0 {
 		plan.ClassifierShared = strings.TrimPrefix(strings.TrimSpace(cs[0]), "magpie/")
 	}
-	if res.Replaced {
-		plan.Replaces = g.ID
+	entries, all, off := providerEntries(), Groups(), disabledNow()
+	if i := replacedAt(all, s.Group.ID, over); i >= 0 {
+		was := all[i]
+		was.Members, was.Match = ownMembers(was)
+		was.Matched = nil
+		plan.Replaces, plan.Was = was.ID, &was
+		if err == nil {
+			plan.To = &g
+		}
 	}
 	var sErr *ShareError
 	if errors.As(err, &sErr) && sErr.Why == "none_here" {
 		plan.Empty = true
 		plan.Name = strings.TrimSpace(s.Group.Name)
 	}
-	entries, all, off := providerEntries(), Groups(), disabledNow()
 	members, _ := sharedModels(s.Group)
 	for _, m := range members {
 		m = strings.TrimSpace(m)
@@ -514,6 +544,13 @@ func sameHere(entries []Entry, m string) []string {
 	return out
 }
 
+// replacedAt is where in all the group importing a shared one of that id
+// replaces (over) is: the user's of that id, -1 for none.
+func replacedAt(all []Group, id string, over bool) int {
+	id = strings.ToLower(strings.TrimSpace(id))
+	return slices.IndexFunc(all, func(o Group) bool { return over && id != "" && o.ID == id && !o.Auto && !o.Hidden })
+}
+
 // planShared is the group ImportShared saves, and what it made of the
 // shared one, saving nothing.
 func planShared(s SharedGroup, use map[string]string, over bool) (Group, Imported, error) {
@@ -569,8 +606,9 @@ func planShared(s SharedGroup, use map[string]string, over bool) (Group, Importe
 	for _, p := range plans {
 		if p.Here != p.Shared {
 			res.Instead = append(res.Instead, p.Shared+" → "+p.Here)
-		} else if p.Gone {
-			res.NoMatch = append(res.NoMatch, p.Shared)
+		}
+		if p.Models == 0 {
+			res.NoMatch = append(res.NoMatch, p.Here)
 		}
 		if p.Gone && use[p.Shared] == p.Here {
 			if res.Patterns == nil {
@@ -637,9 +675,7 @@ func planShared(s SharedGroup, use map[string]string, over bool) (Group, Importe
 
 	}
 	g.Pick, g.Review = said(g.Pick), said(g.Review)
-	id := strings.ToLower(strings.TrimSpace(g.ID))
-	// the user's group of that id, which importing replaces (over)
-	mine := slices.IndexFunc(all, func(o Group) bool { return over && id != "" && o.ID == id && !o.Auto && !o.Hidden })
+	mine := replacedAt(all, g.ID, over)
 	// rules by intent, or an effort picked per turn, ask a classifier
 	asks := g.Effort == EffortAuto || slices.ContainsFunc(g.Rules, func(r Rule) bool { return r.Intent != "" })
 	if pick, ok := use[UseClassifier]; ok {
@@ -704,7 +740,7 @@ func planShared(s SharedGroup, use map[string]string, over bool) (Group, Importe
 		// the user's group of that id: its name stays free of the others'
 		// names, and what the text can't carry stays as it is
 		old := all[mine]
-		g.Name, _ = freeGroupName(slices.DeleteFunc(slices.Clone(all), func(o Group) bool { return o.ID == id }), name, id)
+		g.Name, _ = freeGroupName(slices.DeleteFunc(slices.Clone(all), func(o Group) bool { return o.ID == old.ID }), name, old.ID)
 		g.ID = old.ID
 		g.Accounts = old.Accounts
 		g.Keys = slices.Clone(old.Keys)
@@ -730,7 +766,7 @@ func planShared(s SharedGroup, use map[string]string, over bool) (Group, Importe
 		res.Replaced = true
 		return g, res, nil
 	}
-	g.Name, g.ID = freeGroupName(all, name, "")
+	g.Name, g.ID = freeGroupName(all, name, s.slug)
 	g.Auto, g.Hidden, g.Disabled, g.Pinned = false, false, false, false
 	return g, res, nil
 }

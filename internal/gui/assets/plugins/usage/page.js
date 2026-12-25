@@ -2880,6 +2880,7 @@ let quotaPressed = -Infinity;
 const quotaPressing = () => !!agentMenu && performance.now() - quotaPressed < 1000;
 for (const k of ["mousedown", "click"]) addEventListener(k, (e) => { if (quotaPressing() && !e.target.closest?.(".row-menu")) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 function quotaCardMenus(card, subs) {
+  foldCards.push([card, subs]);
   let press = null;
   card.oncontextmenu = (e) => {
     if (e.target.closest("input, textarea")) return;
@@ -2978,6 +2979,8 @@ function hiddenQuotas() {
 // renderQuotaHid: the line under the cards saying how many are hidden,
 // opening them, each with Unhide, and Show all
 function renderQuotaHid() {
+  foldCards = [];
+  if (quotaView === "table") drawFoldAll();
   renderQuotaOff();
   const hb = $("#quotaHid");
   const cards = hiddenQuotas(), rowList = hiddenRowList();
@@ -3816,6 +3819,7 @@ function ledDetail(r) {
   add("Upstream stop reason", r.stop);
   // the provider an aggregator (OpenRouter …) said answered behind it
   add("Upstream provider", r.upstream);
+  add("Title", r.title);
   add("Labels", (r.labels || []).join(" · "));
   add("Session ID", r.session);
   // a call that isn't a turn of the conversation says what it was for, as
@@ -6163,7 +6167,7 @@ async function readSessions() {
   const signal = rangeSignal("sessions", range);
   let s, st, o;
   try {
-    [s, st, o] = await Promise.all([readOnce("sessions"), readOnce("sessions/stats?days=" + sessDays() + (label && "&label=" + encodeURIComponent(label)), signal), sessOverview(q, signal)]);
+    [s, st, o] = await Promise.all([readOnce("sessions?effort=0"), readOnce("sessions/stats?days=" + sessDays() + (label && "&label=" + encodeURIComponent(label)), signal), sessOverview(q, signal)]);
   } catch (e) {
     if (range !== sessRange || label !== sessLabel || ledAborted(e)) return;
     throw e;
@@ -6199,7 +6203,7 @@ function readOnce(path, signal) {
 // sessOverview reads a query's overview, once while a read of it is under
 // way: the page's reload, a filter's and a range's each asked for their
 // own (#2278)
-const sessOverview = (q, signal) => readOnce("sessions/overview?" + q, signal);
+const sessOverview = (q, signal) => readOnce("sessions/overview?" + q + "&effort=0", signal);
 
 // the overview's query: the range and the filters
 const sessOverQ = () => new URLSearchParams({ days: sessDays(), agent: sessAgent === "all" ? "" : sessAgent, model: sessModel, [sessIsRepo(sessFolder) ? "repo" : "cwd"]: sessFolder, ...(sessLabel && { label: sessLabel }) }).toString();
@@ -7139,7 +7143,7 @@ function renderSessTop() {
       const had = sessFull.get(s.key);
       if (!open && (!had || had.error)) {
         sessFull.set(s.key, "…");
-        api("sessions/one?key=" + encodeURIComponent(s.key)).then((full) => sessFull.set(s.key, full), (e) => sessFull.set(s.key, { error: e.message }))
+        api("sessions/one?key=" + encodeURIComponent(s.key) + "&effort=0").then((full) => sessFull.set(s.key, full), (e) => sessFull.set(s.key, { error: e.message }))
           .then(() => { if (sessTopOpen === s.key && view === "usage" && usageTab === "sessions") renderSessTop(); });
       }
       renderSessTop();
@@ -7859,12 +7863,12 @@ function packUsage() {
     return { n, at, tall, empty };
   };
   let held = [];
-  const heights = () => {
+  const heights = (n) => {
     for (const c of cards) c.style.minHeight = "";
     fitQuota([...list.querySelectorAll(".quota-windows")]);
     const hs = cards.map((c) => c.getBoundingClientRect().height);
     held = usageWaits(cards, hs);
-    return foldedHeights(cards, hs);
+    return foldedHeights(cards, hs, n);
   };
   const columns = (n) => {
     list.style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
@@ -7875,7 +7879,7 @@ function packUsage() {
     // the same cards, as many columns fitting: the columns as they are, a
     // fixed number's narrower or wider with the window
     if (cardColumns) columns(usagePacked.n);
-    best = place(usagePacked.n, heights());
+    best = place(usagePacked.n, heights(usagePacked.n));
   } else {
     list.classList.remove("packed");
     for (const c of cards) c.style.gridArea = "";
@@ -7885,36 +7889,43 @@ function packUsage() {
     for (let n = most; n >= least; n--) {
       if (waits && kept && n !== kept && kept >= least && kept <= most) continue;
       columns(n);
-      const p = place(n, heights());
+      const p = place(n, heights(n));
       if (!best) best = p;
       else if (p.tall <= best.tall * 1.3 && p.empty < best.empty * 0.6) best = p;
     }
     // measured again: a count beside its name or under it is the width's
     columns(best.n);
-    best = place(best.n, heights());
+    best = place(best.n, heights(best.n));
   }
   usagePacked = { most, least, keys, n: best.n };
   if (!cardColumns && !held.some(Boolean) && !cards.some((c) => usageWaiting(c.dataset.key)) && usageTall["#" + most] !== best.n) { usageTall["#" + most] = best.n; usageTallKeep(); }
   list.classList.add("packed");
-  const allFolded = cards.every((c) => c.dataset.folded);
+  const shut = usageShut(cards);
   best.at.forEach(([c, top, h], i) => {
     const area = `${top + 1} / ${c + 1} / span ${Math.max(1, h)} / span 1`;
     if (cards[i].style.gridArea !== area) cards[i].style.gridArea = area;
-    const min = cards[i].dataset.folded == 1 || allFolded && cards[i].dataset.folded || held[i] ? h + "px" : "";
+    const min = cards[i].dataset.folded == 1 || shut || held[i] ? h + "px" : "";
     if (cards[i].style.minHeight !== min) cards[i].style.minHeight = min;
   });
   // the cards drawn anew or moved to another column: the one being read
   // stays where it was on the screen
   followPin($("#view-usage"));
 }
-// foldedHeights: a folded card as tall as the tallest folded one of one
-// account, or whole rows of it when every card is folded so the grid
-// lines up; an open card (or multi-account card with All N accounts open
-// or in a mixed grid, #10797) stays as tall as itself (jen_celeus on X)
-function foldedHeights(cards, hs) {
+// foldedHeights: in columns a folded card as tall as the tallest folded one
+// of one account, or whole rows of it when none is open (usageShut) so the
+// grid lines up; one column has nothing to line up. An open card (or
+// multi-account card with All N accounts open or in a mixed grid, #10797)
+// stays as tall as itself (jen_celeus on X)
+function foldedHeights(cards, hs, n) {
+  if (n === 1) return hs;
   const row = Math.max(0, ...hs.filter((h, i) => cards[i].dataset.folded == 1)) + USAGE_GAP;
-  const all = cards.every((c) => c.dataset.folded);
-  return hs.map((h, i) => row > USAGE_GAP && (cards[i].dataset.folded == 1 || all && cards[i].dataset.folded) ? Math.ceil((h + USAGE_GAP) / row - .01) * row - USAGE_GAP : h);
+  const shut = usageShut(cards);
+  return hs.map((h, i) => shut || cards[i].dataset.folded == 1 ? Math.ceil((h + USAGE_GAP) / row - .01) * row - USAGE_GAP : h);
+}
+// usageShut: whether some card is folded to a row and none is open; one with
+// nothing to fold (a plan alone, an error, keys) isn't open
+function usageShut(cards) {
+  return cards.some((c) => c.dataset.folded == 1) && cards.every((c) => c.dataset.folded || !c.querySelector('.quota-acct-fold[aria-expanded="true"]'));
 }
 // usagePlace packs heights hs into n columns: [column, top, height] each
 function usagePlace(n, hs) {
@@ -7997,6 +8008,7 @@ function creditDays(daily, named) {
 // card is watched too, so one that only shrinks is packed again (#2059).
 const usagePack = new ResizeObserver(() => { if (!usagePackFrame) usagePackFrame = requestAnimationFrame(packUsage); });
 function packUsageNow(list) {
+  drawFoldAll();
   packUsage();
   usagePack.disconnect();
   usagePack.observe(list);
@@ -8004,6 +8016,37 @@ function packUsageNow(list) {
     usagePack.observe(card);
     for (const part of card.children) usagePack.observe(part);
   }
+}
+
+// The allowances' one button that folds every card, or opens every one when
+// all are folded (lyj1115 on X), as Routing's sessions have. foldCards: the
+// cards as drawn, each with its accounts (quotaCardMenus). It turns the same
+// folds the cards have: All N accounts' (quotaall.js), or each account's own.
+// Opened, a card's accounts are as they come: the last to answer in full.
+let foldCards = [];
+const foldStrip = ([card]) => card.querySelector(":scope > .quota-all");
+function drawFoldAll() {
+  const b = $("#usageFoldAll");
+  if (!b) return;
+  // one account with no figures has nothing to fold
+  const cards = foldCards.filter(([card, subs]) => subs.length > 1 || card.querySelector(":scope > .subscription-head > .quota-acct-fold"));
+  b.hidden = cards.length < 2;
+  if (b.hidden) return;
+  const strips = cards.filter(foldStrip).map(([, subs]) => subs[0].provider);
+  const rest = cards.filter((c) => !foldStrip(c)).map(([, subs]) => subs);
+  const open = strips.some((p) => !quotaAllFolded(p)) || rest.some((subs) => subs.some((q) => usageAcctOpen(q, subs)));
+  const name = t(open ? "Collapse all" : "Expand all");
+  b.title = name;
+  b.setAttribute("aria-label", name);
+  if (b.dataset.on !== String(open)) {
+    b.dataset.on = open;
+    b.replaceChildren(svg(open ? "m5 3 3 3 3-3M5 13l3-3 3 3" : "m5 6 3-3 3 3M5 10l3 3 3-3", 13, 1.6));
+  }
+  b.onclick = () => {
+    if (rest.length) setUsageAccts(rest.flat(), open ? false : () => undefined);
+    if (strips.length) setQuotaAllFolded(strips, open);
+    backToReader($("#view-usage"));
+  };
 }
 
 // The allowances' trend pick in the page's head, and what a curve under a
