@@ -13,6 +13,8 @@ const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
 const { fixture } = require("./fixtures/caller-keys.cjs");
 const { reach } = require("./reader.cjs");
+const { clickUnset } = require("./fixtures/key-badge.cjs");
+
 
 const src = fs.readFileSync(path.resolve(__dirname, "../assets/i18n.js"), "utf8");
 const I18N = new Function(src.slice(0, src.indexOf("\n};") + 3) + "; return I18N;")();
@@ -65,7 +67,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert(line.includes(tr("refused until the account's use can be read")), line);
 
       // a new limit on Work: the stop shows for an account's window only
-      await row("work").getByRole("button", { name: tr("Set a limit for this key"), exact: true }).click();
+      await clickUnset(row("work"), row("work").getByRole("button", { name: tr("Set a limit for this key"), exact: true }));
       const wed = row("work").locator(".key-limit-ed");
       await wed.waitFor();
       const stop = wed.getByRole("textbox", { name: label, exact: true });

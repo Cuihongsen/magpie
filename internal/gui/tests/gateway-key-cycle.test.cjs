@@ -9,6 +9,8 @@ const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
 const { fixture } = require("./fixtures/caller-keys.cjs");
 const { reach } = require("./reader.cjs");
+const { clickUnset } = require("./fixtures/key-badge.cjs");
+
 
 const src = fs.readFileSync(path.resolve(__dirname, "../assets/i18n.js"), "utf8");
 const I18N = new Function(src.slice(0, src.indexOf("\n};") + 3) + "; return I18N;")();
@@ -103,7 +105,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await sed.waitFor({ state: "detached" });
 
       // a new limit every 3 days: the days are checked, then sent with it
-      await row("work").getByRole("button", { name: tr("Set a limit for this key"), exact: true }).click();
+      await clickUnset(row("work"), row("work").getByRole("button", { name: tr("Set a limit for this key"), exact: true }));
       const wed = row("work").locator(".key-limit-ed");
       await wed.waitFor();
       assert.equal(await wed.locator("select").count(), 0, "no native select");
