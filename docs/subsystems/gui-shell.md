@@ -659,7 +659,8 @@ with Shift, Command or Control, picks several. Rename and Delete are in the
 right-click menu, on F2 and Delete, and in the bar, since a phone has no
 right click. Import images copies pictures into the folder one after
 another, and Next image says whether the folder turns at random or by name
-(`WallpaperOrder`).
+(`WallpaperOrder`). The folder's path and these tools (`.wf-top`) stay put;
+only the pictures scroll.
 
 The routes are in
 [`wallpaperdir.go`](../../internal/gui/wallpaperdir.go), under
@@ -715,7 +716,9 @@ lit and what it is doing, how many are available and how many rest
 (`together`). Requests that land on a folded seat fly to the fold
 (`shownRow`). Clicking it (or Enter / Space) shows each in place, wired
 from the fold. Accounts and keys folds a provider's keys, and its accounts,
-into one `.rt-keys` row each with their summed tally.
+into one `.rt-keys` row each with their summed tally. A tally wraps rather
+than being cut, so every reason requests failed can be read
+(`routing-tally-whole.test.cjs`).
 
 A folded fold of accounts, live, also says what they have left together,
 first in its line, with a bar under it like an account row's (`foldQuota`,

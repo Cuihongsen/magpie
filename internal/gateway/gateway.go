@@ -1642,10 +1642,10 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("POST /v1"+AlphaSearchPath, s.alphaSearch)
 	mux.HandleFunc("POST "+AlphaSearchPath, s.alphaSearch)
 	mux.HandleFunc("POST /v1/messages/count_tokens", keepsSignIn(s.countTokens))
-	mux.HandleFunc("POST /v1/images/generations", s.images(false))
-	mux.HandleFunc("POST /images/generations", s.images(false))
-	mux.HandleFunc("POST /v1/images/edits", s.images(true))
-	mux.HandleFunc("POST /images/edits", s.images(true))
+	mux.HandleFunc("POST /v1/images/generations", s.imagesAsked(false))
+	mux.HandleFunc("POST /images/generations", s.imagesAsked(false))
+	mux.HandleFunc("POST /v1/images/edits", s.imagesAsked(true))
+	mux.HandleFunc("POST /images/edits", s.imagesAsked(true))
 	mux.HandleFunc("POST /v1/embeddings", s.retrieve("/embeddings", "embeddings"))
 	mux.HandleFunc("POST /embeddings", s.retrieve("/embeddings", "embeddings"))
 	mux.HandleFunc("POST /v1/rerank", s.retrieve("/rerank", "rerank"))
@@ -10015,8 +10015,8 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		}
 		// and the Codex client that sent it by its own name, the app's
 		// "Codex Desktop" not magpie's codex_cli_rs, as a turn relayed to
-		// its own sign-in goes; signing keeps it unless a client is set
-		// in Settings (provider.keepCodexClient, AdamLin on Discord)
+		// its own sign-in goes; signing keeps it unless another client is
+		// set in Settings (provider.keepCodexClient, AdamLin on Discord)
 		// Orca's Codex is the Codex TUI's when the user asked for it in
 		// Orca's row (orcaAsTUI), so its name is kept the same way
 		h := http.Header{"Originator": in.Values("originator"), "User-Agent": in.Values("User-Agent")}

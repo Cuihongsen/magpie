@@ -553,6 +553,8 @@ How they get there depends on how Codex is signed in:
 - **Signed in to ChatGPT..** Codex keeps its own OpenAI provider and your sign-in. magpie points it at the gateway with `openai_base_url`; Codex’s own models still go to OpenAI on your account, and magpie’s models join them in `/model`.
 - **Not signed in, or signed in with an API key..** magpie becomes Codex’s provider, and the list comes from a catalog file magpie writes, `magpie-models.json` beside `config.toml`.
 
+**In the ChatGPT app,** magpie’s models are listed in Codex: switch to it with the menu in the sidebar. Chat and Work may list only ChatGPT’s own models, and magpie can’t add to that list.
+
 ## What changes in config.toml
 
 magpie changes only the keys it needs in `~/.codex/config.toml`. Comments, ordering and your other settings stay.
@@ -4681,13 +4683,17 @@ Cursor Private Inference is a build of Cursor whose agent runs on your own machi
 
 The build takes its endpoint from `CURSOR_LOCAL_AGENT_BASE_URL` and `CURSOR_LOCAL_AGENT_API_KEY`. magpie sets the two for your user, to the gateway’s `/v1` and a key of its own: through launchctl on the Mac, the registry’s Environment on Windows and environment.d on Linux. So the app has them when you open it from the Dock or the Start menu. magpie writes none of Cursor’s files, since regular Cursor shares them, and only this build reads the two variables. magpie finds the build by its `product.json`, in your apps folders, and on Linux as its AppImage where you downloaded it.
 
+## Which versions work
+
+Version 3.34.23 uses magpie’s gateway. From 3.35.4 the build no longer takes its endpoint from the two variables, and Cursor’s own server answers a chat with “Private inference is not enabled for this team” when your team doesn’t have that feature. The check is Cursor’s, and magpie leaves it to Cursor. For these versions magpie doesn’t set the two variables, and clears the ones it had set, unless a `private-inference.toml` of your own points at magpie’s gateway and names `CURSOR_LOCAL_AGENT_API_KEY` as its key. To stay on 3.34.23, set `"update.mode": "none"` in the build’s `settings.json`, so it doesn’t update itself. Cursor’s own download link gives only the newest Private Inference build, and the 3.34 on its downloads page is regular Cursor.
+
 ## Connect it
 
 1. **Add providers in magpie.** In the Providers tab, add an API key or sign in to a subscription.
 2. **Pick magpie on its row.** In the Agents tab, set Cursor Private Inference’s provider to magpie.
 3. **Quit it and open it again.** Quit the app, not only its window, then open it. magpie’s models are in its model picker.
 
-To start it from a shell instead, the row gives the command that starts it with both variables set.
+To start it from a shell instead, the row gives the command that starts it with both variables set, for a version that uses them.
 
 ## Its models
 
@@ -4699,7 +4705,7 @@ Neither the build’s environment nor, for most models, its app says how hard a 
 
 ## When it takes effect
 
-The build keeps the model list it was first given until it quits, so quit it and open it again after a change. On the Mac, launchctl’s variables are gone after a restart: magpie sets them again when it starts, with the gateway’s address then, and the app takes them the next time it opens.
+The build keeps the model list it was first given until it quits, so quit it and open it again after a change. On the Mac, launchctl’s variables are gone after a restart: magpie sets them again when it starts, with the gateway’s address then, and the app takes them the next time it opens. When the app updates itself or you put another version in its place, magpie sets or clears the variables within a couple of minutes, and the row stays as you set it.
 
 ## Settings that come first
 
@@ -4707,7 +4713,7 @@ A base URL or API key set in the build’s Open configuration dialog, or in a mo
 
 ## Switch back
 
-Take the row off magpie. magpie clears both variables for your user. Quit the app and open it again.
+Take the row off magpie. magpie clears the variables it set for your user, and leaves a value you have put there yourself. Quit the app and open it again.
 
 ## FAQ
 
@@ -10340,6 +10346,7 @@ With a computer at work and one at home, or a new one, there is no need to set u
 - Settings, profiles and every agent's model.
 - The library: instruction sets, MCP servers, skills and their files.
 - Plugins. One added from npm or git is installed on the other computer. One added from a folder or a file goes there with its files, as a copy; your folder is only read. Its dependencies (`node_modules`), `.git` and other dot folders, logs, databases and files that hold secrets, such as `.env`, are left out, and the dependencies are installed again there. A plugin's sign-in is not carried.
+- Artifacts pages, once you tick Artifacts on each computer that should have them.
 - Gateway keys, sealed with the settings.
 
 Subscriptions (Claude, ChatGPT and other accounts) are not in it: sign in to them on each computer. Their model picks and settings come along and show once signed in, and the sync status names the ones still to sign in to.
@@ -10365,7 +10372,7 @@ magpie github                   # where it syncs to and how the last sync went
 - **S3**: AWS S3, Cloudflare R2, Backblaze B2, MinIO, Garage, a NAS or any S3-compatible server. The bucket must exist; MinIO and most servers you run yourself need `path-style=yes`. A server without conditional writes works too (Aliyun OSS): when two computers write at once, the later one merges its change back in at its next sync.
 - A WebDAV or S3 server that takes a password or key only from the app it was made for (中科院数据胶囊, `cstcloud.cn`) needs that app’s name in User-Agent, under Advanced, or as `user-agent=rclone/v1.71.0` on the command line for a key made for Rclone.
 - **Azure Blob**: a container in an Azure Storage account. Paste the container's SAS URL (Shared access tokens, with Read, Add, Create, Write, Delete and List), or give the account key under Advanced; the CLI asks for either, never in a command line. The container must exist, and the request archive goes there as it would to an S3 bucket.
-- **GitHub**: an existing **private** repository, with a fine-grained token that has Contents read and write. A public one is refused, since its history would give anyone every sealed version. Each update is a commit, so the history is the encrypted backup's.
+- **GitHub**: an existing **private** repository, with a fine-grained token that has Contents read and write. A public one is refused, since its history would give anyone every sealed version. Each update is a commit, so the history is the encrypted backup's. With Artifacts ticked, it keeps every page ever synced, deleted ones too.
 
 ```
 magpie s3 on s3://backups endpoint=http://nas.local:9000 path-style=yes access-key-id=…
@@ -10382,6 +10389,8 @@ Each computer can also keep its own provider settings, so only the providers' li
 ## Pick what syncs, preview, undo
 
 Under What syncs in the sync's form, untick what each computer should keep as its own: providers, settings, agents' models, the library or memory (profiles, usage and sign-ins are under Advanced). A part not ticked is neither sent nor taken: this computer keeps its own, and the server keeps the others'. Ticked again later, it is joined like a first sync, with this computer's copy kept in the sync folder first. Preview a sync lists what would come here and what would go to the server, item by item, before anything changes; Sync now there runs that sync only if nothing changed since. Undo the last sync puts back what the last sync brought in, on this computer only.
+
+With Artifacts ticked, every page goes to the other computers with all its versions. Its data, comments, permissions and shared link stay on their own computer, and so does a version with more than 32 MB of new files. A page deleted on one computer is deleted on the others; where it has data, comments or a shared link, it is archived instead. When two computers change the same page before they sync, both pages are kept, one of them at a new address.
 
 With usage shared (under Advanced, on each computer), a computer puts one sealed file a day, for the last 90 days: what the Requests list shows of each call (time, agent, account, model, tokens, cost, how it went), and the Git repository it was made in as `host/owner/name`, taken from the remote's address without the user name or token in it. What was said isn't in it, nor the folder. Usage → Sessions then counts the other computers in its Projects chart, one bar a repository. After the update that added the repository, each computer adds it to the days it had shared, ten days each time usage is shared. A call made outside a repository, or whose session files are gone, has none: it isn't in that chart's count of other computers, and counts everywhere else as before.
 
@@ -12690,7 +12699,7 @@ The MCP servers magpie starts, or writes into an agent’s config, are asked not
 | `install-id` | The random id, made the first time the count is sent |
 | `stats-sent` | The last day (UTC) the count went, so a day is sent once |
 | `plugin-likes.json` | The plugins you liked in Discover |
-| `shared-groups.json` | The routing groups you shared (each one’s link, and the token that changes it), the ones you imported from a link and the version imported, and the shared groups you liked |
+| `shared-groups.json` | The routing groups you shared (each one’s link, and the management token that changes it, also of a share you brought from another computer), the ones you imported from a link and the version imported, and the shared groups you liked |
 | `shared-library.json` | The rules and sets of instructions you shared (each one’s link, and the token that changes it), the ones you imported from the markets and which shared item each came from, and the shared items you liked |
 | `repo-folders.json` | Which Git repository each folder your agents worked in belongs to, so its clones and worktrees count as one project. It is not synced and not in a backup |
 | `partner-counts.json` (in the cache folder) | Partner counts not yet sent, at most 14 days |
@@ -12711,7 +12720,7 @@ magpie asks its own site for a few things, whatever the privacy settings say, as
 - `/go/<partner>/site` and `/go/<partner>/keys`: a partner’s website and key-page links, opened in your browser, are counted (the partner, which link, a region, where it is listed, a country) as `magpie partner go` before you are sent on.
 - `/api/plugins/stats`: Discover’s counts of how many use and like each plugin, and the Library market’s of how many use each MCP server, at most once an hour. It carries no id; the plugin report and likes do, and go only with sharing what you use on.
 - `/api/shares`: only when you share an artifact (Work → Artifacts → Share…, or `magpie artifacts share`), its page, files, title and description go here, and so does each version an agent publishes to it after, until you stop sharing it or delete it, which takes it down. Anyone with its link, `magpieusercontent.com/a/…`, opens it. The site keeps the shared version, a hash of the token that changes it, and, for an hour, a hash of your address, to hold each address to 30 shares and updates an hour. Nothing else magpie keeps is sent. A visitor who signs in on a shared page with their email gets a six-digit code there: the address goes to Cloudflare Email Service to send it, and the site keeps a hash of the address (so the same address finds the same account), the code’s hash until it is used or ends ten minutes later, and, for an hour, hashes of the address and of where the request came from, to hold how many codes are sent. The address itself isn’t kept, and the page sees only the visitor’s id and name. A visitor’s name, as they typed it, is kept with a random id, so they are the same person when they come back. While you invite comments on a link, the site keeps what visitors write on it too, for everyone who can open the link to read: each comment and reply, the name of who wrote it, when, and which part of the page it is on, with that part’s first words. A visitor can delete their own and you can delete any, and stopping the share deletes them all.
-- `/api/groups`: only when you share a routing group (Routing → a group’s menu → Share…, or `magpie group share`), the group goes here with the title, description and name you give it: its models by magpie’s ids, a provider you added yourself only as `custom`, its routing and rules, never a key, account, address or folder. Sharing it again puts a new version at the same link; Stop sharing takes it down. Anyone with its link, `usemagpie.ai/g/…`, opens it, and a listed one shows in the gallery. The site keeps the group, a hash of the token that changes it, and, for an hour, a hash of your address, to hold each address to 20 shares and updates an hour. Opening the gallery or a shared group’s preview fetches them from here. While you have a group imported from a link, the Routing page asks `/api/groups?ids=…`, with only the shared groups’ ids, at most once an hour, to say when an author shared a newer version.
+- `/api/groups`: only when you share a routing group (Routing → a group’s menu → Share…, or `magpie group share`), the group goes here with the title, description and name you give it: its models by magpie’s ids, a provider you added yourself only as `custom`, its routing and rules, never a key, account, address or folder. Sharing it again puts a new version at the same link; Stop sharing takes it down. Anyone with its link, `usemagpie.ai/g/…`, opens it, and a listed one shows in the gallery. Opening the share sheet of a group you shared asks here for its newest version, by the shared group’s id. The management token stays in `shared-groups.json` and goes only here, to change the share, unless you copy it to another computer of yours (Copy management token, or `magpie group token`): anyone who has it can change or take down the share. The site keeps the group, a hash of that token, and, for an hour, a hash of your address, to hold each address to 20 shares and updates an hour. Opening the gallery or a shared group’s preview fetches them from here. While you have a group imported from a link, the Routing page asks `/api/groups?ids=…`, with only the shared groups’ ids, at most once an hour, to say when an author shared a newer version.
 - `/api/library`: only when you share a rule or a set of instructions (Library → Rules or Instructions → Share…), it goes here as it is written, with the title, description and name you give it: a rule’s name, paths and text, or a set’s name and text. magpie refuses to share one that holds a secret privacy masking would mask. Sharing it again puts a new version at the same link; Stop sharing takes it down. Anyone with its link, `usemagpie.ai/r/…` or `usemagpie.ai/i/…`, opens it, and the Rules and Instructions markets list it. The site keeps the item, a hash of the token that changes it, and, for an hour, a hash of your address, to hold each address to 20 shares and updates an hour. Opening a market or an item fetches them from here.
 - `/api/icon?url=…`: icons named by a plugin, an import link or the library are fetched through it, so their hosts see Cloudflare’s address, not yours. The worker passes the picture on and counts and keeps nothing.
 
