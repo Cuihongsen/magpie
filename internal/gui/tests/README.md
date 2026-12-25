@@ -2394,6 +2394,16 @@ the header's padding past the traffic lights) and from the buttons, which
 stay in the header; drawn in all the way, they scroll in the room between.
 Chromium and WebKit, with `/api/settings` faked.
 
+`one-language.test.cjs` opens the window with its words files cut to one
+language, as the app serves them (onelang.go). For each of the six languages:
+opened in it, the page has its words alone and asks for no more; its files
+named for another language, it has its own before anything is drawn; picked in
+Settings, the page reads as it did until the words are in, "Saved" is said in
+the new language, and going back asks for nothing; set in another window, it
+follows; its words unreadable, it stays in the language it had, asks no more
+than twice and follows once they can be read. Chromium and WebKit; `BROWSER`
+narrows a run.
+
 `window-shown-keeps-labels.test.cjs` hides and shows the window and the
 tray panel as the app tells the page (Fishking Li on Discord: on Windows
 the panel hitched as it opened, and the window opened from minimised came
@@ -2742,6 +2752,14 @@ synchronisieren" and "Bearbeiten" cut the title at 390px); at 980px they are
 beside them. Sync refused, with a restore to undo, following the server, and
 off, in all six languages at 360, 390, 420 and 980px, Chromium and WebKit. The
 API is faked.
+
+`phone-settings-segs.test.cjs` checks the strips of choices on Settings' rows on
+magpie web's phone page (rigentei on X: 检查更新间隔 left 24 小时 alone on a second
+line beside an empty half). Every tab, folds open, in all six languages at 320,
+360, 375, 390 and 430px, Chromium and WebKit: a strip that fits its row's line is
+on one line and a longer one fills each of its lines; labels are read whole, the
+highlight sits on the picked choice, and nothing beside a strip runs past the
+row. The API is faked; `MAGPIE_ASSETS` selects older assets to see it fail.
 
 `github-sync.test.cjs` checks that Settings offers GitHub beside WebDAV and
 S3 in English, Chinese, Traditional Chinese, Japanese and German at 900px and 440px. It verifies
