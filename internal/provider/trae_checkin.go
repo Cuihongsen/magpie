@@ -261,5 +261,5 @@ func traeCheckinAccounts() []traeAccount {
 // KeepTraeCheckedIn checks the Trae CN accounts in each day while settings
 // say to, as KeepWorkBuddyCheckedIn does WorkBuddy's.
 func KeepTraeCheckedIn(ctx context.Context) {
-	keepCheckedIn(ctx, "trae", newTraeCheckiner(traeCheckinAccounts), func() bool { s := settings.Shared(); return s.TraeCheckin || !s.CheckinDefaultOn })
+	keepCheckedIn(ctx, "trae", newTraeCheckiner(traeCheckinAccounts), func() bool { s := settings.Ref(); return s.TraeCheckin || !s.CheckinDefaultOn })
 }
