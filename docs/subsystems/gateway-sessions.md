@@ -190,9 +190,13 @@ session file the agent keeps, one nothing was said in too, with no limit
 (`sessions.NativeIDs`); one pass over the agents' files (`sessions.Manage`)
 reads only the agent shown and the agents with gateway sessions (#2776).
 The page asks for the agent's newest 500 rows (`?limit=500`), and the next
-500 (`&offset=`) when the reader scrolls to the list's end or clicks Show
-older sessions; `total` is the agent's rows and `more` says there are rows
-after the page. The rows are placed by their last activity first, from what
+500 (`&offset=`) only when the reader clicks Show older sessions, never as
+they scroll (or for a word typed in the filter, which is looked for in every
+session); `total` is the agent's rows and `more` says there are rows after
+the page. The rows that come in can put two folders under one that wasn't
+drawn before: folders in sight stay in sight, the new one over them open
+(`keepInSight`), and the rows in view stay where they are on screen
+(`inPlace`). The rows are placed by their last activity first, from what
 is known of them already, and only the page's are given a title, a size and
 their calls (`usage.Vias` from the page's oldest start). The agent's own are
 placed the same way: `sessions.Manage` hands the page its rows' ids, last
@@ -2153,7 +2157,8 @@ names of the tools and files, not the text. 32 readings of at most 2 MB
 (`pastMost`, `TestPromptPastIsBounded`) are kept, and none in a gateway at
 rest. The last six messages, the system prompt and the tools are read every
 time (`TestPromptReadOnIsTheWholePrompt`). The facts a request is routed by
-(`bodyFacts`: its turn, folder, and whether it is a compaction) are read on
+(`bodyFacts`: its turn, folder, the user's last words, and whether it is a
+compaction) are read on
 the same way (`factsPast`,
 [`facts_past.go`](../../internal/gateway/facts_past.go)), from a place where
 the model had just spoken and the user or a tool speaks next. What can't be
