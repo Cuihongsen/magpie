@@ -190,6 +190,14 @@ jobs:
         if: runner.os == 'Windows'
         run: go test -v -count=1 ./internal/gateway -run '^TestDesktopNotification'
 
+      # The browser an artifact is looked at in is spoken to over Windows' own
+      # named pipes, whose code no other system runs.
+      - name: Preview browser (Windows)
+        if: runner.os == 'Windows'
+        env:
+          MAGPIE_BROWSER_CHROME: 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+        run: go test -v -count=1 ./internal/gateway -run '^(TestCDPPipe|TestChromeEndsGoToChromeAlone|TestHeadlessBrowserForReal|TestClaudeWorkDirOnASharedDrive)$'
+
       - name: Production plugin flow
         if: runner.os == 'macOS' && matrix.part == '1/3'
         timeout-minutes: 10
@@ -281,6 +289,25 @@ jobs:
       - name: Windows Installed apps entry
         if: runner.os == 'Windows'
         run: go test -v -count=1 ./internal/shortcut -run '^Test(Write|InstalledAppsEntry|OwnUninstall)'
+
+      # A drive other than the profile's lets every account in: magpie's
+      # folders there are its user's alone. The drive is a temporary folder
+      # with a drive's permissions.
+      - name: Windows folders on another drive
+        if: runner.os == 'Windows'
+        run: go test -v -count=1 -timeout 2m ./internal/appdir -run '^Test(KeepPrivate|Move|Temp|OnlyMine)'
+
+      # magpie is first opened from a download folder: the window toolkit's
+      # DLLs come from Windows' own folder, never from beside the program.
+      - name: DLLs beside the program (Windows)
+        if: runner.os == 'Windows'
+        run: go test -count=1 -timeout 8m . ./internal/dllguard -run '^Test(PlantedDLLs|ImportsOnlySyscall)$'
+
+      # Windows tells a file from another put in its place only when it was
+      # asked in time (internal/fileid), and deletes no program that runs.
+      - name: Files replaced under magpie (Windows)
+        if: runner.os == 'Windows'
+        run: go test -count=1 -timeout 5m ./internal/fileid ./internal/redact ./internal/pii ./internal/sessions -run '^Test(StatTells|SentFile|RulePack|CodexTitlesReplaced|OpenCodeTraceSQLite)'
 
       # One cache per part: the repo's 10GB of caches is shared with the
       # image builds' layers, so the part's older one is deleted first.
