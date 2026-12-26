@@ -8164,11 +8164,12 @@ function concurrencyField(p) {
   noq.classList.add("no-queue");
   const queueRow = el("div", "pair queue-row");
   queueRow.append(queue, noq);
-  const queueField = field(t("Queue size"), queueRow, t("How many requests may wait for each key or account; one more is turned away at once. 0 or empty is no bound"));
+  const queueNote = t("How many requests may wait for each key or account. When it is full the next one is asked, and when all are full a request is refused. 0 or empty is no bound");
+  const queueField = field(t("Queue size"), queueRow, queueNote);
   const queueHint = queueField[1].querySelector(".hint.expl");
   const noqShown = () => {
     queue.disabled = wait.disabled = noqBox.checked;
-    queueHint.textContent = noqBox.checked ? t("Past the limit a request goes to the next key, account or member at once, and with none free it is turned away") : t("How many requests may wait for each key or account; one more is turned away at once. 0 or empty is no bound");
+    queueHint.textContent = noqBox.checked ? t("Past the limit a request goes to the next key, account or member at once, and with none free it is turned away") : queueNote;
   };
   noqBox.onchange = () => { draft.noQueue = noqBox.checked; noqShown(); };
   noqShown();
@@ -8202,7 +8203,7 @@ function concurrencyField(p) {
     ...field(t("Requests per minute"), rpm, t("How many requests each key or account sends in any minute, retries included; one more waits for room, up to 2 minutes. 0 or empty is no limit")),
     ...ses,
     ...queueField,
-    ...field(t("Queue wait"), wait, t("Seconds a request waits for a free slot before it is turned away. 0 or empty waits as long as it takes")),
+    ...field(t("Queue wait"), wait, t("Seconds a request waits for a free slot before the next key or account is asked; with none left it is refused. 0 or empty waits as long as it takes")),
     ...field(t("Slow to start"), first, t("Seconds a streamed reply may take to begin before the next key, account or member is asked; the last is asked again once, then waited for. Empty follows the group")),
   ];
 }
@@ -21742,7 +21743,7 @@ function prefsKeep(s) {
     noUpdatePill: !!s.noUpdatePill, whatsNew: s.whatsNew || "", noWhatsNew: !!s.noWhatsNew, noAutoUpdate: !!s.noAutoUpdate, updateEvery: s.updateEvery || 360, autoRestart: !!s.autoRestart, noAutoDownload: !!s.noAutoDownload, updateChannel: s.updateChannel || "",
     trayUsage: s.trayUsage || "", trayUsageEvery: s.trayUsageEvery || 3, trayNoLogos: !!s.trayNoLogos, trayAnthropicMark: !!s.trayAnthropicMark, trayNoBird: !!s.trayNoBird, trayNoNumber: !!s.trayNoNumber, trayNoActivity: !!s.trayNoActivity, trayPace: !!s.trayPace, trayNoCost: !!s.trayNoCost, trayWindows: s.trayWindows || {}, vision: s.vision || "", visionEffort: s.visionEffort || "", searcherEffort: s.searcherEffort || "", imageGen: s.imageGen || "", videoGen: s.videoGen || "", speechToText: s.speechToText || "", textToSpeech: s.textToSpeech || "", imageTimeout: s.imageTimeout || 0, classifyTimeout: s.classifyTimeout || 0, searcher: s.searcher || "", searchFirst: s.searchFirst || "", currency: s.currency || "usd", totalCurrency: s.totalCurrency || "", trayCurrency: s.trayCurrency || "",
     chineseUnits: !!s.chineseUnits, inUncached: !!s.inUncached, cardHide: s.cardHide || [], cardColumns: s.cardColumns || 0, dayStart: s.dayStart || 0, usageAlert: s.usageAlert || 0, balanceAlert: s.balanceAlert || 0, resetReminder: s.resetReminder || 0,
-    turnDoneAlert: s.turnDoneAlert || 0, maskAlert: !!s.maskAlert };
+    turnDoneAlert: s.turnDoneAlert || 0, maskAlert: !!s.maskAlert, checkinAlertOff: !!s.checkinAlertOff };
 }
 
 // savePrefs sends what the page was drawn with (prefsBase) and the choice
