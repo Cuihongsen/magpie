@@ -22,7 +22,7 @@ import "testing"
 // pairings no longer move the key.
 // The fork's routing-group fields in the requests' rows (this fork,
 // 12-26) moved it once more: this key is over this fork's tree and salt.
-const rowSourceKey = "source d1889789aa2d460ddcb7ce9b8dc7557354b68993331d49bb02b73ed5bfda737d"
+const rowSourceKey = "source 565fefe030a95e0bebd44517fd4f0038b932ee4ecf4b0093d6327a2f0694efad"
 
 // When this is red, the change touched a file in rowSource's go:embed.
 // Move the change out of it if it can live elsewhere (log_index.go and
