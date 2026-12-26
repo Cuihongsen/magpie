@@ -248,7 +248,8 @@ as reported, before it is translated, so "gpt-5.6-sol · Daily", "· 1d"
 and "· 1 day" are each "gpt-5.6-sol · 1d"; every view names a window
 through `winName`, whose `winWord` (beside `t` in i18n.js) takes a word
 with a window's sense of its own from the "window: " keys, "Daily" being 每日 there and not
-the update channel's 每日版), a meter with the elapsed-time
+the update channel's 每日版, and says "{model} tokens (est.)" for any model's id, as the
+tray's `trayWindowName` does), a meter with the elapsed-time
 tick (`elapsedMark`) and a plugin window's `marker` line
 (`markerMark`, #9314), the share as Used or Left, and the reset
 (`resetClock` · `untilText`). A window at 0 used tells its reset too, as
@@ -2485,6 +2486,12 @@ The install box ("Have one in mind?", `.pm-manual`) is held at the foot of
 the same view, and Partners above the strip can put the strip's own place
 right there. The box is drawn over the strip (z-index 4 over 3), as it is
 over the cards (惜萱 on Discord).
+Held, its strip paints `--ground`, so no card shows through round it. In its
+own place at the list's end nothing is under it, and `hold()` in
+pluginglide.js gives it `.rest`, which paints nothing: over a background
+picture `--ground` is a piece of the picture fixed to the window, and
+Chrome was seen showing the piece of where the box had stood (chen on
+Discord).
 
 ### Routing shown by the magpie that serves the gateway
 

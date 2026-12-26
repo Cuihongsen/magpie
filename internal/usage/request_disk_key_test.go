@@ -10,16 +10,19 @@ import "testing"
 // 570cf7fa7c (12-08) each did it for a small saving, and none of their
 // bodies said so. Media calls priced by what they made (tmr11235 on X,
 // 12-13) moved it on purpose: the sums that skipped a call of no tokens
-// are in these files, and media_billing.go joins the read. The upstream
-// changes of 12-17 (served.go and the session files) moved it again,
-// v0.1.6760's agy=3 (callParseVersions) moved it once more, v0.1.6883's
-// usage and ledger edits moved it again, v0.1.6922's request_page.go
-// sums moved it once more, v0.1.6998's served.go agy-gemini edits moved
-// it again, and v0.1.7055's agy=4 (agy's level read as the call's effort)
-// moved it on purpose: agy calls cached with the level in their model are
-// read again; the key here is over this tree's rowSource files as they
-// stand.
-const rowSourceKey = "source c7f4b6f162e3bcd9725bb9a83b6872f8f849d0d06beab73a1afd704290aae5c5"
+// are in these files. A page counting its sums' speeds in place (12-20)
+// moved it too: the sums are built in request_page.go. Antigravity's
+// gemini-4-helium read as gemini-helium (b5b504706a, 12-21) moved it in
+// served.go without saying so; v0.1.6994 shipped that key, so it stays.
+// agy's level read as the call's effort (huipeng on Discord, 12-22) moved
+// it on purpose: agy's call parse version went to 4, so its calls cached
+// with the level in their model are read again. The probes listed by
+// their blocks (12-26) marked a chunk in request_page.go, and moved what
+// only asks the rows out of it to request_query.go: a page's sums and
+// pairings no longer move the key.
+// The fork's routing-group fields in the requests' rows (this fork,
+// 12-26) moved it once more: this key is over this fork's tree and salt.
+const rowSourceKey = "source d1889789aa2d460ddcb7ce9b8dc7557354b68993331d49bb02b73ed5bfda737d"
 
 // When this is red, the change touched a file in rowSource's go:embed.
 // Move the change out of it if it can live elsewhere (log_index.go and
