@@ -264,12 +264,26 @@ file (#3493). A Codex rollout's summary window goes in
 taken away once the cache drops that window, and its calls' window
 (`cxRun`) in the shard's `.rev` file. Each names the parser and window
 versions it was written by, the size, offset and content hash of its read,
-and is taken only when all match. Before this, the first line a 100 MB
+and is taken only when all match. The `.rev` file is written once its
+session has gained no line for a minute (`revRest`), and when the index is
+saved on the way out, not at every poll while the agent works; until then
+the window waits in memory (`revisions_rest.go`), at most 32 of them, past
+which one is written at once. Reads take the waiting window as they would
+the file. After a crash such a session is read once from its first line.
+Before the windows were kept, the first line a 100 MB
 rollout gained after a restart had it read whole twice, 2.2 s of the
 Sessions list on an M5 and over ten seconds on a slower Windows PC
 (shangyuan0818 on X). See
 [`internal/sessions/codex_window.go`](../../internal/sessions/codex_window.go)
 and `TestCodexSessionReadOnAfterRestart`.
+`sessions.json` is written whole, so its saves wait for each other: a scan's
+last one is written at once, a change the user made (a session deleted or
+moved) within a minute of the save before, and a poll's, which reads the few
+lines live sessions gained, ten minutes after it (`pollSaveGap`), or a minute
+once the polls since have read 32 MB (`pollSaveRead`). A crash loses no more
+than that reading; a quit writes what waits (`saveSessionsOnQuit` in the app,
+whose quit never comes back to `main` on a Mac; `sessions.Saved` in `main`
+otherwise). See `internal/sessions/save_gap_test.go`.
 A Claude Code session's folder is its first line's `cwd`, unless
 Claude Code's `/cd` moved it: the file goes to the new folder's project
 directory with a `{"type":"relocated","relocatedCwd":…}` line, while the
@@ -1891,6 +1905,39 @@ sessions were converted to Pi and omp and resumed in Pi 1.7.0 and omp
 19.3.0, and real Pi and omp sessions converted to the other four and
 resumed in OpenCode, Grok Build, Codex and Pi, against a local fake
 model.
+
+## The usage of a Remote magpie's computer
+
+A Remote magpie whose key may see it there (`Key.Usage`,
+[gateway-routing](gateway-routing.md)) shows its computer's requests on this
+one (#6211). [`internal/usageapi/remote_read.go`](../../internal/usageapi/remote_read.go)
+reads `GET /v1/magpie/usage/days` behind `GET /api/usage/requests`, so only
+while the window shows the requests: `ReadRemotes` answers at once with how
+each stands (`ok`, `off`, `old`, `away`) and asks, one read a provider at a
+time, for the days `usage.RemoteNext` finds out of date, the newest first.
+`off` (its key may not) and `old` (a magpie without the route) keep and
+claim nothing, and `off` is said on the page with where to turn it on.
+`away` keeps what was read, with its time. The CLI and the TUI ask nothing
+and count what is kept.
+
+[`remote_kept.go`](../../internal/usage/remote_kept.go) keeps the days in
+`usage-remote/<computer id>/<day>.json` beside `usage-others`, and the
+readers of the other computers' days read both. A computer that also syncs
+its usage here has each day once: `usage-remote` holds a day only while its
+copy knows more of it (`fuller`: its last call is later, or the same with
+more calls), settled when either copy is written, and equal copies count by
+the synced one. A call this computer sent through the other is left out by
+the one that served it (`Record.Via`), as in a shared day, and a call both
+report is settled by its id (`SettleShared`). The days go when the key may
+no longer see them, the provider is removed, or its address answers as
+another computer; a provider switched off or a `providers.json` that can't
+be read drops nothing. They are for the window, the TUI and the CLI:
+a gateway key's usage answers cover this computer's own calls
+(`notRemotes`), and no sync or backup carries them.
+
+Verification: `remote_days_test.go`, `remote_kept_test.go`,
+`remote_read_test.go`, `usage_days_test.go`,
+`usage-remote-magpie.test.cjs`, `gateway-key-usage.test.cjs`.
 
 ## Usage over the gateway, and subagents
 
