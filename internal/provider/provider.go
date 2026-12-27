@@ -898,6 +898,10 @@ type Provider struct {
 	// operation (such as testing a model in the editor before Save); set by
 	// WithModelAPIs alone. An empty protocol clears a saved override to Auto.
 	modelAPIs map[string]Protocol
+	// declaredResponses says Responses is the Chat URL, asked there for a
+	// model the relay's list names on it; set by AskResponsesAtChatBase
+	// alone, for the one request
+	declaredResponses bool
 
 	// BalanceURL, when set, is where the vendor tells what is left on a
 	// key, asked with the key the way a chat request carries it; BalancePath
@@ -3467,9 +3471,9 @@ func openAIModel(model string) bool {
 // translated — Responses for a ChatGPT sign-in, or an OpenAI model on
 // OpenAI's API or Copilot's; Anthropic's Messages for a Claude model
 // where that is served; the API a custom provider's Base URL was given as
-// (BaseAPI); Chat where that is served. "" when every
-// request is translated anyway: a sign-in served through its agent's own
-// API (Claude Code's binary, Devin, Code Assist).
+// (BaseAPI); the one a plugin declares its model on; Chat where that is
+// served. "" when every request is translated anyway: a sign-in served
+// through its agent's own API (Claude Code's binary, Devin, Code Assist).
 func (p *Provider) Native(model string) Protocol {
 	if p.Account != nil {
 		switch p.Account.Agent {
@@ -3478,8 +3482,23 @@ func (p *Provider) Native(model string) Protocol {
 		}
 	}
 	apis := p.APIs(model)
+	speaks := p.Speaks()
+	if p.IsPlugin() && len(apis) > 1 {
+		// a plugin lists a model's own API first and then the others its
+		// vendor serves it on (also): the own one is where the gateway
+		// translates a request to (usable), and naming another beside it
+		// is no reason to ask there. In Speaks' order, Chat first, a model
+		// declared on Responses was asked on Chat once its plugin also
+		// listed Chat (#11452).
+		for _, pr := range apis {
+			if slices.Contains(Protocols, pr) && slices.Contains(speaks, pr) {
+				return pr
+			}
+		}
+		return ""
+	}
 	var out []Protocol
-	for _, pr := range p.Speaks() {
+	for _, pr := range speaks {
 		if slices.Contains(Protocols, pr) && (apis == nil || slices.Contains(apis, pr)) {
 			out = append(out, pr)
 		}

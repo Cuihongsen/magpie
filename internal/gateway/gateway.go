@@ -9223,6 +9223,9 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 		r, model = r.WithContext(p.Via(provider.WithModel(ctx, p.ID, m))), m
 		noteMember(w, r, p, model)
 	}
+	// an OpenAI model a relay lists on Responses, where the user gave its
+	// Chat URL alone, may be asked on Responses at that URL (#2822)
+	p.AskResponsesAtChatBase(model)
 	// Mistral's Responses API, for a Studio key alone: the key's kind is
 	// asked of whoami for a Responses request, as a Chat one asks it, and
 	// a request with more images than Mistral takes goes on Chat, where
@@ -9259,6 +9262,11 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	// for every model, and a relay drops cache_control on Chat, so every
 	// turn was billed uncached (ReturnTrue on Discord, after #997)
 	if relay && from != provider.Anthropic && p.OnMessages(model) && slices.Contains(s.usable(p, model), provider.Anthropic) {
+		relay = false
+	}
+	// nor is one its relay lists on Responses alone relayed on Chat, where
+	// New API's Codex channel turns every request away (#2822)
+	if relay && from == provider.Chat && p.OnDeclaredResponses(model) && slices.Contains(s.usable(p, model), provider.Responses) {
 		relay = false
 	}
 	// a web search offered is done by the provider, or by magpie for it,
@@ -9457,7 +9465,7 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 		msg := p.Name + " has no endpoint configured"
 		return writeError(w, from, 502, msg), msg
 	}
-	if ownAPI && slices.Contains(to, from) && !firstElsewhere(p, model, from) {
+	if ownAPI && slices.Contains(to, from) && !firstElsewhere(&p, model, from) {
 		to = []provider.Protocol{from}
 	}
 	if id := prevLost(r); id != "" {
@@ -9469,9 +9477,10 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 
 // firstElsewhere is whether model is best asked on an API other than
 // from at p, which usable puts first: Responses for an OpenAI model on
-// OpenAI's API, Messages for a Claude model where it is served.
-func firstElsewhere(p provider.Provider, model string, from provider.Protocol) bool {
-	return p.ResponsesFirst(model) && from != provider.Responses || p.MessagesFirst(model) && from != provider.Anthropic
+// OpenAI's API, or one its relay lists there alone, Messages for a Claude
+// model where it is served.
+func firstElsewhere(p *provider.Provider, model string, from provider.Protocol) bool {
+	return (p.ResponsesFirst(model) || p.OnDeclaredResponses(model)) && from != provider.Responses || p.MessagesFirst(model) && from != provider.Anthropic
 }
 
 // autoPicks is whether c is Copilot's Auto, which picks the model itself.
@@ -11572,7 +11581,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 		res.Body.Close()
 		res.Body = io.NopCloser(bytes.NewReader(b))
-		if toolsWithoutEffort.Match(b) && !s.servesElsewhere(p, model, proto) && !s.turnedAway(p, model, "none", proto) {
+		if toolsRefuseEffort(b) && !s.servesElsewhere(p, model, proto) && !s.turnedAway(p, model, "none", proto) {
 			off, err := s.forward(r.Context(), p, proto, model, path, p.Prepare(withBodyEffort(proto, body, "none")), r.Header)
 			if err != nil {
 				return writeForwardDone(w, proto, p, err)
@@ -12654,7 +12663,7 @@ func (s *Server) usable(p provider.Provider, model string) []provider.Protocol {
 			out = append(out, proto)
 		}
 	}
-	if p.ResponsesFirst(model) {
+	if p.ResponsesFirst(model) || p.OnDeclaredResponses(model) {
 		sort.SliceStable(out, func(i, j int) bool { return out[i] == provider.Responses && out[j] != provider.Responses })
 	}
 	if p.MessagesFirst(model) {
@@ -12730,7 +12739,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 	// Gemini's thinking levels turned away this time (geminiRefusedLevel)
 	var levelsRefused []string
 	// the request before #176 asked it without reasoning, and the tools
-	// refusal that made it ask (toolsWithoutEffort): none turned away too,
+	// refusal that made it ask (toolsRefuseEffort): none turned away too,
 	// that refusal is the answer (#2670)
 	var beforeOff *Request
 	var toolsRefusal []byte
@@ -13402,7 +13411,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			continue
 		}
 		if to == provider.Chat && res.StatusCode == http.StatusBadRequest && req.Effort != "none" &&
-			toolsWithoutEffort.Match(b) && !s.servesElsewhere(p, model, to) && !offAsked && !s.turnedAway(p, model, "none", to) {
+			toolsRefuseEffort(b) && !s.servesElsewhere(p, model, to) && !offAsked && !s.turnedAway(p, model, "none", to) {
 			// tools with reasoning refused on chat, and no Responses API
 			// to take them to: asked again without reasoning (#176). Once
 			// none is known refused it isn't asked again (the loop would
@@ -13487,8 +13496,15 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 // "none": Bedrock's for its GPT models (#176: "Function tools with
 // reasoning_effort are not supported for global.openai.gpt-6-luna in
 // /v1/chat/completions. To use function tools, use /v1/responses or set
-// reasoning_effort to 'none'.").
+// reasoning_effort to 'none'."). OpenAI's newer words for it are
+// catalog.ToolsConflict's (toolsRefuseEffort).
 var toolsWithoutEffort = lazyre.New(`(?is)tools with reasoning_effort are not supported.*reasoning_effort to .?none`)
+
+// toolsRefuseEffort is whether an error body is that refusal, in either of
+// its wordings.
+func toolsRefuseEffort(b []byte) bool {
+	return toolsWithoutEffort.Match(b) || catalog.ToolsConflict(b)
+}
 
 // effortRequired is an upstream turning a request away for asking no
 // reasoning effort, or none, from a model that needs one: "reasoning
@@ -14124,9 +14140,11 @@ func wrongEndpoint(status int, body []byte) bool { return catalog.WrongEndpoint(
 // noChannelElsewhere is whether a relay said it has no channel for model on
 // proto (catalog.NoChannel) while p speaks another API that may serve it. A
 // relay with channels per API (New API) answers a GPT asked on its Anthropic
-// URL so, and the request goes on to the next API, as for wrongEndpoint.
+// URL so, and the request goes on to the next API, as for wrongEndpoint. So
+// it does where only the relay's list said it serves the API, and the
+// relay, or the channel it picked this once, doesn't (NotAsDeclared).
 func (s *Server) noChannelElsewhere(p provider.Provider, model string, proto provider.Protocol, status int, body []byte) bool {
-	return catalog.NoChannel(status, body) && slices.ContainsFunc(s.usable(p, model), func(o provider.Protocol) bool { return o != proto })
+	return (catalog.NoChannel(status, body) || p.NotAsDeclared(proto, status, body)) && slices.ContainsFunc(s.usable(p, model), func(o provider.Protocol) bool { return o != proto })
 }
 
 // wrongAPINote goes after an upstream's word that the model isn't served
@@ -14177,7 +14195,7 @@ func asksResponses(body []byte) bool {
 			return true
 		}
 	}
-	return false
+	return catalog.ToolsConflict(body)
 }
 
 // cacheControlField is the mark a Messages client of Anthropic's puts on a
@@ -14425,7 +14443,9 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 	}))
 	err = readSSE(rd, func(_, data string) error {
 		b := eventBytes(data)
-		tail.see(b)
+		if actual == provider.Chat {
+			tail.see(b) // nothing of another API's is asked of it
+		}
 		found.see(actual, b)
 		u.add(Usage{Upstream: upstreamOf(b), Tier: upstreamTier(b), searches: found.count()})
 		ended = ended || replyEnds(actual, data, upstreamStop(b))

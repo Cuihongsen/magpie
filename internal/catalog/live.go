@@ -44,7 +44,11 @@ type liveFile struct {
 	// a space between them: they aren't in Models, which is what it offers
 	// (SaveLiveHiding, LiveHidden). On one line after Fetched, which
 	// liveKey leaves out with it.
-	Hidden string  `json:"hidden,omitempty"`
+	Hidden string `json:"hidden,omitempty"`
+	// Typed is set on a list saved since lists keep the OpenAI APIs a
+	// relay names for a model (Model.Types): LiveTyped. liveKey leaves its
+	// line out too.
+	Typed  bool    `json:"typed,omitempty"`
 	Base   string  `json:"base"`
 	Models []Model `json:"models"`
 	// Sides, for a provider whose protocols are served at bases of their
@@ -169,7 +173,8 @@ func LiveKey(provider string) (key string, ok bool) {
 }
 
 // liveKey hashes a saved list's bytes without its fetch time, the first
-// key saveLive writes, and the ids it hides, the second: no call is priced
+// key saveLive writes, and the ids it hides and its typed mark, the next
+// two: no call is priced
 // or named by those, and Usage's index of a long history isn't read again
 // for them. A list saved before Since was kept is dated by its fetch
 // (LiveSince), so its fetch time is part of what it holds.
@@ -178,9 +183,11 @@ func liveKey(b []byte, dropFetched bool) string {
 	if i := bytes.Index(b, []byte(`"fetched":`)); dropFetched && i >= 0 {
 		if j := bytes.IndexByte(b[i:], '\n'); j >= 0 {
 			rest := b[i+j:]
-			if next := rest[1:]; bytes.HasPrefix(bytes.TrimLeft(next, " "), []byte(`"hidden":`)) {
-				if k := bytes.IndexByte(next, '\n'); k >= 0 {
-					rest = next[k:]
+			for _, name := range []string{`"hidden":`, `"typed":`} {
+				if next := rest[1:]; bytes.HasPrefix(bytes.TrimLeft(next, " "), []byte(name)) {
+					if k := bytes.IndexByte(next, '\n'); k >= 0 {
+						rest = next[k:]
+					}
 				}
 			}
 			h.Write(b[:i])
@@ -349,6 +356,13 @@ func LiveKinded(provider string) bool {
 	return err == nil && f.Kinded
 }
 
+// LiveTyped is whether the provider's fetched list was saved since lists
+// keep the OpenAI APIs a relay names for a model (Model.Types).
+func LiveTyped(provider string) bool {
+	f, err := readLive(provider)
+	return err == nil && f.Typed
+}
+
 // LiveOutdated is whether the provider's fetched list was saved under
 // rules older than the fetch's now, and is fetched again once: a list
 // saved before lists kept the models made for other APIs (LiveKinded),
@@ -473,6 +487,9 @@ func Unique(ms []Model) []Model {
 		}
 		if len(k.APIs) == 0 {
 			k.APIs = m.APIs
+		}
+		if len(k.Types) == 0 {
+			k.Types = m.Types
 		}
 		if len(k.Tiers) == 0 {
 			k.Tiers = m.Tiers
@@ -669,7 +686,7 @@ func saveLive(provider, base, asked string, models []Model, sides map[string][]M
 	}
 	now := time.Now()
 	hidden = slices.Compact(slices.Sorted(slices.Values(hidden)))
-	f := liveFile{Fetched: now, Hidden: strings.Join(hidden, " "), Base: base, Models: models, Sides: sides, Kinded: true,
+	f := liveFile{Fetched: now, Hidden: strings.Join(hidden, " "), Base: base, Models: models, Sides: sides, Kinded: true, Typed: true,
 		Since: liveSince(provider, models, now), Asked: asked}
 	same := sameLive(p, f)
 	b, _ := json.MarshalIndent(f, "", "  ")
@@ -1516,6 +1533,7 @@ func fetchPage(ctx context.Context, url, key string, anthropic bool, headers map
 		if p := EndpointAPIs([]string{r.Prefers}); len(p) == 1 {
 			m.Prefers = p[0]
 		}
+		m.Types = openAITypes(r.Types)
 		for _, s := range []*string{&m.Name, &m.Plain, &m.Shown, &m.By, &m.ByShown} {
 			*s = termsafe.Line(*s)
 		}
@@ -1622,6 +1640,10 @@ type liveModel struct {
 	// Code's Claude models on /messages alone, its open ones on
 	// /chat/completions and /responses
 	Endpoints []string `json:"supported_endpoints"`
+	// the kinds of API a New API relay's channels serve the model on
+	// ("openai", "openai-response", "anthropic"); any, as a vendor's odd
+	// value mustn't lose the whole list (openAITypes, #2822)
+	Types any `json:"supported_endpoint_types"`
 	// the context window, where the list tells it (OpenRouter, Command
 	// Code, LiteLLM's max_input_tokens); any, as a vendor's odd value
 	// mustn't lose the whole list
@@ -1867,6 +1889,33 @@ func EndpointAPIs(endpoints []string) []string {
 		if api != "" && !slices.Contains(out, api) {
 			out = append(out, api)
 		}
+	}
+	return out
+}
+
+// openAITypes are which of OpenAI's two APIs a relay's
+// supported_endpoint_types names, "chat" and "responses"; nil unless it
+// names Responses, as Chat is where such a model is asked anyway. "openai"
+// is Chat Completions in New API, whose Responses is "openai-response";
+// other relays write "chat", "openai-chat" and "responses" (#2822).
+func openAITypes(v any) []string {
+	list, _ := v.([]any)
+	var out []string
+	for _, e := range list {
+		t, _ := e.(string)
+		var api string
+		switch strings.ToLower(strings.TrimSpace(t)) {
+		case "openai", "chat", "openai-chat":
+			api = "chat"
+		case "openai-response", "openai-responses", "responses":
+			api = "responses"
+		}
+		if api != "" && !slices.Contains(out, api) {
+			out = append(out, api)
+		}
+	}
+	if !slices.Contains(out, "responses") {
+		return nil
 	}
 	return out
 }

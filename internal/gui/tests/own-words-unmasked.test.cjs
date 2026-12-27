@@ -50,7 +50,9 @@ function world(names) {
   return {
     keys: [{ id: "laptop", name: account, masked: "sk-magpie-key-…111111" }, { id: "k2", name: test, masked: "sk-magpie-key-…222222", models: ["p2/gpt-4o"] }],
     "/api/providers": { providers, excluded: [], groups: [], presets: [["deepseek", "DeepSeek"], ["volcengine", "Volcengine Ark"], ["stepfun", "StepFun"], ["openrouter", "OpenRouter"]].map(([id, name]) => (
-      { id, name, icon: "generic", kind: id === "openrouter" ? "relay" : "vendor", chat: "https://api." + id + ".com/v1" })),
+      { id, name, icon: "generic", kind: id === "openrouter" ? "relay" : "vendor", chat: "https://api." + id + ".com/v1" })).concat(
+      // a partner's tagline is its own, the same for everyone, whatever words are in it
+      { id: "acme", name: "Acme Relay", icon: "generic", kind: "partner", chat: "https://api.acme.com/v1", notes: { en: "Default models, one Key", zh: "默认模型，一个 Key", "zh-TW": "預設模型，一個 Key", ja: "デフォルトのモデル、Key は一つ", de: "Standard für alle Modelle", ko: "기본 모델, Key 하나" } }),
       gateway: { running: true, window: true, mine: true, url: "http://127.0.0.1:3999", lan: false, lanURLs: [], calls: [], groups: [] } },
     "/api/usage/quotas": [
       ...providers.slice(1, 3).map((p) => ({ provider: p.id, name: p.name, icon: "generic", plan: "", readAt: at(1), windows: [{ name: "Balance", used: 10 }] })),

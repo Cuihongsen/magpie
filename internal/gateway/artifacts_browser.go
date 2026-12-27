@@ -33,10 +33,12 @@ const (
 	cdpMaxMessage = 32 << 20
 	cdpMaxLines   = 50
 	cdpMaxLine    = 8 << 10
-	// how long a browser may take to start, and a page to have a document
-	cdpStartFor = 20 * time.Second
-	cdpPageFor  = 3 * time.Second
+	// how long a page may take to have a document
+	cdpPageFor = 3 * time.Second
 )
+
+// cdpStartFor is how long a browser may take to start; a test gives one more.
+var cdpStartFor = 20 * time.Second
 
 // errLeftArtifact is what is said of a page that isn't the artifact's.
 var errLeftArtifact = errors.New("the page went to another address, and only the artifact's own page is looked at here")

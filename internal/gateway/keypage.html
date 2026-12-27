@@ -596,9 +596,12 @@ function drawSetup() {
     block("~/.claude/settings.json", JSON.stringify({ env }, null, 2));
   } else if (tab === "codex") {
     $("tabNote").textContent = t("codexNote") + " " + t("pick");
+    // the header is what Codex gives its image tool for: without it the
+    // model is never offered image_gen (agent.codexProviderTable)
     block("~/.codex/config.toml", [
       "model = " + q(m), 'model_provider = "magpie"', "",
       "[model_providers.magpie]", 'name = "magpie"', "base_url = " + q(v1), 'wire_api = "responses"', "experimental_bearer_token = " + q(k),
+      'http_headers = { "x-openai-actor-authorization" = "magpie" }',
     ].join("\n"));
   } else if (tab === "magpie") {
     // another computer's magpie takes this one as a provider, Remote
