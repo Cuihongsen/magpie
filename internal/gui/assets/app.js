@@ -22675,7 +22675,7 @@ var NAV_SUBS = {
 // each tab's mark, from navicons.js (loaded with the first list)
 var NAV_SUB_IC;
 function navSubItems(v) { return [...(NAV_SUBS[v]?.()?.querySelectorAll(":scope > button") || [])].filter((b) => !b.hidden); }
-const navSubKey = (tab) => tab.id || tab.dataset.seg;
+const navSubKey = (tab) => tab.id || tab.dataset.seg || tab.dataset.set || tab.dataset.sub;
 var navSubsAt = "";
 function navSubs() {
   if (mode !== "window") return;
@@ -22721,7 +22721,7 @@ function navSubs() {
     // A late icon read redraws the list while someone may be about to press Enter.
     const focusedTab = box.contains(document.activeElement) && document.activeElement.dataset.of;
     for (const s of box.querySelectorAll(".nav-s, .nav-sl")) s.remove();
-    (window.navSections?.(view, items, t) || items.map((b) => [b])).forEach(([b, head]) => {
+    (window.navSections?.(view, items, t) || items.map((b, i) => [b, i])).forEach(([b, i, head]) => {
       if (head) box.append(el("span", "nav-sl", head));
       const key = navSubKey(b);
       const [name, n] = b.textContent.trim().split(" · ");
@@ -22747,7 +22747,7 @@ function navSubs() {
       s.onclick = (e) => {
         navSubGlide(box, s);
         for (const o of box.querySelectorAll(".nav-s")) o.classList.toggle("cur", o === s);
-        const b = navSubItems(view).find((tab) => navSubKey(tab) === key);
+        const b = (key && navSubItems(view).find((tab) => navSubKey(tab) === key)) || navSubItems(view)[i];
         if (!b) return;
         const other = !b.classList.contains("on");
         b.click();
