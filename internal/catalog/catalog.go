@@ -64,6 +64,13 @@ type Model struct {
 	// key or ChatGPT sign-in is best asked on there, or a routing group
 	// whose members are; "" when it didn't say.
 	Prefers string `json:",omitempty"`
+	// ChatPDF, on a model of another magpie's list, is whether that magpie
+	// safely accepts inline PDFs as Chat Completions file parts for this
+	// model (magpie_chat_pdf): true for a PDF-capable Chat plugin, a model
+	// whose backend speaks a non-Chat API, a further remote-magpie hop that
+	// says the same, or a routing group containing one; false for a regular
+	// third-party Chat upstream (#934).
+	ChatPDF bool `json:",omitempty"`
 	// Interactions, on a model of a Copilot account's list, is set when
 	// the list names it on Google's Interactions API ("/interactions" in
 	// its supported_endpoints), where the gateway asks an Interactions
@@ -3065,6 +3072,13 @@ func WrongEndpoint(status int, body []byte) bool {
 		// /v1/responses（OpenAI Responses API）。")
 		"不支持 /v1/chat/completions 接口",
 		"改用 /v1/responses",
+		// the same said the other way round, by a relay asked on Messages
+		// (or Responses) for a model it serves on Chat alone (ccodes.dev's
+		// 403, 12-27: "当前模型在这个分组不支持 /v1/messages；请改用
+		// /v1/chat/completions"). A group that lacks the model on every
+		// API is told model_not_in_group there, which names no endpoint.
+		"改用 /v1/chat/completions",
+		"endpoint_not_supported",
 		// a relay's refusal of a model on the API it was asked on, in
 		// WandAPI's word for that API, "入口协议" (the entry protocol):
 		// "模型 gpt-6.1-sol 不支持当前入口协议" and, for gpt-6.1-terra,

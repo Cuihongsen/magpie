@@ -710,6 +710,8 @@ func planShared(s SharedGroup, use map[string]string, over bool) (Group, Importe
 	g.Ultra = slices.DeleteFunc(kept(g.Ultra), func(f string) bool { return !slices.Contains(g.Fast, f) })
 	g.Windows = renamedWindows(g.Windows, func(m string) string { return here[strings.TrimSpace(m)] })
 	g.Standard, g.Placed = kept(g.Standard), kept(g.Placed)
+
+	g.Standard, g.Placed, g.RuleOnly = kept(g.Standard), kept(g.Placed), kept(g.RuleOnly)
 	g.renameWeights(said)
 	g.Caps = renamedWeights(g.Caps, said)
 	g.EffortMaps = renamedEffortMaps(g.EffortMaps, said)

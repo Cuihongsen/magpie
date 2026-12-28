@@ -169,6 +169,10 @@ func mapModelRefs(f *file, to func(string) string, memberOnly bool) {
 			g.Off[k] = to(m)
 		}
 		g.Windows = renamedWindows(g.Windows, to)
+
+		for k, m := range g.RuleOnly {
+			g.RuleOnly[k] = to(m)
+		}
 		g.renameWeights(to)
 		g.Caps = renamedWeights(g.Caps, to)
 		g.EffortMaps = renamedEffortMaps(g.EffortMaps, to)

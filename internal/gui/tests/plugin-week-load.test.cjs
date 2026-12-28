@@ -162,7 +162,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await view.locator(".pm-recs .pm-rec.ghost").waitFor();
         const shelf = view.locator(".pm-body > .pm-sec[data-kind]").first();
         await shelf.waitFor();
-        const top = () => shelf.evaluate((s) => s.getBoundingClientRect().top - document.querySelector("#view-plugins").getBoundingClientRect().top);
+        // found and read in one go: a draw between the two leaves a shelf that is no longer there, at 0
+        const top = () => view.evaluate((v) => v.querySelector(".pm-body > .pm-sec[data-kind]").getBoundingClientRect().top - v.getBoundingClientRect().top);
         // the shelf brought near the top by a wheel, as a reader would
         for (let attempt = 0; attempt < 30; attempt++) {
           const distance = (await top()) - 60;

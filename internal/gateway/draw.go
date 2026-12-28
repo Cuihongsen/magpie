@@ -899,7 +899,7 @@ func (s *Server) imagesIn(edit bool, format func(r *http.Request, model string) 
 				return
 			}
 			if off, isOff := provider.SwitchedOff(d.Model); isOff && nameTold(r, d.Model) {
-				fail(404, switchedOff(off, d.Model))
+				fail(404, switchedOff(r, off, d.Model))
 				return
 			}
 			fail(404, fmt.Sprintf("magpie knows no model %q to draw with", d.Model))
@@ -934,6 +934,11 @@ func (s *Server) imagesIn(edit bool, format func(r *http.Request, model string) 
 				st, msg, back := pausedRefusal(d.Model, paused, withKey(r.Context()), ruleClock())
 				retryAfterOn(w, back)
 				fail(st, msg)
+				return
+			}
+			var reserved []provider.RuleOnly
+			if ms, reserved = provider.RuleOnlyOut(g, ms, provider.NoRules); len(ms) == 0 && len(reserved) > 0 {
+				fail(400, ruleOnlyError(d.Model, reserved)) // rules are for chats
 				return
 			}
 			var keeps map[string]bool
@@ -2765,6 +2770,11 @@ func (s *Server) eachDrawing(ctx context.Context, n int, ask func(context.Contex
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			defer func() {
+				if panicked("an image's drawing", recover()) {
+					results[i] = result{code: http.StatusInternalServerError, err: errBroke}
+				}
+			}()
 			branch := ctx
 			var heard heardHeaders
 			if hasSink {

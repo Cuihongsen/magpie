@@ -24,6 +24,7 @@ import (
 	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/filememo"
 	"github.com/yetone/magpie/internal/lazyre"
+	"github.com/yetone/magpie/internal/redirect"
 	"github.com/yetone/magpie/internal/termsafe"
 	"github.com/yetone/magpie/internal/urlmemo"
 )
@@ -505,6 +506,9 @@ func Unique(ms []Model) []Model {
 		}
 		if k.Prefers == "" {
 			k.Prefers = m.Prefers
+		}
+		if m.ChatPDF {
+			k.ChatPDF = true
 		}
 		if k.Ends == "" {
 			k.Ends = m.Ends
@@ -1232,7 +1236,7 @@ func fetchPage(ctx context.Context, url, key string, anthropic bool, headers map
 				return nil, nil, err
 			}
 		}
-		res, err := http.DefaultClient.Do(req)
+		res, err := redirect.Keyed(http.DefaultClient).Do(req)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -1509,7 +1513,8 @@ func fetchPage(ctx context.Context, url, key string, anthropic bool, headers map
 		m.Tiers = tiersOf(r.Tiers)
 		m.Ends = endsOn(r.ShutdownDate)
 		var pr *Price
-		if len(r.Price) > 0 && json.Unmarshal(r.Price, &pr) == nil && pr != nil && pr.sane() {
+		if len(r.Price) > 0 && json.Unmarshal(r.Price, &pr) == nil && pr != nil && pr.Within(PriceMost) &&
+			!slices.ContainsFunc(pr.Tiers, func(t Tier) bool { return t.Above <= 0 }) {
 			m.Price = pr
 		}
 		if codex != nil {
@@ -1533,6 +1538,7 @@ func fetchPage(ctx context.Context, url, key string, anthropic bool, headers map
 		if p := EndpointAPIs([]string{r.Prefers}); len(p) == 1 {
 			m.Prefers = p[0]
 		}
+		m.ChatPDF = r.ChatPDF
 		m.Types = openAITypes(r.Types)
 		for _, s := range []*string{&m.Name, &m.Plain, &m.Shown, &m.By, &m.ByShown} {
 			*s = termsafe.Line(*s)
@@ -1698,6 +1704,9 @@ type liveModel struct {
 	// (provider.PreferredEndpoint), which native_endpoints, in the order
 	// that magpie's provider speaks them, doesn't tell
 	Prefers string `json:"magpie_prefers"`
+	// whether the remote magpie safely accepts inline PDFs as Chat file
+	// parts for this model (Model.ChatPDF)
+	ChatPDF bool `json:"magpie_chat_pdf"`
 	// the protocol family PipeLLM routes the model by: openai, anthropic
 	// or gemini
 	TypeTarget string `json:"type_target"`
@@ -2008,12 +2017,19 @@ func Decorate(live []Model, known []Model) []Model {
 	return out
 }
 
-// sane reports whether a price another magpie sent is one a vendor could
-// charge: no part below zero or out of range, and tiers of a size.
-func (p Price) sane() bool {
+// PriceMost is the most a vendor could charge for a million tokens, in
+// USD. A price told by another computer (another magpie, a relay, a
+// plugin's vendor) with a part above it is no price: 1e307 is a number,
+// but a call's cost at it isn't one, and a page with such a cost in it
+// can't be written as JSON at all.
+const PriceMost = 1e6
+
+// Within reports whether each part of a price, its tiers' too, is a number
+// from 0 to most.
+func (p Price) Within(most float64) bool {
 	ok := func(vs ...float64) bool {
 		for _, v := range vs {
-			if math.IsNaN(v) || v < 0 || v > 1e6 {
+			if !(v >= 0 && v <= most) { // NaN is neither
 				return false
 			}
 		}
@@ -2023,7 +2039,7 @@ func (p Price) sane() bool {
 		return false
 	}
 	for _, t := range p.Tiers {
-		if t.Above <= 0 || !ok(t.Input, t.Output, t.CacheRead, t.CacheWrite, t.CacheWrite1h) {
+		if !ok(t.Input, t.Output, t.CacheRead, t.CacheWrite, t.CacheWrite1h) {
 			return false
 		}
 	}

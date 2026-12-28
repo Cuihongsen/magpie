@@ -305,6 +305,9 @@ type GroupRef struct {
 	// Paused: the models a pause rule left out of the request, so not in
 	// Members (provider.PausedOut)
 	Paused []provider.Paused `json:"paused,omitempty"`
+	// RuleOnly: the models kept for the group's rules, none of which sent
+	// them the request, so not in Members (provider.RuleOnlyOut)
+	RuleOnly []provider.RuleOnly `json:"ruleOnly,omitempty"`
 }
 
 // SubGroup is a routing group in the group a request asked for.
@@ -1217,7 +1220,10 @@ func (t *trace) update(r *Route, f func(r *Route)) {
 			c.Left = append([]Weighed(nil), r.Left...)
 			c.Tries = append([]Try{}, r.Tries...)
 			c.Usage = append([]RouteUsage(nil), r.Usage...)
-			go saveRoute(c)
+			go func() {
+				defer contained("the saving of a request's route")
+				saveRoute(c)
+			}()
 		}
 	}
 	t.changed()

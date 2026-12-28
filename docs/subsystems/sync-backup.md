@@ -314,6 +314,14 @@ clone a working tree or synchronize arbitrary files.
   global one. A request whose context already names a proxy keeps it.
   `TestSyncTakesItsOwnProxy`, `TestSyncProxySaved`,
   `settings-sync-proxy.test.cjs`.
+- A redirect on the server's own origin is followed as it is. One to
+  another origin is followed for a read alone, as a WebDAV drive answers one
+  with a signed address of its storage, and with no sign-in, header of the
+  user's or `Referer` (`redirect.Bare` in
+  [`redirect.go`](../../internal/redirect/redirect.go)). Any other request
+  isn't sent on: Go would resend a PUT's body with a 307 and turn it into a
+  GET with a 302, whose 200 read as uploaded. WebDAV's error names the
+  address it points to. `TestDAVSignInStaysAtItsServer`.
 
 ## What stays on each computer
 
@@ -538,6 +546,16 @@ the sync up again keeps it.
   `olderWrites` (100) put or removed, 30 seconds each way, the newest days
   first. The next sync goes on (`TestOlderUsageGoesOnAtTheNextShare`). On
   GitHub every file put is a commit, which is what the 100 is for.
+- **A share goes on from the last one's day** (`usageState.goesOn`; `madeOn`,
+  kept among `Sent` so an older magpie sharing from the same computer leaves
+  it): the day it was on, put while it still went on, every day since, and
+  yesterday at the least. After days without a sync only yesterday and today
+  went up before, and the ones between never did
+  (`TestDaysWithoutASyncAreSharedToo`). A state with no `madeOn` has its
+  window looked through once for days that never went up
+  (`TestDaysAnOlderMagpieLeftOutAreShared`). Away for longer than the window,
+  `putOlder` puts the days that left it meanwhile
+  (`TestLongerWithoutASyncThanTheWindow`).
 - **An older day never holds up the others.** One that can't be read is asked
   for again at the next share and is the status's usage error meanwhile; one
   that doesn't open is left out until its file changes
@@ -1590,7 +1608,9 @@ was changed here). `Status` gives them as the view's `libraryLeft` and
 `libraryProblems`, dropping a problem settled since (`library.Unsettled`:
 Update fetched the skill), and Settings › Sync shows them in red under the
 status (`askPreviewRows` in syncfiles.js; `TestSyncSkillsBySourceAndLeftOut`,
-`sync-library-left.test.cjs`). A restore (`backup.Restore` through the
+`sync-library-left.test.cjs`). `magpie webdav` (and `s3`, `azure`, `drive`,
+`github`) prints both under its status too (`libraryLines` in
+webdav_cli.go), for a computer with no window. A restore (`backup.Restore` through the
 restore and plan paths) doesn't record them yet.
 
 Skill and local plugin files carried by `readSkillsMax` leave dependency

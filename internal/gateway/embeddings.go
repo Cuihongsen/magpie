@@ -149,7 +149,7 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 	if !ok {
 		msg := unknownRetrieval(r, asked, kind)
 		if off, isOff := provider.SwitchedOff(asked); isOff && nameTold(r, asked) {
-			msg = switchedOff(off, asked)
+			msg = switchedOff(r, off, asked)
 		}
 		call.Status, call.Error = 404, msg
 		writeError(w, provider.Chat, 404, msg)
@@ -181,8 +181,18 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 			call.refused = true
 			s.record(call)
 			return
-		} else if len(paused) > 0 {
-			p, model = ms[0].Provider, ms[0].Model // not the paused one, when planning finds none
+		}
+		// and one kept for rules, which are for chats
+		var reserved []provider.RuleOnly
+		if ms, reserved = provider.RuleOnlyOut(g, ms, provider.NoRules); len(ms) == 0 && len(reserved) > 0 {
+			call.Status, call.Error = 400, ruleOnlyRecord(reserved)
+			writeError(w, provider.Chat, 400, ruleOnlyError(asked, reserved))
+			call.refused = true
+			s.record(call)
+			return
+		}
+		if len(paused)+len(reserved) > 0 {
+			p, model = ms[0].Provider, ms[0].Model // not one left out, when planning finds none
 		}
 	}
 	call.To = provider.Chat
@@ -394,7 +404,7 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 			if nat.exchange != nil {
 				b, code, err = nat.exchange(s.metered(c.p.Via(ctx), c.p, ""), &http.Client{Transport: s.client.Transport, CheckRedirect: provider.KeepsCredentials})
 			} else {
-				b, got, code, err = s.retrieveSigned(ctx, c.p, nat.proto, nat.url, ctype, "application/json", out, nat.sign)
+				b, got, code, err = s.retrieveSigned(ctx, c.p, nat.proto, nat.url, ctype, cmp.Or(nat.accept, "application/json"), out, nat.sign)
 			}
 			if err == nil {
 				if b, got, natIn, natOut, err = nat.answer(ctx, b); err != nil {
