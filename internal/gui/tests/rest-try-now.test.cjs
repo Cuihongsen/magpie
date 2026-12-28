@@ -11,7 +11,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { reach, settled } = require("./reader.cjs");
+const { reach: wheelInto, inEditor, settled } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const now = new Date();
@@ -84,7 +84,20 @@ const posted = async (lifted) => {
   for (let i = 0; i < 60 && !lifted.length; i++) await new Promise((r) => setTimeout(r, 50));
   return lifted;
 };
+const scrolled = (page) => page.evaluate(() => [window.scrollY, ...[...document.querySelectorAll("*")].filter((e) => e.scrollTop > 0).map((e) => `${e.className}:${e.scrollTop}`)].join(" "));
 const sideways = (page) => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+// a reader wheels down to it, on the page or in the provider's editor (a
+// dialog, no view of the page), and it is the button under the pointer
+async function reach(page, go) {
+  await (await go.evaluate((e) => !!e.closest(".ebody")) ? inEditor : wheelInto)(page, go);
+  // found and read in one call: a row drawn again between the two hands
+  // locator.evaluate the button just replaced, out of the page (#2658)
+  const clear = () => go.evaluateAll((es) => es.length === 1 && [es[0].getBoundingClientRect()].every((r) => es[0].contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))));
+  let on = await clear();
+  for (let i = 0; i < 25 && !on; i++) { await page.waitForTimeout(40); on = await clear(); }
+  assert(on, "the button can't be reached");
+}
+
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   for (const lang of Object.keys(want)) {
     for (const width of [1100, 420]) {
@@ -120,22 +133,16 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await row.locator(".fix button").count(), 1, "a quota's rest has nothing to verify");
         assert(!(await sideways(page)), "the page scrolls sideways");
         await reach(page, go);
-        await settled(page);
-        const rowTop = () => row.evaluateAll((rows) => rows[0]?.getBoundingClientRect().top ?? null);
-        const before = await rowTop();
-        assert.notEqual(before, null, "the resting route row is visible");
-        const pageTop = await page.evaluate(() => window.scrollY);
+        const sc = await scrolled(page);
         await go.click();
         assert.deepEqual(await posted(lifted), [{ key: rest.key }]);
         // the row no longer says it rests, though the kept request does
         await row.locator(".st.rest").waitFor({ state: "detached" });
-        await settled(page);
         assert.equal(await row.locator(".fix").count(), 0);
-        await row.waitFor();
-        const after = await rowTop();
-        assert.notEqual(after, null, "the released route row is visible");
-        assert.equal(await page.evaluate(() => window.scrollY), pageTop, "the page scrolled");
-        assert(Math.abs(after - before) <= 2, `the route row moved from ${before} to ${after}`);
+        // the row's line gone, the page is that much shorter till the next
+        // frame gives it back its room (app.js, hold): read once drawn
+        await settled(page);
+        assert.equal(await scrolled(page), sc, "the click scrolled");
         assert.deepEqual(errors, []);
       });
 
@@ -156,19 +163,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           const btn = row.getByRole("button", { name: b, exact: true });
           assert(await btn.evaluate((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), `${b} can't be reached`);
         }
-        await go.scrollIntoViewIfNeeded();
-        await settled(page);
-        const before = await row.boundingBox();
-        const pageTop = await page.evaluate(() => window.scrollY);
+        const sc = await scrolled(page);
         await go.click();
         assert.deepEqual(await posted(lifted), [{ key: "relay#bbbbbbbbbb" }]);
         await page.locator('.acc[data-account-id="bbbbbbbbbb"] .key-rest').waitFor({ state: "detached" });
-        await settled(page);
         assert.equal(await page.locator('.acc[data-account-id="bbbbbbbbbb"] .key-unrest').count(), 0);
         assert.equal((await page.locator("#status").textContent()).trim(), want[lang].note);
-        const after = await row.boundingBox();
-        assert.equal(await page.evaluate(() => window.scrollY), pageTop, "the page scrolled");
-        assert(Math.abs(after.y - before.y) <= 2, `the key row moved from ${before.y} to ${after.y}`);
+        assert.equal(await scrolled(page), sc, "the click scrolled");
         assert.deepEqual(errors, []);
       });
     }

@@ -137,7 +137,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       p.setDefaultNavigationTimeout(60000);
       p.on("pageerror", (e) => errors.push(e.message));
       await p.route("**/*", server(lang, theme, variant, asked, exported));
+      // The visible subnav can already be open on a restored Usage view:
+      // clicking its parent then folds it. Enter Requests directly instead.
       await p.goto("http://magpie.test/?view=usage&tab=requests");
+      await p.locator("#ledgerPane").waitFor();
       if (variant !== "none") await p.locator("#ledRank .rk").first().waitFor();
       if (["many", "unpriced"].includes(variant)) await p.locator("#ledSplit .opt").nth(SPLIT.provider).click();
       return { p, errors, asked, exported, context };
@@ -491,20 +494,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert(b.top > 0, "the ranking scrolled");
       seen = await look();
       assert(seen.above && seen.below === b.top < b.height - b.client - 1, "scrolled, the head fades too");
-      await p.waitForFunction(() => {
-        const rank = document.querySelector("#ledRank");
-        const rail = document.querySelector("#ledRail").getBoundingClientRect();
-        const thumb = document.querySelector("#ledRail i").getBoundingClientRect();
-        return Math.abs(thumb.top - rail.top - ((rail.height - thumb.height) * rank.scrollTop) / (rank.scrollHeight - rank.clientHeight)) <= 1.5;
-      });
-      await p.locator("#ledRank").evaluate((rank) => new Promise((resolve) => {
-        let timer;
-        const finish = () => { rank.removeEventListener("scroll", moved); resolve(); };
-        const moved = () => { clearTimeout(timer); timer = setTimeout(finish, 120); };
-        rank.addEventListener("scroll", moved);
-        moved();
-      }));
-      b = await box();
+      g = await rail();
+      assert(Math.abs(g.th.y - g.r.y - ((g.r.height - g.th.height) * b.top) / (b.height - b.client)) <= 1.5, "the thumb follows the scroll");
       assert.equal(await view(), before, "the page stayed where it was");
       // a pick redraws the ranking where it was scrolled to (clicked where it
       // is, as a reader does, not scrolled to first as a test's click would)

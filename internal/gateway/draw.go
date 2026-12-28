@@ -2586,8 +2586,9 @@ func (s *Server) drawChat(ctx context.Context, p provider.Provider, model string
 				ImageURL json.RawMessage `json:"image_url"`
 			}
 			json.Unmarshal(msg.Content, &parts)
+			var said growing
 			for _, part := range parts {
-				text += part.Text
+				text = said.add(text, "", part.Text)
 				srcs = append(srcs, imageSources(part.ImageURL)...)
 			}
 		}
@@ -2668,6 +2669,7 @@ func (s *Server) drawGemini(ctx context.Context, p provider.Provider, model stri
 			return drawn{}, 502, fmt.Errorf("%s's answer isn't Gemini's: %v", p.Name, err)
 		}
 		out := drawn{Input: res.Usage.Prompt, Output: res.Usage.Candidates}
+		var said growing
 		for _, c := range res.Candidates {
 			for _, part := range c.Content.Parts {
 				switch {
@@ -2678,7 +2680,7 @@ func (s *Server) drawGemini(ctx context.Context, p provider.Provider, model stri
 					}
 					out.Images = append(out.Images, picture{Mime: part.InlineData.MimeType, Data: data})
 				case part.Text != "" && !part.Thought:
-					out.Text += part.Text
+					out.Text = said.add(out.Text, "", part.Text)
 				}
 			}
 		}
@@ -2728,6 +2730,7 @@ func (s *Server) drawCodeAssist(ctx context.Context, p provider.Provider, model 
 		}
 		var out drawn
 		var failed string
+		var said growing
 		for ev := range events {
 			switch ev.Kind {
 			case KImage:
@@ -2738,7 +2741,7 @@ func (s *Server) drawCodeAssist(ctx context.Context, p provider.Provider, model 
 				}
 				out.Images = append(out.Images, picture{Mime: cmp.Or(ev.Name, "image/png"), Data: data})
 			case KText:
-				out.Text += ev.Text
+				out.Text = said.add(out.Text, "", ev.Text)
 			case KUsage:
 				out.Input += ev.Usage.Input + ev.Usage.CacheRead
 				out.Output += ev.Usage.Output

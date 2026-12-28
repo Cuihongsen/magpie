@@ -185,7 +185,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await panel.locator("#panelQuota .pq-group", { hasText: "WorkBuddy" }).locator(".pq-more").click();
       p = await pq();
       assert.deepEqual(p.WorkBuddy, { users: ["charlie@example.com"], more: w.more3 });
-      // and the window follows the panel
+      // and the window follows the panel. In front again first: a page behind
+      // another gets hardly a frame in headless Chromium, and a wait asks by
+      // the frame.
+      await page.bringToFront();
       await page.waitForFunction(() => document.querySelector("#subscriptionUsage > [data-key=workbuddy] .quota-more")?.getAttribute("aria-expanded") === "false");
       got = await cards(page);
       assert.deepEqual([by("WorkBuddy").full, by("WorkBuddy").brief], [["charlie@example.com"], ["alpha@example.com", "bravo@example.com", "delta@example.com"]]);
@@ -268,9 +271,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
   }
 
   // ARNO's Usage page: 17 subscriptions, 29 accounts. With Trends off, at
-  // 1280×800, every account is on the page and most of their bars are on
-  // the first screen without opening anything, as many as before the curves.
-  test(`${engine}: 17 subscriptions and 29 accounts, most on one screen`, async (t) => {
+  // 1280×800, every account's bars are on the page without opening anything,
+  // and the first screen has those of the three providers with the most.
+  test(`${engine}: 17 subscriptions and 29 accounts, none behind a button`, async (t) => {
     const later = (h) => new Date(Date.now() + h * 3600e3).toISOString();
     const two = (a, b) => [{ name: "5 hours", used: a, resetsAt: later(2) }, { name: "Weekly", used: b, resetsAt: later(72) }];
     const one = (name, used, h = 288) => [{ name, used, resetsAt: later(h) }];
@@ -306,14 +309,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // an account's bars: what follows its row; a card without accounts: its bars
       const bars = [...box.querySelectorAll(".subscription-account")].map((a) => a.nextElementSibling);
       for (const c of box.children) if (!c.querySelector(".subscription-account")) bars.push(c.querySelector(".quota-windows"));
-      const shown = bars.filter((bar) => bar.offsetParent);
-      const bottoms = shown.map((bar) => bar.getBoundingClientRect().bottom).sort((a, b) => a - b);
-      return { all: bars.length, shown: shown.length, onScreen: bottoms.filter((bottom) => bottom <= innerHeight).length, columns: getComputedStyle(box).gridTemplateColumns, bottoms };
+      return { all: bars.length, shown: bars.filter((b) => b.offsetParent).length, onScreen: bars.filter((b) => b.offsetParent && b.getBoundingClientRect().bottom <= innerHeight).length };
     });
     const s = await seen();
     assert.equal(s.all, 29);
     assert.equal(s.shown, 29, "every account's bars are on the page, none behind a button");
-    // before the curves (9ccabdfb^) 15 were; v0.1.752 showed 12, and 12 more only behind buttons
-    assert.ok(s.onScreen >= 15, `as many accounts on the first screen as before the curves: ${s.onScreen} of 29 (${s.columns}; bottoms ${s.bottoms.map(Math.round).join(", ")})`);
+    // 15 before a card of several accounts began with all of them together
+    // (57246b381): that line, asked for, takes the room of four
+    assert.ok(s.onScreen >= 11, `accounts on the first screen: ${s.onScreen} of 29`);
   });
 }
