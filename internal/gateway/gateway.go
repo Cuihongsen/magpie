@@ -5335,12 +5335,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	var lastGroups []string
 
 	skipped := append(passedOver(staysHere), ruleOnlySkips(reserved)...)
-	sent := ""       // the reasoning the last try's model was asked for
-	wentAt := ""     // and the level that went, once translated (wireEffort, #1636)
-	wentTier := ""   // the service tier the last try went out at (noteWireTier, #1784)
-	wentAs := ""     // the model id the last try went out under, when another than its model (wireName)
-	where := ""      // the last try's provider.Where, for the usage
-	again := 0       // times the last one left has been tried again
+	sent := ""     // the reasoning the last try's model was asked for
+	wentAt := ""   // and the level that went, once translated (wireEffort, #1636)
+	wentTier := "" // the service tier the last try went out at (noteWireTier, #1784)
+	wentAs := ""   // the model id the last try went out under, when another than its model (wireName)
+	where := ""    // the last try's provider.Where, for the usage
+	again := 0     // times the last one left has been tried again
+	crazyRetries := map[string]int{}
+	crazyStopped := map[string]Try{}
+	unavailableRetries := map[string]int{}
 	planAgain := 0   // times a group's member was asked again in place for the Qwen Token Plan's concurrency 429 (qwenPlanBusy)
 	resealed := 0    // what of the conversation another account sealed was taken out: what it sealed (1), then all reasoning (2), then its compaction (3)
 	repicked := 0    // times Copilot's Auto was asked again for a model the account is served
