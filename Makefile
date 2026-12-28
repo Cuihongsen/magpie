@@ -14,7 +14,13 @@ VERSION ?= $(or $(shell git describe --tags --always --dirty 2>/dev/null | tr -c
 # internal/update/fork.go. Empty builds the official feed's build.
 FORK_REPO ?= Cuihongsen/magpie
 FORK_SIGNING_KEY ?= NX0cFpZ4MIhp6Da2qNAAzE291u7b/DohybTo/QKWXEk=
-LDFLAGS  = -s -w -X main.version=$(VERSION) -X github.com/yetone/magpie/internal/update.forkRepo=$(FORK_REPO) -X github.com/yetone/magpie/internal/update.forkSigningKey=$(FORK_SIGNING_KEY)
+
+# HEAPDEPTH: Go keeps every stack its heap profile sampled for good, up to
+# 128 frames each; 20 is enough to name who allocated (internal/heaprate).
+# It is read before any init and //go:debug doesn't know it, so it goes in
+# as the runtime's own default. A GODEBUG the user sets still wins.
+HEAPDEPTH = -X runtime.godebugDefault=profstackdepth=20
+LDFLAGS  = -s -w $(HEAPDEPTH) -X main.version=$(VERSION) -X github.com/yetone/magpie/internal/update.forkRepo=$(FORK_REPO) -X github.com/yetone/magpie/internal/update.forkSigningKey=$(FORK_SIGNING_KEY)
 TAGS     = production
 # Tags every build of the binary takes. grpcnotrace: sigstore's Rekor v2
 # client links gRPC, whose request tracing (golang.org/x/net/trace) renders

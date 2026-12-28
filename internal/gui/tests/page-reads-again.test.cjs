@@ -20,6 +20,7 @@ const AA = "opencode-aa-auth", NEW = "opencode-new-auth", THIRD = "opencode-thir
 const entry = (spec, provider) => ({ spec, providers: [provider], named: true, version: "1.0.0", latest: "1.0.0", moved: [] });
 
 function server(lang, ctl) {
+
   ctl.installed = [entry(AA, "AA One")];
   for (let i = 0; i < 20; i++) ctl.installed.push(entry("opencode-filler-" + String(i).padStart(2, "0"), "F" + i));
   // AA serves three subscriptions, none signed in
@@ -133,7 +134,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         ctl.installed.push(entry(FOURTH, "Fourth"));
         await later();
         await row(AA).locator('button[aria-haspopup="menu"]').click();
-        const menu = page.locator(".pop.pc-pop:not([hidden])");
+        const menu = page.locator(".pop.pc-search:not([hidden])");
         await menu.waitFor();
         const mark = await menu.evaluate((m) => { m.dataset.mark = "1"; return m.dataset.mark; });
         await back();
@@ -142,7 +143,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await menu.evaluate((m) => m.dataset.mark), mark, "the menu is the same one, still open");
         assert.equal(await row(FOURTH).count(), 0);
         await page.keyboard.press("Escape");
-        await menu.waitFor({ state: "hidden" });
+        await page.waitForFunction(() => !document.querySelector(".pop.pc-search:not([hidden])"));
 
         // Agents: another page shown doesn't read the plugins
         await page.locator('#nav button[data-view="agents"]').click();

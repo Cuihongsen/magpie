@@ -15652,6 +15652,15 @@ magpie.plugin("library", (ctx) => {
   // a search API (provider.SearchVendors)
   const WEB_SEARCHES = { tavily: true, "brave-search": true, exa: true, firecrawl: true, anysearch: false };
 
+  // An added one's sheet: its name in the library, and the way out of it
+  // again, asked for as its own row does (KkitHello31319 on X: once a skill
+  // was added, nothing here took it out, only its row in Skills did).
+  function addedBar(x, list, remove) {
+    const own = (list || []).find((o) => o.name === x.have);
+    return [...(own ? [button(t("Remove from the library"), "danger", () => remove(own))] : []),
+      el("span", "mk-have", t("In the library as {name}", { name: x.have }))];
+  }
+
   // A market server up close: what it is, what it needs, and who gets it.
   function serverSheet(x, checked) {
     const all = mcpAgents();
@@ -15751,7 +15760,7 @@ magpie.plugin("library", (ctx) => {
       });
       bar.append(go);
       save = () => go.click();
-    } else bar.prepend(el("span", "mk-have", t("In the library as {name}", { name: x.have })));
+    } else bar.prepend(...addedBar(x, lib.servers, confirmRemoveServer));
     ed.append(bar);
     modal = { save };
     openLib(ed);
@@ -16322,7 +16331,7 @@ magpie.plugin("library", (ctx) => {
       });
       bar.append(go);
       save = () => go.click();
-    } else bar.prepend(el("span", "mk-have", t("In the library as {name}", { name: x.have })));
+    } else bar.prepend(...addedBar(x, lib.skills, confirmRemoveSkill));
     ed.append(bar);
     modal = { save };
     openLib(ed);
