@@ -14,7 +14,7 @@ func TestProviderCrazyRetryCLI(t *testing.T) {
 	groupsHome(t)
 	p := mustFind(t, "a")
 	p.Key = "test-secret-crazy-retry-key"
-	if err := provider.Save(p); err != nil {
+	if err := provider.Save(*p); err != nil {
 		t.Fatal(err)
 	}
 	for _, test := range []struct {

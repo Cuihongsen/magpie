@@ -148,8 +148,8 @@ func TestErrorCooldownKeepsSlowStartRest(t *testing.T) {
 	fresh(t)
 	candidate := candidate{p: provider.Provider{ID: "token-mixing", ErrorCooldownSeconds: 15}, rest: "token-mixing", model: "deepseek-v4.1-flash"}
 	now := time.Now()
-	restSlow(candidate, now)
-	if _, ok := restSlow(candidate, now.Add(time.Millisecond)); !ok {
+	restSlow(&candidate, now)
+	if _, ok := restSlow(&candidate, now.Add(time.Millisecond)); !ok {
 		t.Fatal("repeated slow starts should rest the model")
 	}
 	rest, ok := restingOf(candidate)

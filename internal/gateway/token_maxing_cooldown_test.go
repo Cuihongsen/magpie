@@ -14,7 +14,7 @@ func TestTokenMaxingRateCooldown(t *testing.T) {
 	target := candidate{p: provider.Provider{ID: "token-mixing"}, model: "deepseek-v4.1-flash", rest: "token-mixing#test"}
 	body := []byte(`{"error":"maas_qos","reason":"offline_limit"}`)
 	for attempt := 0; attempt < 3; attempt++ {
-		rest := server.restAfter(target, http.StatusTooManyRequests, http.Header{}, body)
+		rest := server.restAfter(&target, http.StatusTooManyRequests, http.Header{}, body)
 		if remaining := time.Until(rest.Until); rest.Why != failRate || remaining > 15*time.Second || remaining < 14*time.Second {
 			t.Fatalf("attempt %d: rest %s, reason %v", attempt+1, remaining, rest.Why)
 		}
@@ -22,9 +22,9 @@ func TestTokenMaxingRateCooldown(t *testing.T) {
 		restingUntil.m[target.restKey()] = time.Now().Add(-time.Second)
 		restingUntil.Unlock()
 	}
-	servedCandidate(target, 1)
+	servedCandidate(&target, 1)
 	headers := http.Header{"Retry-After": []string{"120"}}
-	rest := server.restAfter(target, http.StatusTooManyRequests, headers, body)
+	rest := server.restAfter(&target, http.StatusTooManyRequests, headers, body)
 	if remaining := time.Until(rest.Until); remaining > 120*time.Second || remaining < 119*time.Second || rest.By != "retry-after" {
 		t.Fatalf("Retry-After: rest %s by %s", remaining, rest.By)
 	}
@@ -38,7 +38,7 @@ func TestTokenMaxingCooldownDoesNotChangeOtherCandidates(t *testing.T) {
 		{p: provider.Provider{ID: "token-mixing"}, model: "other-model", rest: "token-mixing#other"},
 		{p: provider.Provider{ID: "other"}, model: "deepseek-v4.1-flash", rest: "other#test"},
 	} {
-		rest := server.restAfter(candidate, http.StatusTooManyRequests, http.Header{}, body)
+		rest := server.restAfter(&candidate, http.StatusTooManyRequests, http.Header{}, body)
 		if remaining := time.Until(rest.Until); remaining > time.Minute || remaining < 59*time.Second {
 			t.Fatalf("%s/%s: rest %s", candidate.p.ID, candidate.model, remaining)
 		}
@@ -49,10 +49,10 @@ func TestTokenMaxingSlowCooldown(t *testing.T) {
 	fresh(t)
 	target := candidate{p: provider.Provider{ID: "token-mixing"}, model: "deepseek-v4.1-flash", rest: "token-mixing#slow"}
 	now := time.Now()
-	restSlow(target, now)
+	restSlow(&target, now)
 	for attempt := 0; attempt < 2; attempt++ {
 		at := now.Add(time.Duration(attempt+1) * time.Second)
-		rest, ok := restSlow(target, at)
+		rest, ok := restSlow(&target, at)
 		if !ok || rest.Until.Sub(at) != 15*time.Second {
 			t.Fatalf("attempt %d: rest %+v", attempt+1, rest)
 		}

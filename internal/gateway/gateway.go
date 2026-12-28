@@ -6197,6 +6197,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// another account asked a native compaction it didn't seal:
 			// its refusal isn't passed on as it came (#7384)
 			checkpoint != nil && !c.sameVendor(checkpoint.Who, checkpoint.Model)))
+		hw.groupFailover = isGroup
 		if tr != nil {
 			// the route the request is in, which its usage row and the
 			// Routing page have by id (remote_route.go)

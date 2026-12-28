@@ -13,7 +13,7 @@ func TestProviderErrorCooldownCLI(t *testing.T) {
 	groupsHome(t)
 	p := mustFind(t, "a")
 	p.Key = "test-key-do-not-print"
-	if err := provider.Save(p); err != nil {
+	if err := provider.Save(*p); err != nil {
 		t.Fatal(err)
 	}
 	for _, test := range []struct {

@@ -108,12 +108,12 @@ func TestFailedSessionDoesNotClearAConcurrentAnswer(t *testing.T) {
 	first := candidate{p: provider.Provider{ID: "a", Key: "a-key"}, model: "m"}
 	second := candidate{p: provider.Provider{ID: "b", Key: "b-key"}, model: "m"}
 
-	answered(key, first, 1, Usage{Input: 100})
+	answered(key, &first, 1, Usage{Input: 100})
 	before, ok := stickSnapshot(key)
 	if !ok {
 		t.Fatal("first answer did not create a stick")
 	}
-	answered(key, second, 2, Usage{Input: 100})
+	answered(key, &second, 2, Usage{Input: 100})
 	unansweredIfUnchanged(key, before, true)
 
 	got, ok := stickSnapshot(key)
