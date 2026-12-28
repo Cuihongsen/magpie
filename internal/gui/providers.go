@@ -608,6 +608,8 @@ type providerJSON struct {
 	// sign-in, or signs agy in, to the next account with room by itself
 	// (provider.Provider.AutoSwitchOn)
 	AutoSwitch bool `json:"autoSwitch"`
+	// SwitchNext: which account that move goes to (provider.Provider.SwitchNext)
+	SwitchNext string `json:"switchNext,omitempty"`
 	// PiAutoSwitch: magpie rotates Pi's own ChatGPT login (~/.pi/agent/auth.json)
 	// when the account Pi uses runs out of allowance (ErEbus on Discord).
 	PiAutoSwitch bool `json:"piAutoSwitch,omitempty"`
@@ -1593,8 +1595,7 @@ func providerInfoIn(p provider.Provider, ls provider.Listing, agents []agentUse,
 		Ready: p.Ready(), Chosen: p.PicksOf(avail), Agents: make([]providerAgent, 0, len(agents)),
 		CrazyRetry: p.CrazyRetry, CrazyRetryCount: p.CrazyRetryCount,
 		ErrorCooldownSeconds: p.ErrorCooldownSeconds,
-		Fallback:             p.Fallback, Routing: p.Routing, Sink: p.Sink, UseFirst: p.UseFirst, NoStandIn: p.NoStandIn, Affinity: p.Affinity, KeepLogin: p.KeepLogin, KeepLoginAs: p.KeepLoginAs, SwitchOnly: p.SwitchOnly, Isolated: p.Isolated, RestartApp: p.RestartApp, AutoSwitch: p.AutoSwitchOn(), PiAutoSwitch: p.PiAutoSwitch, PiPool: p.PiPool, CodexContinue: p.CodexContinue, Self: p.SelfAnswered(), KeepSelf: p.KeepSelf, ThisDevice: p.OnThisDevice(), CapStop: p.CapStop, CapCareful: p.CapCareful, Unlisted: p.Unlisted, HideGrouped: p.HideGrouped, NoModels: p.ServesNone(), PicksAway: p.PicksAway(), BestInFamily: p.BestInFamily && !p.Picking() && !p.NoModels, FreeOnly: p.FreeOnly && !p.Picking() && !p.NoModels, Off: p.Off, OffUntil: p.OffUntilAt(), Contexts: p.Contexts,
-
+		Fallback: p.Fallback, Routing: p.Routing, Sink: p.Sink, UseFirst: p.UseFirst, NoStandIn: p.NoStandIn, Affinity: p.Affinity, KeepLogin: p.KeepLogin, KeepLoginAs: p.KeepLoginAs, SwitchOnly: p.SwitchOnly, Isolated: p.Isolated, RestartApp: p.RestartApp, AutoSwitch: p.AutoSwitchOn(), SwitchNext: p.SwitchNext, PiAutoSwitch: p.PiAutoSwitch, PiPool: p.PiPool, CodexContinue: p.CodexContinue, Self: p.SelfAnswered(), KeepSelf: p.KeepSelf, ThisDevice: p.OnThisDevice(), CapStop: p.CapStop, CapCareful: p.CapCareful, Unlisted: p.Unlisted, HideGrouped: p.HideGrouped, NoModels: p.ServesNone(), PicksAway: p.PicksAway(), BestInFamily: p.BestInFamily && !p.Picking() && !p.NoModels, FreeOnly: p.FreeOnly && !p.Picking() && !p.NoModels, Off: p.Off, OffUntil: p.OffUntilAt(), Contexts: p.Contexts,
 		MaxConcurrency: p.MaxConcurrency, PluginConcurrency: p.PluginConcurrency(), MaxAccounts: p.MaxAccounts, PluginAccounts: p.PluginAtOnce(), PriceRate: p.PriceRate, KeyPriceRates: p.KeyPriceRates, TopUpRate: p.TopUpRate, RateReadHours: p.RateReadHours, KeyGroupRates: keyGroupRatesOf(p), KeyRateFactors: p.KeyRateFactors, EndpointPriceRates: p.EndpointPriceRates, RateEndpoints: rateEndpointsOf(p), AgentAccounts: p.AgentAccounts,
 		RateWindows: p.RateWindows, RateNow: rateNowOf(p, time.Now()),
 		AccountConcurrency: p.AccountConcurrency, AccountWeights: p.AccountWeightsShown(), QueueLimit: p.QueueLimit, QueueWait: p.QueueWait, NoQueue: p.NoQueue, FirstToken: p.FirstToken, MaxRPM: p.MaxRPM, MaxSessions: p.MaxSessions, MaxImages: p.MaxImages, ImageSide: p.ImageSide,
@@ -4153,6 +4154,7 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 					in.KeepLoginAs = old.KeepLoginAs
 					in.SwitchOnly, in.RestartApp = old.SwitchOnly, old.RestartApp       // switchonly, restartapp
 					in.AutoSwitch, in.AutoSwitchSet = old.AutoSwitch, old.AutoSwitchSet // autoswitch
+					in.SwitchNext = old.SwitchNext                                      // switchnext
 					in.PiAutoSwitch, in.PiPool = old.PiAutoSwitch, old.PiPool           // piautoswitch, pipool
 					in.CodexContinue = old.CodexContinue                                // codexcontinue
 					in.Isolated = old.Isolated                                          // isolated
@@ -4618,6 +4620,13 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			// left to the manual pick (#8542); agy keeps its off-by-default
 			// switch (#1908)
 			if err := provider.SetAutoSwitch(in.ID, in.AutoSwitch); err != nil {
+				fail(rw, err)
+				return
+			}
+		case "switchnext":
+			// which account that move goes to: the next in order, or the
+			// one whose week resets soonest (nidhogg1024 on X)
+			if err := provider.SetSwitchNext(in.ID, in.SwitchNext); err != nil {
 				fail(rw, err)
 				return
 			}
