@@ -5538,7 +5538,6 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			convoLeave(false)
 			convoLeave = nil
 		}
-		c := cands[i]
 		// a Remote magpie saved at another address since the request read
 		// it is asked there, a retry of it too (le13ure on X), its
 		// overload at the old address forgotten
@@ -7306,7 +7305,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		if crazyRate && crazyRetries[c.p.ID] < c.p.CrazyRetryLimit() && hw.mayAskAgain() && !hw.refused {
 			if wait, ok := crazyRetryWait(hw.header, time.Now()); ok && !kept.tooQuiet(wait) {
 				crazyRetries[c.p.ID]++
-				try.Fail, try.Again = failureOf(c, hw.code(), hw.errBody()), wait.Milliseconds()
+				try.Fail, try.Again = failureOf(&c, hw.code(), hw.errBody()), wait.Milliseconds()
 				s.trace.update(tr, func(t *Route) { t.Tries[len(t.Tries)-1] = try })
 				skipped = append(skipped, c.label()+": "+call.Error)
 				if pauseAlive(r.Context(), w, kept, streams, start, wait, readdressedOf([]candidate{c})) {

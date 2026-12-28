@@ -23,7 +23,7 @@ func errorCooldownOf(id string) (Rest, bool) {
 func errorCooldownAfter(c candidate, status int, body []byte, now time.Time) Rest {
 	id := errorCooldownKey(c.p.ID)
 	rest := Rest{
-		Why:    failureOf(c, status, body),
+		Why:    failureOf(&c, status, body),
 		Status: status,
 		Until:  now.Add(time.Duration(c.p.ErrorCooldownSeconds) * time.Second),
 		By:     "error-cooldown",
