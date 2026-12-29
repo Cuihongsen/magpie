@@ -32,6 +32,7 @@ import (
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/artifact"
 	"github.com/yetone/magpie/internal/awake"
+	"github.com/yetone/magpie/internal/budget"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/codexrelay"
 	"github.com/yetone/magpie/internal/egress"
@@ -114,7 +115,7 @@ func agentOf(r *http.Request) string {
 			// as Claude Code's, as it was with the plain token
 			return "claude"
 		}
-		return usage.AgentOf(id)
+		return agentKept(usage.AgentOf(id))
 	}
 	if isClaudeDesktop(r) {
 		return "claude-desktop"
@@ -151,7 +152,7 @@ func agentOf(r *http.Request) string {
 		// passes Codex's originator on and stays magpie's
 		return "codex"
 	}
-	a := usage.AgentOf(ua)
+	a := agentKept(usage.AgentOf(ua))
 	if a == "other" || usage.IsLibrary(a) {
 		// no User-Agent, a browser's naming no agent, or an HTTP
 		// library's: the key's name, the app's or the page's
@@ -989,7 +990,10 @@ func (s *Server) record(c Call) {
 	// Whole bodies belong only to the export, never to the Recent-calls ring.
 	// This is a copy: the serving call still needs them for withBodies.
 	c.wholeIn, c.wholeOut = nil, nil
+	c.Agent, c.Model = agentKept(c.Agent), budget.Name(c.Model)
 	c.Canceled = usage.CanceledBy(c.Status, c.Error)
+	// "no such model" says back whatever name was asked for
+	c.Error, c.Fallback = budget.Cut(c.Error, callErrorMost), budget.Cut(c.Fallback, callErrorMost)
 	if c.wire != nil {
 		c.Archive = c.wire.name
 		archive(c)
@@ -1053,10 +1057,23 @@ func failedCallLine(c Call, now time.Time) (string, bool) {
 		failedLog.last[key] = seen
 		return "", false
 	}
-	if len(failedLog.last) >= 256 {
+	if len(failedLog.last) >= failedLogMost {
 		for k, v := range failedLog.last {
 			if now.Sub(v.at) >= v.every {
 				delete(failedLog.last, k)
+			}
+		}
+		// none old enough: a client asking for a new model each time. Half
+		// go, and at worst are logged once more: what waits a minute first,
+		// a refusal, which waits an hour, only when that isn't enough
+		for _, most := range []time.Duration{failedLogEvery, refusedLogEvery} {
+			for k, v := range failedLog.last {
+				if len(failedLog.last) <= failedLogMost/2 {
+					break
+				}
+				if v.every <= most {
+					delete(failedLog.last, k)
+				}
 			}
 		}
 	}
@@ -1076,6 +1093,9 @@ func failedCallLine(c Call, now time.Time) (string, bool) {
 const (
 	failedLogEvery  = time.Minute
 	refusedLogEvery = time.Hour
+
+	// failedLogMost is how many failures are remembered as logged
+	failedLogMost = 256
 )
 
 type failedSeen struct {
@@ -2034,7 +2054,8 @@ var codexResetsAsked = struct {
 // (#3850, prgrmrwy). A reset can't be undone, so beyond what
 // quotaCardsRefresh asks it takes a gateway key, from this computer too,
 // never one that is read-only (readOnlyGuard refuses that before here)
-// nor one held to a budget, models or accounts: a browser page or an app the gateway lets in on loopback
+// nor one held to a budget, models or accounts, nor a short-lived one: a
+// browser page or an app the gateway lets in on loopback
 // without a key (Origin null, an app's scheme, a *.localhost page) is
 // refused, as is a request with no key at all. The account is named
 // (?user=), never "whichever is signed in", which a caller elsewhere
@@ -2051,8 +2072,8 @@ func (s *Server) codexReset(w http.ResponseWriter, r *http.Request) {
 	}
 	// a key held to a budget, models or accounts is someone else's to
 	// use: told some cards (#2216) or none, it spends no reset of the
-	// owner's
-	if refuseHeld(w, r, "this gateway key is held to a budget, models or accounts, so it uses none of this magpie's Codex resets: use a key with full access") {
+	// owner's. Nor does a short-lived one, an agent's or a CI job's
+	if refuseLent(w, r, "uses none of this magpie's Codex resets") {
 		return
 	}
 	q := r.URL.Query()
@@ -2810,21 +2831,38 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request) {
 			// another magpie's magpie_prefers
 			var membersOf func(string) []provider.Member
 			var memberHasPDF func(id, model string) bool
+			var memberHasOffice func(id, model string) bool
 			if magpie {
 				find := provider.FoundOnce(provider.GroupFinder())
 				membersOf = func(id string) []provider.Member { _, ms, _ := find(id); return ms }
 				var pdfModels map[[2]string]bool
-				memberHasPDF = func(id, model string) bool {
-					if pdfModels == nil {
-						served := provider.Served()
-						pdfModels = make(map[[2]string]bool, len(served))
-						for _, se := range served {
-							if se.Group == "" && se.Provider != nil && slices.Contains(se.Inputs, "pdf") {
-								pdfModels[[2]string{se.Provider.ID, se.Model}] = true
-							}
+				var officeModels map[[2]string]bool
+				loadMemberInputs := func() {
+					if pdfModels != nil {
+						return
+					}
+					served := provider.Served()
+					pdfModels = make(map[[2]string]bool, len(served))
+					officeModels = make(map[[2]string]bool, len(served))
+					for _, se := range served {
+						if se.Group != "" || se.Provider == nil {
+							continue
+						}
+						if slices.Contains(se.Inputs, "pdf") {
+							pdfModels[[2]string{se.Provider.ID, se.Model}] = true
+						}
+						if slices.Contains(se.Inputs, "office") {
+							officeModels[[2]string{se.Provider.ID, se.Model}] = true
 						}
 					}
+				}
+				memberHasPDF = func(id, model string) bool {
+					loadMemberInputs()
 					return pdfModels[[2]string{id, model}]
+				}
+				memberHasOffice = func(id, model string) bool {
+					loadMemberInputs()
+					return officeModels[[2]string{id, model}]
 				}
 			}
 			// each model by its bare id as well, after the provider/model ids,
@@ -2942,6 +2980,9 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request) {
 					// upstreams (#934)
 					if entryChatPDF(e, membersOf, memberHasPDF) {
 						m["magpie_chat_pdf"] = true
+					}
+					if entryChatOffice(e, membersOf, memberHasOffice) {
+						m["magpie_chat_office"] = true
 					}
 				}
 				// for DeepSeek Harness: the same name as its name. Its
@@ -3639,7 +3680,7 @@ func (s *Server) handle(from provider.Protocol) http.HandlerFunc {
 			}
 			// Claude Code's own, from another magpie too
 			seen.Set("User-Agent", agentUA(r.Context(), r.Header))
-			provider.SawClient(provider.ClientClaudeCode, seen, nil)
+			noteClient(r.Context(), provider.ClientClaudeCode, seen, nil)
 		}
 		// Codex with magpie as its provider asks for a thread's title
 		// here (#743)
@@ -3942,7 +3983,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	case "vision":
 		call.For = describedFor(r.Context())
 	}
-	usage.Saw(agent)
+	sawAgent(agent)
 	finishCapture := func() {
 		call.ResponseBody = capture.body.text()
 		call.ResponseTruncated = capture.body.truncated
@@ -9494,6 +9535,11 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 		chatHasInlinePDF(body) {
 		relay, ownAPI = false, true
 	}
+	if relay && from == provider.Chat && translatedFromRemoteMagpie(r) &&
+		!(chatOfficeOn(p, provider.Chat, model) && takesOffice(p.ID, model)) &&
+		chatHasInlineOffice(body) {
+		relay, ownAPI = false, true
+	}
 	// Codex's compaction trigger, or a compaction sealed where native
 	// compaction is on, goes as it came: a translation would leave it out
 	// (#1099)
@@ -10215,7 +10261,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 					meta = v
 				}
 			}
-			provider.SawClient(provider.ClientCodex, seen, meta)
+			noteClient(ctx, provider.ClientCodex, seen, meta)
 		}
 	}
 	if p.IsRemoteMagpie() && codexTurnHeaders(in) {
@@ -10549,6 +10595,16 @@ func countsTokens(path string) bool {
 // (claude-cli/2.1.0 (external, cli)).
 func fromClaudeCode(in http.Header) bool {
 	return claudeCodeUA(in.Get("User-Agent"))
+}
+
+// noteClient keeps what client sent, for a test asked as it
+// (provider.SawClient). What came on a key given to someone else is kept
+// only while the owner's own client has not been seen: the owner's tests
+// don't go out as that person's.
+func noteClient(ctx context.Context, client string, seen http.Header, meta []byte) {
+	if ownersClient(access.Caller(ctx)) || !provider.ClientSeen(client) {
+		provider.SawClient(client, seen, meta)
+	}
 }
 
 // claudeCodeUA is Claude Code's User-Agent.
@@ -14425,11 +14481,11 @@ var cacheControlField = []byte("cache_control")
 // parse of the same body.
 func parseTranslated(p provider.Provider, from, to provider.Protocol, body []byte, advised bool) (*Request, error) {
 	if from == provider.Responses && oneCallARound(p) {
-		// the searches magpie ran for agy-cli's model are left out: put
-		// back as a call and its result (searchRoundsBack), a result
-		// last in the history was read as the answer to a call agy-cli
+		// the searches magpie ran for agy-cli/agy-tui's model are left out:
+		// put back as a call and its result (searchRoundsBack), a result
+		// last in the history was read as the answer to a call the plugin
 		// holds live, and no call of its has a ws_… id, so the next turn
-		// was refused 409 (#7264)
+		// was refused 409 (#7264, #11256)
 		body = withoutSearchCalls(body)
 	}
 	keepServer := from == provider.Anthropic && isDeepSeekOwnAnthropic(p, to)
@@ -15099,6 +15155,11 @@ func buildFor(p provider.Provider, proto provider.Protocol, r *Request, model st
 		c.pdfOn = true
 		r = &c
 	}
+	if chatOfficeOn(p, proto, model) && anyPart(r, isOffice) && takesOffice(p.ID, model) {
+		c := *r
+		c.officeOn = true
+		r = &c
+	}
 	if proto == provider.Anthropic && !r.serverBlocks && isDeepSeekOwnAnthropic(p, proto) && anyPart(r, isServerBlock) {
 		c := *r
 		c.serverBlocks = true
@@ -15426,6 +15487,9 @@ func validateModel(model string) (string, error) {
 	model = strings.TrimSpace(model)
 	if model == "" {
 		return "", errors.New("invalid request: model must be a nonempty string")
+	}
+	if len(model) > budget.NameMost {
+		return "", fmt.Errorf("invalid request: a model's name has at most %d bytes, this one %d", budget.NameMost, len(model))
 	}
 	if p, m, ok := strings.Cut(model, "/"); ok && (p == "" || m == "") {
 		return "", errors.New("invalid request: expected provider/model with both parts nonempty")
