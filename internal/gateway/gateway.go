@@ -4807,6 +4807,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	if from == provider.Responses {
 		if cp, ok := checkpointOf(body); ok {
 			checkpoint = &cp
+			hideName(r.Context(), cp.Who)
 			kept, keptPl, left := checkpointReaders(cands, pl, cp)
 			if !left && compactionAside(call.Kind, asked) {
 				// a call beside the conversation (an approval's review, a
@@ -5048,6 +5049,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			t.Done, t.Status, t.Error, t.Millis = true, call.Status, call.Error, time.Since(start).Milliseconds()
 		})
 		call.Route = rt.ID
+		hideName(r.Context(), aff.Last)
 		writeError(w, from, 400, goneError(g.Name, aff))
 		turnedAway()
 		return
@@ -11825,9 +11827,10 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		if !sse {
 			res.Body = io.NopCloser(gb)
 		} else {
-			message, status, err := gatherMessages(gb)
+			held := heldWhole(gb)
+			message, status, err := gatherMessages(held)
 			if err != nil {
-				msg := nameOnce(p, err.Error())
+				msg := nameOnce(p, held.told(err).Error())
 				if r.Context().Err() != nil {
 					status = 499
 				}
@@ -11877,7 +11880,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	rd, sse := eventStream(res)
 	client := w
 	if gather != nil {
-		w = gather
+		w, rd = gather, heldWhole(rd)
 	}
 	h := w.Header()
 	for _, k := range []string{"Content-Type", "Request-Id", "X-Request-Id"} {
@@ -11885,6 +11888,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			h.Set(k, v)
 		}
 	}
+	notAPage(h)
 	if sse {
 		h.Set("Cache-Control", "no-cache")
 		h.Set("X-Accel-Buffering", "no")
@@ -12282,6 +12286,20 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			break
 		}
 	}
+	if !sse && rerr == errWholeTooLong {
+		// half a JSON body is no reply: none of it goes on
+		msg := cutMidReply(p.Name, rerr)
+		if gather != nil {
+			return writeError(client, proto, http.StatusBadGateway, msg), msg, true
+		}
+		if hw := holdOf(w); hw != nil && hw.failWhole(proto, msg) {
+			return http.StatusBadGateway, msg, true
+		}
+		if wholeHold {
+			return writeError(w, proto, http.StatusBadGateway, msg), msg, true
+		}
+		return res.StatusCode, msg, true
+	}
 	// what's held at the end goes through the filters after the one
 	// that held it
 	sign := func(b []byte) []byte {
@@ -12635,6 +12653,9 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 // (every stream on an HTTP/2 connection that dropped ends so) was taken by
 // dsh's pi-ai for an error it doesn't retry, and the turn failed (#470).
 func cutMidReply(name string, err error) string {
+	if pastHolding(err) {
+		return name + ": " + err.Error()
+	}
 	return name + ": connection lost mid-reply (" + err.Error() + ")"
 }
 
@@ -12727,7 +12748,7 @@ func eventStream(res *http.Response) (io.Reader, bool) {
 		res.Header.Set("Content-Type", "text/event-stream")
 		return bareErrors(br), true
 	}
-	return br, false
+	return heldWhole(br), false
 }
 
 // apiRefused is the unfit mark of an API a provider refused whatever the
@@ -14551,7 +14572,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 		}
 		return writeVendorErrorFrom(w, from, actual, p, res, msg, b), msg
 	}
-	dec := carryReasoning(decoderFor(p, actual, request.Tools), from, actual, sealerIn(r.Context(), p))
+	dec := new(replyKept).of(carryReasoning(decoderFor(p, actual, request.Tools), from, actual, sealerIn(r.Context(), p)))
 	rd, sse := eventStream(res)
 	if !sse {
 		// the provider ignored stream:true; read the whole reply as one
@@ -16604,6 +16625,7 @@ func failTo(w http.ResponseWriter, a *keptAlive, proto provider.Protocol, status
 func streamError(w http.ResponseWriter, proto provider.Protocol, model string, status int, msg string) {
 	sw := newSSEWriter(w)
 	sw.begun = true
+	msg = namesUntold(w).text(msg)
 	text := saysPassing(status, saysBusy(status, msg))
 	ev := Event{Kind: KError, Text: text, Status: status}
 	overflow := tooLong(status, msg)

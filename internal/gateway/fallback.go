@@ -3495,7 +3495,7 @@ var transportWords = lazyre.New(`(?i)dial (tcp|udp)|connectex|wsarecv|wsasend|i/
 // broke off or said nothing.
 func transportFailed(body []byte) bool {
 	return transportWords.Match(body) || bytes.Contains(body, []byte(errEndedShort.Error())) ||
-		bodyHas(body, didNotStream) || magpieSaid(string(body))
+		bodyHas(body, didNotStream) || bodyHas(body, tooLongToHold) || magpieSaid(string(body))
 }
 
 // noteHeld keeps n as the most prompt tokens the provider's model has
@@ -3691,6 +3691,12 @@ func passing(status int, header http.Header, body []byte, again int) (time.Durat
 			// terms comes as the sign-in's 502, and was asked again as a
 			// busy one, 15 trades a request from an account GitHub had
 			// just turned away for its use (yidasanqian on X)
+			return 0, false
+		}
+		if bodyHas(body, tooLongToHold) {
+			// a reply given up on for its length is as long the next time:
+			// each ask read, and may have paid for, all of it again. A
+			// group's next member still is asked
 			return 0, false
 		}
 		if bodyHas(body, didNotStream) || bodyHas(body, cutVoidWords) {
@@ -4229,6 +4235,10 @@ type holdWriter struct {
 	// the rest, the rate hold and the retired model are read from
 	retold []retelling
 }
+
+// under is the writer beneath, for what is to be found there (namesUntold).
+// It is no Unwrap: what is held here is not to be written past.
+func (h *holdWriter) under() http.ResponseWriter { return h.w }
 
 // onceKept has f called once the reply is the agent's for good: some of it
 // has gone through, and none of it is still read for a refusal to hand to
