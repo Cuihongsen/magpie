@@ -7764,6 +7764,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			i--
 			continue
 		}
+		if !hw.passing && cutAskedLower(r.Context()) && hw.failed() && bodyHas(hw.errBody(), cutVoidWords) {
+			// the caller asks it again with less reasoning: nobody else is
+			// asked it at the level that just spent the whole limit (#11807)
+			cands, strictLeft, last = cands[:i+1], nil, true
+		}
 		if roomFor != c.who()+"|"+c.model && !hw.passing && (hw.code() == 400 || hw.code() == 422) {
 			// the window holds the prompt but not the reply asked for with
 			// it: DeepSeek counts max_tokens in its 1M window, and a client
@@ -9915,7 +9920,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 	// tool schemas whose $refs loop where Vertex AI turns the request
 	// away, broken (ref_loops.go, #9463)
 	body = googleToolRefLoops(to, body)
-	body = geminiTypes(body, copilotGemini(p, body))
+	body = geminiTypes(body, copilotGemini(p, body) || poeGemini(p, to))
 	body = kimiLockedSampling(p, to, body)
 	body = clinePin(p, to, body)
 	// the upstream provider the user picked for the model at OpenRouter
@@ -10861,7 +10866,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		// vendor's (Muse Spark's "rs_…:rs_…"), to an upstream that checks
 		// them (echo_ts)
 		if validatesItemIDs(p) || !s.fits(p.ID, itemIDsRefused(model), proto) {
-			body = plainItemIDs(boundCallIDs(body))
+			body = checkedIDs(proto, body)
 		}
 		// xAI's API turns away a tool_choice with no tools beside it ("A
 		// tool_choice was set on the request but no tools were specified"),
@@ -11134,6 +11139,12 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	if !s.fits(p.ID, historyToolsRefused, proto) {
 		body, _, _ = withHistoryTools(proto, body)
 	}
+	// a call's id bound, to an upstream that asks OpenAI on Responses
+	// itself and passed the refusal of a long one back before (checkedIDs);
+	// one asked on Responses has had its ids above
+	if proto != provider.Responses && !s.fits(p.ID, itemIDsRefused(model), proto) {
+		body = checkedIDs(proto, body)
+	}
 	// structured output an upstream turned away before (#2126): a schema
 	// as any JSON object, or the format told in the system prompt alone
 	if !s.fits(p.ID, formatRefused(model), proto) {
@@ -11383,6 +11394,25 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			}
 		}
 	}
+	// a call's id too long for the Responses API a relay makes of this
+	// Messages request (AllenLiu, checkedIDs): asked once more with ids it
+	// takes, and so from then on. The loop below has it for the other APIs
+	if proto == provider.Anthropic && badRequest(res.StatusCode) {
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+		res.Body.Close()
+		res.Body = io.NopCloser(bytes.NewReader(b))
+		if itemIDRefusal(b) {
+			if nb := checkedIDs(proto, body); !bytes.Equal(nb, body) {
+				body = nb
+				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
+					return writeForwardDone(w, proto, p, err)
+				}
+				if res.StatusCode < 400 {
+					s.markUnfit(p.ID, itemIDsRefused(model), proto)
+				}
+			}
+		}
+	}
 	// a vendor that turns away the fields it doesn't know (Mistral's
 	// extra_forbidden for OpenCode's store, #393) is asked again without
 	// the optional ones it named, and not sent them again once that works
@@ -11590,12 +11620,13 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				continue
 			}
 		}
-		if len(fs) == 0 && len(ms) == 0 && proto == provider.Responses && itemIDRefusal(b) {
+		if len(fs) == 0 && len(ms) == 0 && itemIDRefusal(b) {
 			// and an input item's id with a character OpenAI's don't
 			// have, which a relay in front of OpenAI turns away as it
-			// does (echo_ts): asked once more with ids it takes, and so
-			// from then on
-			if nb := plainItemIDs(boundCallIDs(body)); !bytes.Equal(nb, body) {
+			// does (echo_ts), or a call's id too long for the Responses
+			// API it makes of this one (AllenLiu, checkedIDs): asked once
+			// more with ids it takes, and so from then on
+			if nb := checkedIDs(proto, body); !bytes.Equal(nb, body) {
 				refused = append(refused, itemIDsRefused(model))
 				body = nb
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
@@ -11913,12 +11944,14 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// response.completed (unended.go), first, so that the stages after it
 	// see a reply like any other. ChatGPT's own always ends them
 	var ends *unendedTidy
+	// the calls and items the stages below keep something of
+	places := &relayPlaces{}
 	if proto == provider.Responses && sse && !chatGPTAccount(p) {
-		ends = &unendedTidy{}
+		ends = &unendedTidy{places: places}
 	}
 	var tidy *chatTidy
 	if proto == provider.Chat && sse {
-		tidy = &chatTidy{object: p.Account != nil && p.Account.Agent == "copilot"}
+		tidy = &chatTidy{object: p.Account != nil && p.Account.Agent == "copilot", places: places}
 	}
 	// calls a model wrote into its text are made calls (textcalls.go)
 	var written interface {
@@ -11935,7 +11968,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		written = &responsesTextCalls{names: names, sse: sse, seq: -1}
 	} else if names := geminiToolNames(body); proto == provider.Gemini && names != nil {
 		// a Gemini reply, streamed or whole (textcalls_relay.go)
-		written = &geminiTextCalls{names: names, sse: sse}
+		written = &geminiTextCalls{names: names, sse: sse, places: places}
 	}
 	// a reply that came whole: JSON, or one under text/plain or no type
 	// that eventStream found isn't a stream
@@ -11961,7 +11994,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	}
 	var spaces *nsTidy
 	if named != nil || renamed != nil {
-		spaces = &nsTidy{named: named, back: renamed, sse: sse}
+		spaces = &nsTidy{named: named, back: renamed, sse: sse, places: places}
 	}
 	// a reasoning item another vendor wrote with its text in it, in a reply
 	// relayed as it came, made into one magpie could have (#2855): the
@@ -11975,14 +12008,14 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// (grok_integral.go, #1431, #3152: Grok's models and muse-spark alike)
 	var ints *intTidy
 	if proto == provider.Responses || proto == provider.Chat || proto == provider.Anthropic {
-		ints = &intTidy{proto: proto, sse: sse}
+		ints = &intTidy{proto: proto, sse: sse, places: places}
 	}
 	// a glm-5.3-flash* replica's CR stitched into a call's argument
 	// fragments goes (tool_args_cr.go, #4256); any other model's reply
 	// goes as it came
 	var crArgs *crTidy
 	if (proto == provider.Responses || proto == provider.Chat || proto == provider.Anthropic) && (glmFlash(model) || glmFlash(upstream)) {
-		crArgs = &crTidy{proto: proto, sse: sse}
+		crArgs = &crTidy{proto: proto, sse: sse, places: places}
 	}
 	// a Gemini model's objects of any fields, asked for as JSON text, read
 	// back in its calls (gemini_free_objects.go, #7363); after crArgs,
@@ -11990,7 +12023,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	var free *freeTidy
 	if (proto == provider.Responses || proto == provider.Chat || proto == provider.Anthropic) && (geminiNamed(model) || geminiNamed(upstream)) {
 		if tools := freeObjectPathsOf(body); len(tools) > 0 {
-			free = &freeTidy{proto: proto, sse: sse, tools: tools}
+			free = &freeTidy{proto: proto, sse: sse, tools: tools, places: places}
 		}
 	}
 	// a message the upstream gave no phase gets one, as OpenAI's own
@@ -11999,13 +12032,13 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// goes last, as it holds events back
 	var phases *phaseTidy
 	if proto == provider.Responses {
-		phases = &phaseTidy{sse: sse}
+		phases = &phaseTidy{sse: sse, places: places}
 	}
 	// each item keeps the id it was added with (itemids.go): Copilot gives
 	// it another in every event
 	var ids *idTidy
 	if proto == provider.Responses && sse {
-		ids = &idTidy{}
+		ids = &idTidy{places: places}
 	}
 	// a thinking block with no signature, which a Messages client may read
 	// as required (Grok Build), gets an empty one, as Anthropic's own
@@ -12018,7 +12051,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// Code's Set of the session keeps both (#4910, tool_use_ids.go)
 	var toolIDs *toolUseIDs
 	if proto == provider.Anthropic {
-		toolIDs = &toolUseIDs{client: toolSeen, sse: sse}
+		toolIDs = &toolUseIDs{client: toolSeen, sse: sse, places: places}
 	}
 	// anything the backend says outside the Responses event enum (the
 	// account's codex.* events, response.metadata, keepalive), which only
@@ -12286,6 +12319,10 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		}
 		if err != nil {
 			rerr = err
+			break
+		}
+		if sse && places.over {
+			rerr = errPlacesTooMany()
 			break
 		}
 	}
@@ -13196,7 +13233,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			// been tried with it
 			body = withoutLoneToolChoice(body)
 		}
-		if to == provider.Responses && (validatesItemIDs(p) || !s.fits(p.ID, itemIDsRefused(model), to)) {
+		if to == provider.Responses && validatesItemIDs(p) || !s.fits(p.ID, itemIDsRefused(model), to) {
 			// and the input items' ids go as an upstream that checks them
 			// takes them, as a relayed one's do: the built request replays
 			// upstream-minted ids, including Copilot's 420-character seals
@@ -13205,7 +13242,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			// A call and its result are bounded alike only for known or
 			// learned validators; other Responses upstreams may carry
 			// opaque state in long call_ids, which must go back unchanged.
-			body = plainItemIDs(boundCallIDs(body))
+			body = checkedIDs(to, body)
 		}
 		if to == provider.Chat && req.WebSearch && (p.IsRemoteMagpie() || chatPluginSearches(p)) {
 			// the other magpie, or a chat plugin whose upstream searches, searches for it
@@ -13475,13 +13512,13 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 				continue
 			}
 		}
-		if to == provider.Responses && badRequest(res.StatusCode) && itemIDRefusal(b) {
+		if badRequest(res.StatusCode) && itemIDRefusal(b) {
 			// an input item's id or call_id turned away for its characters or
 			// length by an unknown validator (a relay in front of OpenAI,
 			// #5812): asked again with ids it takes, and so from then on —
 			// the build above reads the refusal. With no id left to change,
 			// the refusal is returned.
-			if nb := plainItemIDs(boundCallIDs(body)); !bytes.Equal(nb, body) {
+			if nb := checkedIDs(to, body); !bytes.Equal(nb, body) {
 				s.markUnfit(p.ID, itemIDsRefused(model), to)
 				continue
 			}
