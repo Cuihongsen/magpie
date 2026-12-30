@@ -1607,6 +1607,13 @@ cause:
     and pushed it as 49f49c41c. Neither said it was on it. The review's
     copy was dropped. File the red (or comment on its issue) before the
     first edit, and `git fetch` before a long run as well as after.
+  - 12-30: again. TestCarries/tcp went red on ubuntu CI at c5a2a56337.
+    The review's loop found the cause (a packet counted after its
+    Write), but filed #11959 only after a pause put in by hand had
+    proved it. That was already an edit. Another session pushed the same
+    fix as dd5bc5a6e0 with no issue, minutes before. A fetch before the
+    commit caught it, and #11959 was closed on it. The issue goes in
+    first, with the CI output alone; the cause can be added to it later.
 - 10-12/10-13: #1794 got four "seen again" comments before anyone took
   it (fixed in 6ae6b3402), and #1543 was seen three times with no owner
   (097479dab). A comment that a red came back is not work on it: take it
@@ -2401,6 +2408,11 @@ each one.
   TestCodexSocketThinkingIsNotDead at 200ms. That one went red on macOS
   CI at f6b8c4b240 until bffa0e1308. When a timing bound is widened,
   grep the other tests that use the same fake for that bound.
+  On 12-30 885ede2bd4 stopped a sync from writing over the settings a
+  user had set on a model in Alma, and named neither #11168 nor
+  CodeArts: the same loss in codearts.json, open since 12-22 with two
+  contributors' patches on it. Before fixing what a sync writes over in
+  one agent's file, search the issues for the other agents it writes.
 - **A change re-derives everything built on what it changes** (10-05,
   10-06, 10-07). On 10-07: click-scroll red since 5d871723, four GUI tests
   left red by page-only test runs, and ee2588c2's test race (3e38bd76).
@@ -2497,6 +2509,16 @@ each one.
 - **A large commit has a body with what was run** (10-08, 10-12, 10-13).
   ea3d480ed and 1cd814004 (community, no record); 3ccbe6bc1's "push notes"
   hid two red GUI tests (2dcc51417, ba0712888).
+  - 12-30: 608cb77dcc added Dynamic routing (36 files, +4324) with a
+    body of feature bullets and no record of a run. The next push
+    cancelled its own CI run, and it went out in v0.1.8066. It added
+    `dynamic` to GROUP_ROUTE_OPTS, a list two tests hold copies of.
+    The first run to cover it (bb9b333216) was red in
+    site/groups.test.mjs, so a shared Dynamic group's page said
+    "Another way" (#11961, d8dc40ff92). routing-group-strategy, a GUI
+    file CI never runs, was red in 14 of 18 cases (#11962). A value
+    added to a list the app shows: grep the tests and site/ for the
+    list's last entry, and run each file that has it.
 - **What the daily logs taught, kept short.** From 10-08 to 11-15 this
   section kept a log of each day's misses and wins. The rules above
   hold most of it; what they don't say is below, one line each, with
