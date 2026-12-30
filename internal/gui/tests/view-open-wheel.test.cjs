@@ -22,6 +22,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { openPage } = require("./reader.cjs");
 
 const assets = process.env.MAGPIE_OPEN_WHEEL_ASSETS || path.resolve(__dirname, "../assets");
 const now = new Date();
@@ -53,7 +54,7 @@ function server(lang, gate) {
       if (url.searchParams.get("wait")) {
         await new Promise((ok) => setTimeout(ok, 700));
         const k = gate.traceSeq = (gate.traceSeq || 1) + 1;
-        if (k > 8) return route.fulfill({ json: { mine: true, now: new Date().toISOString(), seq: 8, routes: [] } });
+        if (k > 8) return new Promise(() => {});
         const r = { ...routes[0], id: 100 + k, seq: 100 + k, time: new Date().toISOString() };
         return route.fulfill({ json: { mine: true, now: new Date().toISOString(), seq: k, totals: { requests: routes.length + k, rerouted: 0, errors: 0 }, routes: [r] } });
       }
@@ -96,13 +97,8 @@ const DEAF = `addEventListener("wheel", (e) => e.stopImmediatePropagation(), { c
 const UPS = `{
   const d = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
   window.ups = [];
-  window.upWrites = [];
   Object.defineProperty(Element.prototype, "scrollTop", { get: d.get, configurable: true, set(y) {
-    if (this.classList?.contains("view") && !this.hidden) {
-      const delta = d.get.call(this) - y;
-      window.ups.push(delta);
-      if (delta > 20) window.upWrites.push({ delta, stack: new Error().stack });
-    }
+    if (this.classList?.contains("view") && !this.hidden) window.ups.push(d.get.call(this) - y);
     d.set.call(this, y);
   } });
 }`;
@@ -110,28 +106,14 @@ const UPS = `{
 const HEARD = process.env.MAGPIE_OPEN_WHEEL_HEARD ? [process.env.MAGPIE_OPEN_WHEEL_HEARD] : ["late", "unheard"];
 const LANGS = ["en", "zh", "zh-TW", "ja", "de"];
 
-async function openView(page, name) {
-  const button = page.locator(`#nav button[data-view="${name}"]`);
-  if (await button.isVisible()) {
-    await button.click();
-    return;
-  }
-  await page.locator("#nav .nav-more").click();
-  await page.locator(`.nav-more-menu .pm-item[data-v="${name}"]`).click();
-}
-
 for (const engine of ["chromium", "webkit"]) {
   test(engine + ": a page scrolled as it opens keeps the reader's place when its data lands", { timeout: 900000 }, async (t) => {
     const browser = await (engine === "webkit" ? webkit : chromium).launch();
     t.after(() => browser.close());
     for (const heard of HEARD) for (const lang of LANGS) for (const width of [420, 1000]) for (const name of ["usage", "routing"]) for (const visit of ["opened", "opened again"]) {
-      await t.test(`${name}, ${visit}, wheels ${heard}, ${lang}, ${width}px`, async (scenario) => {
+      await t.test(`${name}, ${visit}, wheels ${heard}, ${lang}, ${width}px`, async (st) => {
         const ctx = await browser.newContext({ viewport: { width, height: 600 }, reducedMotion: "reduce" });
-        let release;
-        scenario.after(() => {
-          release?.();
-          return ctx.close();
-        });
+        st.after(() => ctx.close());
         const p = await ctx.newPage();
         p.setDefaultTimeout(8000);
         p.setDefaultNavigationTimeout(60000);
@@ -154,17 +136,18 @@ for (const engine of ["chromium", "webkit"]) {
           assert.equal(await p.evaluate(() => localStorage.getItem("magpie.unheardWheels")), "1", "wheels the page never heard are learned");
         }
         const view = p.locator("#view-" + name);
-        // opened again: what it drew the first time is there while it reads again
+        // At 420px Usage and Routing are in More (#8144).
+        // Opened again: what it drew the first time is there while it reads again
         if (visit === "opened again") {
-          await openView(p, name);
+          await openPage(p, name);
           await p.waitForTimeout(1000);
-          await openView(p, "agents");
+          await openPage(p, "agents");
           await p.waitForTimeout(300);
         }
+        let release;
         gate.wait = new Promise((ok) => { release = ok; });
         gate.on = true;
-        await openView(p, name);
-        await view.waitFor();
+        await openPage(p, name);
         await p.waitForTimeout(150);
         // every frame's place, and how far what was under the pointer the
         // frame before has moved on the screen since
@@ -184,23 +167,23 @@ for (const engine of ["chromium", "webkit"]) {
           requestAnimationFrame(tick);
         }, [x, y]);
         await p.mouse.move(x, y);
-        await p.evaluate(() => { window.ups = []; window.upWrites = []; });
+        await p.evaluate(() => { window.ups = []; });
         for (let i = 0; i < 30; i++) {
           await p.mouse.wheel(0, 30);
           await p.waitForTimeout(16);
           if (i === 6) { gate.on = false; release(); } // the data lands under the wheel
         }
         await p.waitForTimeout(1500);
-        const [tops, downs, ups, upWrites] = await p.evaluate(() => [window.tops, window.downs, window.ups, window.upWrites]);
+        const [tops, downs, ups] = await p.evaluate(() => [window.tops, window.downs, window.ups]);
         // back is the view going up with what was under the pointer going
         // down with it: not the browser's anchoring (the view up, what's on
         // screen still), nor a part above growing (what's on screen down,
         // the view where it was)
         const back = tops.findIndex((y, i) => i && y < tops[i - 1] - 1 && downs[i] > 1);
-        assert.equal(back, -1, `the view went back up under a wheel going down, ${tops[back - 1]} to ${tops[back]} (frame ${back}): ${tops.map(Math.round).join(" ")} ${JSON.stringify(upWrites.slice(-8))}`);
+        assert.equal(back, -1, `the view went back up under a wheel going down, ${tops[back - 1]} to ${tops[back]} (frame ${back}): ${tops.map(Math.round).join(" ")}`);
         // a step of the wheel put back (a redraw's few pixels kept in
         // place by the browser's anchoring are not one)
-        assert.deepEqual(ups.filter((by) => by > 20).map(Math.round), [], "nothing put the view back up under the wheel: " + JSON.stringify(upWrites.slice(-8)));
+        assert.deepEqual(ups.filter((by) => by > 20).map(Math.round), [], "nothing put the view back up under the wheel: " + tops.map(Math.round).join(" "));
         assert.ok(tops[tops.length - 1] > 100, "the wheel scrolled the page: " + tops.map(Math.round).join(" "));
         assert.deepEqual(errors, []);
       });

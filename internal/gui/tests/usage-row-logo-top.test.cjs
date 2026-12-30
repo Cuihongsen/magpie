@@ -47,18 +47,15 @@ function fixture(lang) {
 
 // the top of the logo's ink and of the name's ink in a row, in CSS px
 async function inkTops(page, row) {
+  // The year entry puts the last account just below the fold at 600px.
+  // The page puts back a scrollIntoView between taking the row's box
+  // and the screenshot, so that clip included the row above it.
   await reach(page, row);
-  const { rb, ib, nb, sb } = await row.evaluate((element) => {
-    const box = (node) => node.getBoundingClientRect().toJSON();
-    const text = document.createRange();
-    text.selectNodeContents(element.querySelector(".who .name"));
-    return {
-      rb: box(element),
-      ib: box(element.querySelector(":scope > .ic")),
-      nb: box(text),
-      sb: box(element.querySelector(".who .sub")),
-    };
-  });
+  await page.mouse.move(0, 0);
+  const rb = await row.boundingBox();
+  const ib = await row.locator(":scope > .ic").boundingBox();
+  const nb = await row.locator(".who .name").boundingBox();
+  const sb = await row.locator(".who .sub").boundingBox();
   const png = (await page.screenshot({ clip: rb })).toString("base64");
   const [logoY, nameY] = await page.evaluate(async ({ png, rb, parts }) => {
     const img = new Image();
@@ -72,9 +69,8 @@ async function inkTops(page, row) {
     const bg = [d[(2 * c.width + 2) * 4], d[(2 * c.width + 2) * 4 + 1], d[(2 * c.width + 2) * 4 + 2]];
     return parts.map((b) => {
       const x0 = Math.max(0, Math.round((b.x - rb.x) * k)), x1 = Math.min(c.width, Math.round((b.x + b.width - rb.x) * k));
-      const y0 = Math.max(0, Math.round((b.y - rb.y) * k));
       const y1 = Math.min(c.height, Math.round((b.y + b.height - rb.y) * k));
-      for (let y = y0; y < y1; y++) for (let xx = x0; xx < x1; xx++) {
+      for (let y = 0; y < y1; y++) for (let xx = x0; xx < x1; xx++) {
         const i = (y * c.width + xx) * 4;
         if (Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) > 120) return y / k;
       }
@@ -100,7 +96,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.goto("http://magpie.test/?view=usage");
         const rows = page.locator("#usageAgents .row.stat, #usageModels .row.stat, #usageAccounts .row.stat");
         await page.locator("#usageAccounts .row.stat").nth(1).waitFor();
-        await page.mouse.move(0, 0);
         await page.evaluate(() => Promise.all([...document.querySelectorAll(".row.stat > img.ic")].map((i) => i.decode().catch(() => {}))));
         const seen = [];
         for (let i = 0; i < await rows.count(); i++) {

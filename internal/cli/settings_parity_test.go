@@ -739,6 +739,7 @@ var notYet = map[string]string{
 	"GET /api/usage/mcp":                         U,  // usage.go: the Library MCP page's calls by server
 	"GET /api/usage/official":                    U,  // usage_official.go: what the period's calls would have cost at each model maker's own list price, beside what they cost at the prices in effect
 	"GET /api/usage/quotas/history/holds":        U,  // usage.go
+	"POST /api/usage/recap/video":                W,  // usage_video.go: the desktop player's own export
 	"GET /api/usage/recap":                       U,  // usage.go: the Overview's year in review
 	"GET /api/usage/requests":                    U,  // usage.go
 	"GET /api/usage/requests/content":            U,  // usage.go
