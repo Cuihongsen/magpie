@@ -30,7 +30,7 @@ func (g Group) MemberOn(id string, now time.Time) bool {
 }
 
 // routesAt is routes at now: a member outside its window is left out as
-// one switched off is.
+// one switched off or excluded is.
 func (g Group) routesAt(now time.Time) []string {
 	if g.Routing == Manual {
 		if p := g.Picked(); p != "" && g.MemberOn(p, now) {
@@ -39,7 +39,7 @@ func (g Group) routesAt(now time.Time) []string {
 		return nil
 	}
 	return slices.DeleteFunc(slices.Clone(g.Members), func(id string) bool {
-		return g.IsOff(id) || !g.MemberOn(id, now)
+		return g.IsOff(id) || g.IsExcluded(id) || !g.MemberOn(id, now)
 	})
 }
 
