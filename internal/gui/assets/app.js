@@ -14430,7 +14430,7 @@ function quotaText(w) {
   // started again at its reset since it was read: unknown, never "100% left"
   if (w.notReadSince) return t("Reset {when}, not read since", { when: resetClock(new Date(w.notReadSince)) });
   // a Text row's display is said in the reader's language (the image row's "Used up" and "Unknown", #6160)
-  if (quotaNoShare(w)) return t(w.display || "No allowance reported");
+  if (quotaNoShare(w)) return quotaWord(w.display || "No allowance reported");
   const used = to100(w.used);
   const n = quotaLeft ? 100 - used : used;
   const pct = t(quotaLeft ? "{n} left" : "{n} used", { n: (Number.isInteger(n) ? n : n.toFixed(1)) + "%" });
@@ -19721,7 +19721,7 @@ function renderSettings() {
     // settings state, took seconds with many providers (chen on Discord);
     // one that fails is put back by savePrefs
     paintTheme(themePicked = theme);
-    savePrefs({ ...keep, theme });
+    savePrefs({ ...keep, theme }, { theme });
   }));
   modDraw("drawLook", () => import("./appearance.js"), () => drawLook(s, keep));
   renderLangPick(s, keep);
@@ -21462,10 +21462,14 @@ function prefsKeep(s) {
 // savePrefs sends what the page was drawn with (prefsBase) and the choice
 // made on it. Saves go one after another, each with the choices before it:
 // two quick ones (a theme, then a language) undid each other. The page is
-// drawn again once the last is in.
-let prefsBase = {}, prefsQueue = Promise.resolve(), prefsQueued = 0;
-function savePrefs(body) {
-  const change = Object.fromEntries(Object.entries(body).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(prefsBase[k])));
+// drawn again once the last is in, but not for a theme alone (prefsDraw):
+// the page and its picker show it already, and drawing every page of
+// Settings again held up its fade. sure is a choice sent even if it is
+// what the page was drawn with.
+let prefsBase = {}, prefsQueue = Promise.resolve(), prefsQueued = 0, prefsDraw = false;
+function savePrefs(body, sure = {}) {
+  const change = { ...Object.fromEntries(Object.entries(body).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(prefsBase[k]))), ...sure };
+  if (Object.keys(change) + "" !== "theme") prefsDraw = true;
   prefsQueued++;
   // a save waiting its turn counts as under way
   prefsQueue = writingPrefs(prefsQueue.catch(() => {}).then(async () => {
@@ -21478,15 +21482,17 @@ function savePrefs(body) {
       if (state) state.settings = prefs;
       await wordsFor(prefs.lang); // a language just picked
     } catch (e) {
-      failed = true;
+      failed = prefsDraw = true;
       statusErr(e);
     }
     if (--prefsQueued) return;
     // what is saved, a choice that failed put back
     if (held) held.relayoutUntil = performance.now() + 250;
+    const draw = prefsDraw || prefs.theme !== themePicked, but = (s) => JSON.stringify({ ...s, theme: 0 });
     themePicked = null;
+    prefsDraw = false;
     const spoke = applyPrefs(prefs);
-    renderSettings();
+    if (draw || but(rowsOf) !== but(prefs)) renderSettings(); else rowsOf = prefs;
     if (spoke) { renderAgents(); providers = null; usage = null; }
     if (!failed) status(t("Saved"), "ok", 1500);
   }));
@@ -22068,7 +22074,7 @@ function syncURL() {
   if (view === "settings") q.set("tab", setShown); else q.delete("tab");
   q.delete("q"); // Plugins' q is looked for once (start.js)
   const s = q.size ? "?" + q : location.pathname;
-  if (s !== location.search) history.replaceState(null, "", s);
+  if (s !== location.search) history.replaceState(history.state, "", s); // webback.js's note of where the entry is stays
 }
 if (mode === "window") for (const b of $("#nav").querySelectorAll("button[data-view]")) {
   // beside the sidebar the selection goes as the finger comes down, as the

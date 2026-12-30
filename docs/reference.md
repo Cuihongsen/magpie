@@ -736,6 +736,14 @@ that a gateway key may not use, is refused with the models that may be used.
 fields, sent as they are: `{"aspect_ratio": "9:16"}` for a relay's model that
 takes no `size` (`magpie tool generate_video "a kite" --vendor-params
 '{"aspect_ratio": "9:16"}'`). No `size` is sent unless one is given.
+`generate_image` takes the same, for what its other arguments don't cover:
+`{"negative_prompt": "text", "seed": 42}`, or `{"output_format": "gif",
+"frame_count": 9}` for a model that draws GIFs. The images API
+(`/v1/images/generations`, `/v1/images/edits`) sends such fields on too. A
+GPT Image or DALL·E model gets only those OpenAI documents, a model on
+Alibaba Cloud's own API `negative_prompt`, `prompt_extend`, `seed` and
+`watermark`, one on OpenRouter those of its Image API; a ChatGPT account,
+Copilot, Grok, Gemini, ModelScope and a model that draws in chat get none.
 
 Magpie Image Recognition (*Library → MCP → Discover*, or
 `/mcp/magpie/vision` as an HTTP MCP server) has `read_video` beside
@@ -4898,13 +4906,23 @@ release with `gh release edit` while the release is among the newest 100
 (about a day of releases); the feed's ledger reads them every quarter
 hour. A release is never marked prerelease for this.
 
-From source:
+### From source
+
+With Go and git:
 
 ```sh
-go install github.com/yetone/magpie@latest
+git clone --depth 1 https://github.com/yetone/magpie
+cd magpie
+make install          # the desktop app, into $GOBIN or $(go env GOPATH)/bin
 ```
 
-or build locally:
+Without make, as on Windows, run `go install -tags production .` in the
+clone. `go install github.com/yetone/magpie@latest` doesn't work: Go installs
+no program by its address when its `go.mod` replaces modules, and magpie's
+replaces some with its own copies in `third_party/`. A build from source
+doesn't update itself: `git pull`, then install again.
+
+To build in the clone without installing:
 
 ```sh
 make build            # ./magpie with the desktop app (needs cgo + the platform webview)
