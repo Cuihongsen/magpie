@@ -6257,6 +6257,8 @@ Lody takes only HTTP on a loopback address (127.0.0.1, localhost or ::1), and on
 
 On macOS and Windows, Lody's bundle and installer claim `lody://` themselves, and magpie opens the link. On Linux, Lody's AppImage makes itself the default only for its own channel's scheme and leaves `lody://` to the desktop database, which nothing builds without update-desktop-database, so xdg-open and browsers turn the link away (“failed to open uri”). So on Linux magpie runs Lody with the link, as its desktop entry (`ai.lody.desktop`, or the Nightly or OSS one) says; a Lody already running takes the link and the second one quits. With no entry of Lody's, it hands the link to the system.
 
+On a server that has only the `lody` command and no desktop app, Add magpie runs Lody's own command, `lody agent-config import-magpie`, which adds magpie to that machine without a dialog. Lody has to be running there (`lody start`); if its command refuses, magpie shows the reason and the command, so you can run it yourself.
+
 ## Usage and keys
 
 The key in the link is Lody's own, so its requests are counted as Lody's in magpie's usage, apart from other agents.
@@ -12069,7 +12071,7 @@ throw Object.assign(new Error("Acme refused the sign-in; sign in again"), { sign
     display: "370 / 1000 credits",
     amount: 370, limit: 1000, unit: "credits", // its own count, when it counts amounts
     model: "opus",              // counts only models whose ids hold this word
-    models: [], notModels: [],  // or exactly these ids, or all but these
+    models: [], notModels: [],  // or exactly these ids, or all but these; with none of the three, a window counts every model but those marked free
     family: "Gemini", pool: "Gemini", // a model's family, and the group sharing its allowance: the card shows a pool's own windows (no model, no family) in place of its models'
     aside: false,               // true: using it up doesn't stop the account
     runsOutAt: "2026-10-05T00:00:00Z", runsOut: 120, // when the soonest credits left are lost, and how many
