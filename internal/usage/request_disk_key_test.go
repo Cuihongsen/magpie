@@ -19,10 +19,11 @@ import "testing"
 // with the level in their model are read again. The probes listed by
 // their blocks (12-26) marked a chunk in request_page.go, and moved what
 // only asks the rows out of it to request_query.go: a page's sums and
-// pairings no longer move the key.
+// pairings no longer move the key. What has no prompt cache (Uncached,
+// 01-01) moved it on purpose: the hit rate kept in the index counted it.
 // The fork's routing-group fields in the requests' rows (this fork,
-// 12-26) moved it once more: this key is over this fork's tree and salt.
-const rowSourceKey = "source 565fefe030a95e0bebd44517fd4f0038b932ee4ecf4b0093d6327a2f0694efad"
+// 12-26) are included on top: this key is over this fork's tree and salt.
+const rowSourceKey = "source 672d04c1c217cae5e84d990d1cf109aa48524f1ea433a09881ea0f3ae813929a"
 
 // When this is red, the change touched a file in rowSource's go:embed.
 // Move the change out of it if it can live elsewhere (log_index.go and
