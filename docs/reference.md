@@ -3480,7 +3480,22 @@ can't keep pace. Where a row has no meter to turn it off on (its usage can't be
 read, or a key's with Usage switched off), its usage cap's menu does. A cap and the pace can both be set on one
 window; whichever comes first holds. A magpie older than this one
 doesn't know the setting and drops it when it saves the provider, on
-every computer that syncs with it. A usage cap is still a stop on what
+every computer that syncs with it. The caps of an account, or of a key
+whose usage magpie reads, can stop chosen models only (Stops in the cap's
+and the meter's menu once a cap or the pace is set, or `magpie provider
+account-cap <id> <account> --models <a,b>`; `--models all` is every model
+again): a plan shared by a team can stop its dearest model at 80% of the
+week while the others go on. It is one list for all of the account's caps,
+its windows' own, amounts and pace too. A request for a model on it is
+moved or refused as at any cap; the others go on as if there were no cap,
+until the vendor's own limit. What isn't a cap holds every model still: a
+window used up, a rest, a spend cap or budget, extra usage kept off and a
+cap on Claude's Usage credits window. A model counts at any effort or
+context size. An account whose caps stop some models only isn't at its cap
+as a whole: the sign-in Codex, pi or Antigravity uses isn't switched away
+from it. The list is kept when the cap is lifted. A magpie older than this
+one stops every model at the cap, and drops the list when it saves the
+provider. A usage cap is still a stop on what
 magpie has read, not a guarantee: a turn already under way can take an
 account past it, so a 99% cap doesn't promise 1% is left.
 Claude is different: magpie never asks
@@ -3649,7 +3664,7 @@ It exposes:
 | `/v1/models`, `/v1beta/models` | the catalog            |
 | `/v1/codex/models`       | the catalog as Codex's `model_catalog_url` reads it ([Codex on another computer](#providers-and-the-gateway)) |
 | `/api/version`, `/api/tags`, `/api/show` | the catalog as an Ollama server lists it, for a client that takes a custom endpoint only as Ollama (below) |
-| `/mcp/magpie/hub` | MCP (Streamable HTTP): every MCP server in the Library, as one server, for any app, while *Library → MCP → MCP router* is on |
+| `/mcp/magpie/hub` | MCP (Streamable HTTP): every MCP server in the Library, as one server, for any app, while *Library → MCP → MCP router* is on. An app that takes MCP servers only as commands runs `magpie mcp hub` instead (command `magpie`, arguments `mcp`, `hub`): the same router over stdio |
 | `/mcp/magpie/hub/{agent}` | MCP (Streamable HTTP): the Library's MCP servers ticked for that agent, as one server, while *Library → MCP → MCP router* is on |
 | `/v1/magpie/native/{provider}/{path}` | a provider's own API, as it is (GET, POST, PUT, PATCH, DELETE; below) |
 
@@ -5708,6 +5723,7 @@ magpie settings get usageAlert
 magpie settings set noBird on   # checked and saved as the window saves it
 magpie settings set redactWords acme,globex
 magpie settings set maskingOff on   # masking off as a whole, your own words too; every choice under it is kept for when it is on
+magpie settings unmasked-projects add ~/code/site   # send this project's requests to every provider as written while masking is on; in doubt a request is masked (list, remove <folder>, --json)
 magpie settings reset theme     # back to its default
 magpie settings set dayStart 4   # a day starts at 4:00 (0 to 6): the Usage page and daily and monthly key caps cut days there; the Sessions page does not yet
 magpie settings set cardColumns 3   # the Usage page's allowance cards in 3 columns at every window width (1 to 4; 0 fits as many as there is room for)

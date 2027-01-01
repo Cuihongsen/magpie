@@ -219,6 +219,9 @@ type capHold struct {
 	// pace: held by the pace that window is kept to (provider.CapHold.Pace):
 	// cap is then the share of it free to use so far, back when more is
 	pace bool
+	// some: the cap stops chosen models only, the one asked among them
+	// (provider.CapHold.Some)
+	some bool
 }
 
 // capHoldOf is the hold h of the account a, its caps caps, puts on it:
@@ -228,7 +231,7 @@ type capHold struct {
 func capHoldOf(h *provider.CapHold, a *provider.Account, al provider.Allowance, caps provider.WindowCaps) *capHold {
 	id, plugin := strings.CutPrefix(a.UsageAgent(), "plugin:")
 	wallet := plugin && provider.WalletPastPlan(id)
-	out := &capHold{cap: h.Cap, used: h.Used, back: h.Back, noCredits: h.Credits, credits: h.Credits && a.Agent == "codex" && al.OnCredits(), extra: h.Credits && a.Agent == "claude", wallet: h.Credits && wallet, amount: h.Amount, count: h.Count, unit: h.Unit, window: h.Window, own: h.Own, pace: h.Pace}
+	out := &capHold{cap: h.Cap, used: h.Used, back: h.Back, noCredits: h.Credits, credits: h.Credits && a.Agent == "codex" && al.OnCredits(), extra: h.Credits && a.Agent == "claude", wallet: h.Credits && wallet, amount: h.Amount, count: h.Count, unit: h.Unit, window: h.Window, own: h.Own, pace: h.Pace, some: h.Some}
 	if !h.Credits && !h.Pace && !caps.Credits {
 		switch {
 		case a.Agent == "codex":
@@ -301,7 +304,7 @@ func keyCapHeld(p *provider.Provider, k provider.KeyAccount, model string, now t
 	if h == nil {
 		return nil
 	}
-	out := &capHold{cap: h.Cap, used: h.Used, back: h.Back, amount: h.Amount, count: h.Count, unit: h.Unit}
+	out := &capHold{cap: h.Cap, used: h.Used, back: h.Back, amount: h.Amount, count: h.Count, unit: h.Unit, some: h.Some}
 	if h.Pace {
 		// which window is told: nothing else says what it is ahead in
 		out.window, out.own, out.pace = h.Window, true, true
@@ -1439,7 +1442,7 @@ func capHeld(p, acct *provider.Provider, model string, now time.Time) *capHold {
 		return nil
 	}
 	a := acct.Account
-	caps := provider.HoldCaps(*p, a.Agent, a.User)
+	caps := p.CapsOn(provider.HoldCaps(*p, a.Agent, a.User), model)
 	if a.Agent == "codex" && freeOnChatGPT(model, a.Plan) {
 		// a call ChatGPT counts in no window spends nothing a usage cap
 		// keeps (#1593); credits set not to be spent still hold it at
@@ -1457,7 +1460,7 @@ func capHeld(p, acct *provider.Provider, model string, now time.Time) *capHold {
 			// what can't be told is not spent (plugins#349)
 			if why := carefulDoubt(a, al, known, m, caps, now); why != "" {
 				used, _ := al.For(m, now)
-				return &capHold{cap: capShare(caps), used: used, unread: why}
+				return &capHold{cap: capShare(caps), used: used, unread: why, some: caps.Some}
 			}
 		}
 		return nil
@@ -1599,12 +1602,18 @@ func heldReasons(ws []Weighed, now time.Time) ([]string, time.Time) {
 		if w.CapWindow != "" {
 			of = "its " + strconv.Quote(w.CapWindow) + " window"
 		}
-		s := fmt.Sprintf("%s (%s) is at %s%% of %s, past its %s%% cap", w.Name, w.shown(), capUsedText(w.Used, w.capShare()), of, capText)
+		// a cap that stops chosen models only is the model's: the
+		// account's others go on past it (provider/cap_models.go)
+		on := ""
+		if w.CapSome {
+			on = " on " + w.Model
+		}
+		s := fmt.Sprintf("%s (%s) is at %s%% of %s, past its %s%% cap%s", w.Name, w.shown(), capUsedText(w.Used, w.capShare()), of, capText, on)
 		if w.CapTurn > 0 && w.Used < w.capShare() {
-			s = fmt.Sprintf("%s (%s) is at %s%% of %s, and its next turn would take it past its %s%% cap: %s", w.Name, w.shown(), capUsedText(w.Used, w.capShare()), of, capText, capTurnWhy(w.CapTurn, w.CapAhead))
+			s = fmt.Sprintf("%s (%s) is at %s%% of %s, and its next turn would take it past its %s%% cap%s: %s", w.Name, w.shown(), capUsedText(w.Used, w.capShare()), of, capText, on, capTurnWhy(w.CapTurn, w.CapAhead))
 		}
 		if w.CapPace {
-			s = fmt.Sprintf("%s (%s) is at %s%% of %s and kept to its pace, with %s%% of it free to use so far", w.Name, w.shown(), capUsedText(w.Used, w.capShare()), of, capText)
+			s = fmt.Sprintf("%s (%s) is at %s%% of %s and kept to its pace%s, with %s%% of it free to use so far", w.Name, w.shown(), capUsedText(w.Used, w.capShare()), of, on, capText)
 		}
 		var spends string
 		if w.CapSpends != "" && !w.NoCredits && w.SpendCap == 0 && !w.Budget && w.Unread == "" {
@@ -1614,7 +1623,7 @@ func heldReasons(ws []Weighed, now time.Time) ([]string, time.Time) {
 			spends = fmt.Sprintf(". It is set to spend %s, which are spent only past 100%% of a window, so this cap holds it before any are", spendsText(w.CapSpends))
 		}
 		if w.CapAmount > 0 {
-			s = fmt.Sprintf("%s (%s) has used %s %s of a usage window, past its cap of %s", w.Name, w.shown(), amountText(w.CapCount), w.CapUnit, amountText(w.CapAmount))
+			s = fmt.Sprintf("%s (%s) has used %s %s of a usage window, past its cap of %s%s", w.Name, w.shown(), amountText(w.CapCount), w.CapUnit, amountText(w.CapAmount), on)
 		}
 		if w.SpendCap > 0 || w.BudgetTokens > 0 {
 			capText, spentText := usd(w.SpendCap), usd(w.Spent)
@@ -1652,6 +1661,9 @@ func heldReasons(ws []Weighed, now time.Time) ([]string, time.Time) {
 			if soonest.IsZero() || w.CapBack.Before(soonest) {
 				soonest = *w.CapBack
 			}
+		}
+		if w.CapSome {
+			s += " (the account's other models still go)"
 		}
 		held = append(held, s+spends)
 	}
@@ -1746,6 +1758,10 @@ func spendsText(spends string) string {
 // cap, or the meter of a window whose own cap holds it, by name when
 // one account is held (zwm_vincent on X, with a cap on each window).
 func capAdvice(ws []Weighed) string {
+	off := ""
+	if capSomeOnly(ws) {
+		off = ", or take the model off those the cap stops"
+	}
 	if w := capHeldOne(ws); w != nil && w.CapWindow != "" {
 		// the account by the name the reason gives it: one the user named
 		// isn't told by its sign-in here either
@@ -1755,15 +1771,30 @@ func capAdvice(ws []Weighed) string {
 		}
 		where, cmd := "Providers → the account's Usage cap", fmt.Sprintf("magpie provider account-cap %s %s <percent|off>", w.Provider, who)
 		if w.CapPace {
-			return fmt.Sprintf("turn off Keep pace on that window in magpie (Providers → the account's %s meter, or magpie provider account-cap %s %s --window %s no-pace)", strconv.Quote(w.CapWindow), w.Provider, who, shellWord(w.CapWindow))
+			return fmt.Sprintf("turn off Keep pace on that window in magpie (Providers → the account's %s meter, or magpie provider account-cap %s %s --window %s no-pace)", strconv.Quote(w.CapWindow), w.Provider, who, shellWord(w.CapWindow)) + off
 		}
 		if w.CapOwn {
 			where = fmt.Sprintf("Providers → the account's %s meter", strconv.Quote(w.CapWindow))
 			cmd = fmt.Sprintf("magpie provider account-cap %s %s --window %s <percent|none>", w.Provider, who, shellWord(w.CapWindow))
 		}
-		return fmt.Sprintf("raise or lift the cap in magpie (%s, or %s)", where, cmd)
+		return fmt.Sprintf("raise or lift the cap in magpie (%s, or %s)", where, cmd) + off
 	}
-	return "raise or lift the cap in magpie (Providers → the account's cap, or magpie provider account-cap)"
+	return "raise or lift the cap in magpie (Providers → the account's cap, or magpie provider account-cap)" + off
+}
+
+// capSomeOnly says whether every one of ws held is held at a cap that stops
+// chosen models only (Weighed.CapSome).
+func capSomeOnly(ws []Weighed) bool {
+	some := false
+	for _, w := range ws {
+		if w.Capped > 0 {
+			if !w.CapSome {
+				return false
+			}
+			some = true
+		}
+	}
+	return some
 }
 
 // heldAdvice is how to go on now past what heldBy says holds, by what
@@ -1953,7 +1984,7 @@ func barredOf(cs []candidate, q *provider.Provider, fallback bool, from provider
 			w.Used, w.NoCredits, w.ExtraUsage, w.Wallet, w.Unread, w.CapTurn, w.CapAhead = h.used, h.noCredits, h.extra, h.wallet, h.unread, h.turn, h.ahead
 			w.CreditsLeft = h.credits
 			w.CapAmount, w.CapCount, w.CapUnit = h.amount, h.count, h.unit
-			w.CapWindow, w.CapOwn, w.CapSpends, w.CapPace = h.window, h.own, h.spends, h.pace
+			w.CapWindow, w.CapOwn, w.CapSpends, w.CapPace, w.CapSome = h.window, h.own, h.spends, h.pace, h.some
 			if sp := h.spend; sp != nil {
 				w.SpendCap, w.Spent, w.SpendPeriod = sp.usd, sp.spent, sp.period
 				w.SpendAmount, w.SpendCur, w.SpendRate = sp.amount, sp.cur, sp.rate
@@ -4304,6 +4335,11 @@ type holdWriter struct {
 	// (onceKept)
 	kept []func()
 
+	// last is what to do once the vendor can't be asked again (onceLast),
+	// and asked that it was done: no try can follow the one under way
+	last  []func()
+	asked bool
+
 	// retold is how the vendor's error the try wrote is told to the
 	// agent (retell): the held bytes keep magpie's reading of it, which
 	// the rest, the rate hold and the retired model are read from
@@ -4322,6 +4358,23 @@ func (h *holdWriter) onceKept(f func()) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.kept = append(h.kept, f)
+}
+
+// onceLast has f called once nothing can ask a vendor again for this reply:
+// it is the agent's for good (onceKept), and no second try's stream can
+// follow what it has (lastAsked). What the request holds to be asked with
+// has no reader from there on. f runs after onceKept's, as they do.
+func (h *holdWriter) onceLast(f func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.last = append(h.last, f)
+}
+
+// lastAsked is whether the try under way is the request's last: a Chat
+// stream can be followed by another try's until it says a word (mayReloop,
+// letGoVoid), any other can't once some of it went through.
+func (h *holdWriter) lastAsked() bool {
+	return h.alive == nil || h.alive.proto != provider.Chat || h.loop != nil && h.loop.spoke
 }
 
 // onLoop sets what is told of a loop before it ends the reply (reask),
@@ -4433,11 +4486,17 @@ func (h *holdWriter) Write(b []byte) (int, error) {
 	if h.handedOver {
 		return 0, errHandedOver
 	}
-	if h.kept != nil && h.passing && (h.over == nil || h.over.spoke) {
+	if (h.kept != nil || h.last != nil) && h.passing && (h.over == nil || h.over.spoke) {
 		for _, f := range h.kept {
 			f()
 		}
 		h.kept = nil
+		if h.last != nil && h.lastAsked() {
+			for _, f := range h.last {
+				f()
+			}
+			h.last, h.asked = nil, true
+		}
 	}
 	if h.status == 0 {
 		h.writeHeader(http.StatusOK)

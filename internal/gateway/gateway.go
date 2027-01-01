@@ -755,6 +755,9 @@ type Server struct {
 	// videoHolds are the videos whose vendor asked to wait before their
 	// status is asked again (video_busy.go)
 	videoHolds videoHolds
+	// projects are the folders the conversations of this computer's own
+	// agents named, for the projects sent unmasked (project_mask.go)
+	projects projectMemory
 	// ending closes once the gateway stops serving, for a stream with no
 	// end of its own (routeEvents) to end before Shutdown, which would
 	// wait its whole drain for it (streamsEnding)
@@ -3451,7 +3454,8 @@ func (s *Server) countTokens(w http.ResponseWriter, r *http.Request) {
 	// and the one as written where generation sends that, masked only
 	// then (#3973)
 	_, ms, isGroup := provider.FindGroup(id)
-	if ms = openMembers(r, ms); !ok || !unredactedRoute(p, model, isGroup, ms) {
+	if ms = openMembers(r, ms); !ok || !unredactedRoute(p, model, isGroup, ms) &&
+		s.unmaskedProject(agentTurn(r), true, provider.Anthropic, body, p, model, isGroup, ms) == "" {
 		if fp, before := maskedBefore(r); before {
 			// masked by the magpie that passed it on (serve)
 			r = withMaskedAs(r, fp)
@@ -3911,7 +3915,7 @@ func estimate(req *Request) int {
 
 // serve routes one parsed-enough request to its provider.
 func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Protocol, body []byte) {
-	start := time.Now()
+	start, arrived := time.Now(), monoNow()
 	// the agent's request as it came, for the first serve alone: magpie's
 	// own asks in its name go as magpie makes them (plugin_as_sent.go)
 	r = takeAsSent(r)
@@ -3956,6 +3960,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	plain := body
 	var maskedHits maskHits
 	maskDone, sentWhole := false, false
+	project := "" // the listed one it goes unmasked for (unmaskedProject)
 	unmask := func() {}
 	askedFor := modelOf(body) // as it reaches serve, which an error in its stream names (keptAlive)
 	// the reply's model the one asked for when it went out under another
@@ -4425,7 +4430,17 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	// are, and an observer that wants the bodies is handed a copy masked
 	// when it is first handed one, after the try (maskIn, #3973)
 	added := &lateMask{}
-	if sentWhole = unredactedRoute(p, model, isGroup, ms); !sentWhole {
+	// and so does a request of a project the user sends unmasked, whatever
+	// the model (#10565)
+	project = s.unmaskedProject(r, isAgentSent(r), from, body, p, model, isGroup, ms)
+	if sentWhole = unredactedRoute(p, model, isGroup, ms); sentWhole {
+		project = ""
+	} else if project != "" {
+		sentWhole = true
+		// a value a vendor still holds as its placeholder, from before the
+		// project was listed, is put back in the reply all the same
+		capture.ResponseWriter, unmask = lateWriter(r.Context(), capture.ResponseWriter)
+	} else {
 		if fp, before := maskedBefore(r); before {
 			// masked by the magpie that passed it on, by the same
 			// settings: it goes on as it came, that magpie puts its
@@ -5463,7 +5478,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	}
 	tierAsked := bodyTier(from, body)        // the service tier the client asked for (#1784)
 	effortAsked := requestEffort(from, body) // as the body asked it, for the route and its row
-	tr := s.trace.beginFor(r, Route{turn: turn, dirOf: dirOf(from, plain), tools: tools, imageTurn: drawingTurnID(metadata.Turn), imageCaller: codexTurnKey(r, call.Agent), TitleLink: link, Pinned: pinnedName(pin), Time: start, Agent: call.Agent, Session: sessionOf(r.Header), Conv: convOfBy(r.Header, call.Agent, plain, convID), LastConvs: dshLastConvs(call.Agent, body), ParentSession: titleParentSession(r.Header, metadata, call.Kind), Kind: call.Kind, For: call.For, Model: call.Model, Effort: effortAsked, Tier: tierAsked, Provider: p.ID, Group: group, Rule: hit, Dynamic: dyn.decision, Nested: nested, SealedTask: sealedTask, LeadAccount: leadAccount, Compaction: compactionWho(checkpoint), Subagent: subagent, Moved: moved, SubagentEffort: subagentEffort, Sub: subOf(r.Header), SubagentID: subagentID, Affinity: shown, Order: pl.order, Left: append(slices.Clip(pl.left), smallW...)})
+	tr := s.trace.beginFor(r, Route{turn: turn, dirOf: dirOf(from, plain), Unmasked: shortFolder(project), tools: tools, imageTurn: drawingTurnID(metadata.Turn), imageCaller: codexTurnKey(r, call.Agent), TitleLink: link, Pinned: pinnedName(pin), Time: start, Agent: call.Agent, Session: sessionOf(r.Header), Conv: convOfBy(r.Header, call.Agent, plain, convID), LastConvs: dshLastConvs(call.Agent, body), ParentSession: titleParentSession(r.Header, metadata, call.Kind), Kind: call.Kind, For: call.For, Model: call.Model, Effort: effortAsked, Tier: tierAsked, Provider: p.ID, Group: group, Rule: hit, Dynamic: dyn.decision, Nested: nested, SealedTask: sealedTask, LeadAccount: leadAccount, Compaction: compactionWho(checkpoint), Subagent: subagent, Moved: moved, SubagentEffort: subagentEffort, Sub: subOf(r.Header), SubagentID: subagentID, Affinity: shown, Order: pl.order, Left: append(slices.Clip(pl.left), smallW...)})
 	if watched != nil {
 		watched.routeID = tr.ID
 	}
@@ -7240,6 +7255,26 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 							letNoted()
 						}
 					})
+					if len(body) >= validMemoMin { // a shorter one is no load
+						hw.onceLast(func() {
+							if call.To == provider.Anthropic && !s.countsApart(c.p.ID, c.model) {
+								return // its input is counted from the body (cacheOnce)
+							}
+							// what is still asked of the body once the reply
+							// is through: its conversation's key and language
+							refusedKey()
+							hw.loopLang.letGo()
+							if stays != nil {
+								stays.written = nil
+							}
+							for _, b := range [][]byte{plain, refusedBody, sightBody, body} {
+								endHold(b)
+							}
+							n := len(body)
+							plain, refusedBody, sightBody, body = nil, nil, nil, nil
+							s.longLet(n, arrived)
+						})
+					}
 					call.Status, call.Error = s.attempt(hw, r.WithContext(ctx), from, c.p, c.model, attemptBody, &call)
 				}()
 			}

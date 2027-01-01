@@ -184,24 +184,9 @@ content before you rest an account.**
   run their packages' tests, not only the tests that changed.
 - Seen 2× (2026-10-05, 2026-12-13).
 
-**A restriction covers every route that reaches the thing it guards.**
-- 46f03154 (#882) held keys to some models. count_tokens and System One's
-  decision model weren't covered until d7a8ddc8.
-- Done right on 10-07: 6b6113aa let a gateway key take the user's own value.
-  It found that a local request with such a value would skip key limits, and
-  moved managedKey onto access.Named, with a test that fails on the old
-  check. c83c0d5f (#1112) kept a pinned MAGPIE_ADDR host while sharing, and
-  checked that requests behind Tailscale Serve still count as remote.
-- 11-13: db9a5ec7c served Claude Code's advisor tool in magpie and asked
-  the advisor model as magpieChose, which drops the key's models list. The
-  caller names that model in the request, so a key held to some models
-  could reach any other model through it. v0.1.4023 and v0.1.4024 shipped
-  it; 0b38eb21c fixed it 23 minutes later, and found that the native
-  advisor had passed any same-provider Claude model upstream for a held key
-  since before. When a request can name a second model (advisor, a
-  sub-agent, a decision model), that model goes through keyAllows like the
-  first. 0b38eb21c ran `-run` gateway tests only, not the full suite.
-- Seen 2× (2026-10-05, 2026-11-13).
+**A restriction covers every route that reaches the thing it guards** is
+in the code standards since 01-02. See
+[Moved to the code standards](#moved-to-the-code-standards).
 
 **A bound measures the value the route goes on to use, not a cleaned
 copy of it.**
@@ -282,27 +267,8 @@ it ships: long runs, deep nesting and openers never closed.**
   allows. Keep a test that fails over a time bar.
 - Seen 1× (2026-12-10).
 
-**A security gap a doc names is an open bug, not a description.**
-- docs/subsystems/gateway-routing.md said "There is no `Host` check, so a
-  page whose own name resolves to 127.0.0.1 (DNS rebinding) counts as
-  same-origin". On 10-10 the review reproduced it on main. A rebound page
-  got 200 on /v1/models, /v1/chat/completions and /v1/magpie/quotas without
-  a key. Fixed in c431225a.
-- A same-origin exemption needs the Host checked too. A rebound page's GET
-  carries no Origin at all.
-- When writing such a sentence, file an issue in the same commit.
-- 12-30: .github/workflows/ui-preview.yml said, from 190248d204 (09-30,
-  the owner: 去掉批准吧) on, that its record job "holds the DeepSeek
-  key", with no approval asked: "any PR's code can read it, so the key
-  there is one with a low limit". 795a4d7130 let it check out a fork's
-  code under pull_request_target. Until 04b955eecb removed the workflow
-  on 12-30, 1,161 runs from 105 forks finished; in a sample of 30, 14
-  ran the job that held the key. A low limit bounds what the key
-  costs, not who has it.
-  - A secret in a job that runs a fork's code is a published secret.
-    Removing the job or its environment doesn't take it back: the key
-    is revoked at the vendor, in the same hour, and the commit says so.
-- Seen 2× (2026-10-10, 2026-12-30).
+**A security gap a doc names is an open bug** is in the code standards
+since 01-02. See [Moved to the code standards](#moved-to-the-code-standards).
 
 **An origin exemption judges every Origin a browser can send, not only
 the http(s) names it expects.**
@@ -2471,6 +2437,29 @@ standards since 10-18, widened to a worktree and its logs. See
 
 ## Moved to the code standards
 
+- **A security gap a doc names is an open bug, not a description**
+  (10-10, 12-30, 01-02). On 01-02 bbd110b361 (#12166) held a comment's
+  agent to its page, and wrote in docs/subsystems/artifacts.md that an
+  agent whose command only hands the work to a service already running
+  isn't told apart from that service's other work. Such a run isn't
+  held at all: `sentRunOf` gives nil when the connection's owner is no
+  run's process. Nothing was filed until the review's #12172. The 10-10
+  rebinding and 12-30 DeepSeek key evidence, with what to do about a
+  secret a doc says is exposed, is in the code standards' row.
+- **A restriction covers every route that reaches the thing it guards**
+  (10-05, 11-13, 01-01). On 01-01 efdc7a5ff2 wrote that deleting and
+  sharing a page stay out of what a comment's agent may use, and left
+  the allow list's first entry, `mcp__magpie-artifacts`, which allows
+  every tool of the server. 6b283576bf (v0.1.8218, Urgent) named the
+  five tools nine minutes later. A claim that something stays out is
+  checked against every entry that can allow it, the server-wide ones
+  too. The fix left publish_artifact allowed, and a publish takes any
+  capabilities, so the agent can give a page `reads` of another page's
+  data with nobody asked (#12166, from reading the code). Done right on
+  10-07: 6b6113aa moved managedKey onto access.Named, with a test that
+  fails on the old check, and c83c0d5f (#1112) checked that requests
+  behind Tailscale Serve still count as remote. The 10-05 and 11-13
+  evidence is in the code standards' row.
 - **When the whole suite can't run, the run picked covers every test of
   the path the change reaches** (12-06, 12-07, 01-01). On 01-01
   6bde2175f6 cut two Routing lines with `overflow: hidden`, said "Not

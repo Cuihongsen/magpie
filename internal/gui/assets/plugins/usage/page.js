@@ -296,10 +296,13 @@ function loginUsageOf(agent) {
   const u = (loginUsage[agent] ||= {});
   if (!u.loading && !(Date.now() - (u.at || 0) < 60000)) {
     u.loading = (async () => {
+      // the note of an account at its cap, drawn with the readings
+      const note = import(new URL("capheld.js", document.baseURI).href).catch(() => {});
       // one dropped on the way (signed out, signed in anew) is asked no more
       for (let n = 0, more = true; more && n < 20 && loginUsage[agent] === u; n++) {
         more = false;
         try { u.data = await api("login/usage?agent=" + agent, undefined, (h) => more = h.get("X-Magpie-Reading")) || {}; } catch { u.data ||= {}; }
+        await note;
         if (more) { redrawAccounts(agent); await new Promise((r) => setTimeout(r, 1500)); }
       }
       u.at = Date.now(); u.loading = null;
@@ -3891,6 +3894,15 @@ function ledDetail(r) {
     dd.append(go);
     dl.append(el("dt", "", t("Routing")), dd);
   }
+  // sent as written while the rest is masked, for the project it was made
+  // in (Projects not masked, #10565), which only its route keeps
+  if (r.route_id && !r.computer && window.routeOf) {
+    const after = dl.lastElementChild;
+    window.routeOf(r.route_id, r.t).then((route) => {
+      if (typeof route?.unmasked !== "string" || !route.unmasked || after.parentNode !== dl) return;
+      after.after(el("dt", "", t("Masking")), el("dd", "led-unmasked", t("Off for the project {project}", { project: route.unmasked })));
+    });
+  }
   if (r.computerName) add("Computer", r.computerName);
   // the client's own name, for one the user counts as an agent (#1958)
   add("Client", r.client);
@@ -4735,6 +4747,10 @@ function ledLines(g, Y, x0, slot, segs) {
   for (const [key, color, vs] of parts) {
     if (vs.some((v) => v > 0)) series(key, color, vs, under);
   }
+  // one folded into Other, while the ranking has it stand out. The one drawn
+  // before it is gone, so it goes under the last of the chart's own
+  const last = head;
+  return (k) => { head = last; series(k, "var(--faint)", pts.map((p) => ledPart(metric, p.by?.[split]?.[k] || {})), under); };
 }
 
 function drawLedTrend() {

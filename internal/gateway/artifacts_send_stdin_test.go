@@ -42,6 +42,8 @@ func TestSendPromptGoesOnStdin(t *testing.T) {
 	look, ses, run, start := sendLook, sendSessions, sendRun, SendStart
 	t.Cleanup(func() { sendLook, sendSessions, sendRun, SendStart = look, ses, run, start })
 	SendStart = nil
+	helpSays(t, allFlags)
+	featuresSay(t, codexOff)
 	dir := t.TempDir()
 	at := time.Now()
 	publishers := map[string]string{"claude": "claude-cli/2.1.0", "codex": "codex_cli_rs/0.80.0", "opencode": "opencode/1.19.6", "pi": "pi/1.8.0", "dsh": "dsh-mcp-client", "agy": "antigravity-client"}
@@ -110,8 +112,8 @@ func TestSendPromptGoesOnStdin(t *testing.T) {
 // agy as one too, through the real sendRun and proc: the fake Pi and dsh
 // write back what they read on stdin, and the fake OpenCode and agy
 // answer only when the comment came on their stdin, agy only with the
-// variables SendStart gives it. Elsewhere they are shell scripts doing
-// the same. Before, on Windows, proc refused to start Pi or OpenCode;
+// variables SendStart gives it, and both only when started with the flag
+// their help names. Elsewhere they are shell scripts doing the same. Before, on Windows, proc refused to start Pi or OpenCode;
 // elsewhere each read an empty stdin.
 func TestSendReachesBatchFileAgents(t *testing.T) {
 	look, ses, run, start := sendLook, sendSessions, sendRun, SendStart
@@ -127,17 +129,17 @@ func TestSendReachesBatchFileAgents(t *testing.T) {
 	at := time.Now()
 	fakes := map[string]string{
 		"pi":       "#!/bin/sh\ncat\n",
-		"opencode": "#!/bin/sh\ngrep -q 'Make the heading blue' && echo '{\"type\":\"text\",\"part\":{\"type\":\"text\",\"text\":\"Took it\"}}'\n",
+		"opencode": "#!/bin/sh\n[ \"$*\" = 'run --help' ] && echo '--format, --standalone' && exit\ncase \"$*\" in *--standalone*) ;; *) exit 3 ;; esac\ngrep -q 'Make the heading blue' && echo '{\"type\":\"text\",\"part\":{\"type\":\"text\",\"text\":\"Took it\"}}'\n",
 		"dsh":      "#!/bin/sh\ncat\n",
-		"agy":      "#!/bin/sh\n[ \"$MAGPIE_SEND_TEST\" = on ] || exit 1\ngrep -q 'Make the heading blue' && echo '{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"Took it\"}}'\n",
+		"agy":      "#!/bin/sh\n[ \"$*\" = --help ] && echo '--settings, --no-server' >&2 && exit 2\ncase \"$*\" in *--no-server*) ;; *) exit 3 ;; esac\n[ \"$MAGPIE_SEND_TEST\" = on ] || exit 1\ngrep -q 'Make the heading blue' && echo '{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"Took it\"}}'\n",
 	}
 	name := func(agent string) string { return filepath.Join(bin, agent) }
 	if runtime.GOOS == "windows" {
 		fakes = map[string]string{
 			"pi":       "@more\r\n",
-			"opencode": "@findstr /c:\"Make the heading blue\" >nul && echo {\"type\":\"text\",\"part\":{\"type\":\"text\",\"text\":\"Took it\"}}\r\n",
+			"opencode": "@if \"%~2\"==\"--help\" (echo --format, --standalone& exit /b 0)\r\n@echo %* | findstr /c:\"--standalone\" >nul || exit /b 3\r\n@findstr /c:\"Make the heading blue\" >nul && echo {\"type\":\"text\",\"part\":{\"type\":\"text\",\"text\":\"Took it\"}}\r\n",
 			"dsh":      "@more\r\n",
-			"agy":      "@if not \"%MAGPIE_SEND_TEST%\"==\"on\" exit /b 1\r\n@findstr /c:\"Make the heading blue\" >nul && echo {\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"Took it\"}}\r\n",
+			"agy":      "@if \"%~1\"==\"--help\" (echo --settings, --no-server 1>&2& exit /b 2)\r\n@echo %* | findstr /c:\"--no-server\" >nul || exit /b 3\r\n@if not \"%MAGPIE_SEND_TEST%\"==\"on\" exit /b 1\r\n@findstr /c:\"Make the heading blue\" >nul && echo {\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"Took it\"}}\r\n",
 		}
 		name = func(agent string) string { return filepath.Join(bin, agent+".cmd") }
 	}
@@ -196,28 +198,27 @@ func TestSendClaudeMayPublishBehindTheRouter(t *testing.T) {
 		name, _ := v.(map[string]any)["name"].(string)
 		ts = append(ts, HubTool{Server: artifactsServerName, Tool: name})
 	}
-	routed := map[string]string{}
+	all := map[string]string{} // by each name a session may have it under
 	for _, h := range hubNamed(ts) {
-		routed["mcp__magpie__"+h.name] = h.Tool
+		all["mcp__magpie__"+h.name] = h.Tool
+		all["mcp__magpie-artifacts__"+h.Tool] = h.Tool
 	}
-	may := []string{"publish_artifact", "read_artifact", "list_artifacts", "artifact_guide", "artifact_data"}
-	for name, tool := range routed {
+	may := []string{"publish_artifact", "read_artifact", "list_artifacts", "artifact_guide", "artifact_data", "artifact_check"}
+	for name, tool := range all {
 		if want := slices.Contains(may, tool); slices.Contains(allowed, name) != want {
 			t.Errorf("%s allowed = %v, want %v: %q", name, !want, want, allowed)
 		}
 	}
-	if len(routed) < len(may) {
-		t.Fatalf("the artifacts server lists only %d tools", len(routed))
+	if len(ts) < len(may) {
+		t.Fatalf("the artifacts server lists only %d tools", len(ts))
 	}
-	// its own entry, and no name that is none of the router's tools; the
-	// router as a whole, or its call_tool and run_code, would allow every
+	// and no MCP name that is none of these tools: the artifacts server as
+	// a whole would allow deleting a page and sharing it at a public link,
+	// and the router as a whole, or its call_tool and run_code, every
 	// server's tools
-	if !slices.Contains(allowed, "mcp__magpie-artifacts") {
-		t.Errorf("the artifacts server's own entry isn't allowed: %q", allowed)
-	}
 	for _, name := range allowed {
-		if strings.HasPrefix(name, "mcp__magpie__") && routed[name] == "" || name == "mcp__magpie" || name == "mcp__magpie__*" {
-			t.Errorf("%s is allowed, and is none of the router's artifact tools", name)
+		if strings.HasPrefix(name, "mcp__") && all[name] == "" {
+			t.Errorf("%s is allowed, and is none of the artifact tools", name)
 		}
 	}
 }
