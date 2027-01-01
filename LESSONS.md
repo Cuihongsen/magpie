@@ -726,7 +726,12 @@ fail on before it lands.**
   the class in testenv.Program.
 - A fake that records its runs logs its args and parent when it goes
   red; that found the caller in one run.
-- Seen 1× (2026-12-02).
+- 7dd0c8d91b (01-01) added TestStartDoesNotWaitForTheSystemsRecord,
+  two starts racing for one marker, and ran internal/applog once on
+  mote and once natively on Windows. It was red 2810 of 3000 on mica,
+  red on macOS CI (run 53124495302) and red on Windows' next whole run
+  (#12148). A race test passing once says one order happened.
+- Seen 2× (2026-12-02, 2027-01-01).
 
 **An alloc budget's rounds each start from the state the bug needs.**
 - f80fd4585a measured one HasYAML call's TotalAlloc. The code standards
@@ -849,6 +854,13 @@ nowhere** is in the code standards since 12-11 (criterion 3). See
 from it (11-16): filed is not owned. Before naming a Windows red as
 filed, read its issue: if nobody has it and the fix is small, it is
 yours (#5928 sat six days; it was a one-line test fix, 5bd13b802).
+A red left standing also hides the next cost laid on it. #6071 (11-11)
+named four internal/sessions tests red on Windows, and no one took it
+for seven weeks. fdba8769dc fixed two of them on 12-30 without saying
+so on the issue. Meanwhile TestCCListingKeepsItsNames went from 12159
+allocations to 21221 when 50d88f17ce (11-14) asked a per-file check
+whose os.Getenv allocates on Windows only; a test already red could not
+go red for it. ed2d6c23ef took both costs out on 01-01.
 
 **What telemetry sends is an allow-list, and a change to what is sent
 re-derives every place that discloses it.**
@@ -1596,6 +1608,38 @@ the one it runs in, a gateway it serves included.
   starts the test binary again for the other shell; forcing the loop's
   look after the old Setenv reproduces CI's failure.
 - Seen 1× (2026-12-04).
+
+**A test that says it does what the user does calls what the user's
+action calls.**
+- #11663: TestQuietShowStaysBehind (3ff1b38e34, 12-01) ended "brought
+  up as the tray icon brings it" with a bare `h.main.Show()`. The tray
+  calls `ShowMain("")`, which makes magpie the active app. A Show from
+  an app that isn't active stays behind the active app's windows. So on
+  a shared Mac the test went red whenever another session's window
+  covered the spot: 13 of 13 times, and 4 of 4 green without one. It
+  was seen five times on 12-31 and 01-01. Its comments said "not on the
+  cause", "seen again" twice and "Not taking it", and nobody listed the
+  windows on screen. aad0e8ea49 brings the window up through openMain.
+- Whether a window is in view (occlusion, `IsVisible`) depends on every
+  app's windows on the screen. For a GUI red on a shared Mac, list
+  what is on screen before calling it load.
+  CGWindowListCopyWindowInfo needs no permission.
+- Seen 1× (2027-01-01).
+
+**Of two processes racing for one file, the winner is the one that made
+a file with O_EXCL, not one whose remove or rename succeeded.**
+- 7dd0c8d91b (01-01) had the start whose os.Remove of a gone run's
+  marker succeeded write its line in app.log. Two removes of one file
+  at once both succeed on APFS (14012 of 20000 pairs) and on NTFS (875
+  of 3000), so both starts wrote it (#12148). The first fix renamed
+  the marker to a name of each start's own: one winner every time on
+  APFS, but on NTFS both renames succeeded 2995 of 3000 times. An
+  O_EXCL create had one winner every time on both. 1491fa2735 makes
+  `app.<pid>.run.said` with O_EXCL, as plugin/move.go's takeOver makes
+  its `.take`, and clears one left a minute.
+- Before resting a claim on a call's result, race it in pairs on each
+  OS: a few thousand pairs of goroutines on one fresh file each.
+- Seen 1× (2027-01-01).
 
 **A new lookup of what this computer has installed is stubbed in every
 test that reaches it, not only the new feature's own.**
@@ -2436,9 +2480,11 @@ standards since 10-18, widened to a worktree and its logs. See
   likely from a file's mtime read against a scan's time.Now() (#9893):
   a file's mtime is a clock too.
 - **Windows CI only compiles the tests, so a Windows change runs on the
-  Windows box** (10-08, 11-16, 12-11). On 12-11 118c3563d7 (#9712)
+  Windows box** (10-08, 11-16, 12-11, 01-01). On 12-11 118c3563d7 (#9712)
   ran internal/agent's Orca tests on Windows, and internal/gui's
   TestOrcaAndCodexSwitchTogetherSaidAPI was red there until d401241b15.
+  On 01-01 TestCCListingKeepsItsNames had grown by 9000 allocations on
+  Windows since 50d88f17ce, under a red no one owned (#6071, ed2d6c23ef).
 - **A new GUI test file runs the guards that read every GUI file**
   (11-18, 12-02, 12-09). On 12-09 257285d337 (#8670) and be5f4dca76
   (#9157) each added a routing test file with `page.setDefaultTimeout(10000)`
