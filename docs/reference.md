@@ -1007,7 +1007,9 @@ model alone; kautism on Discord); a group magpie found (`auto/<model>`,
 one model several providers serve) is the key's when it may use every
 provider's model in it. A key that names accounts and no model may use a
 group of yours made only of those accounts' providers' models, as it may
-every such model. A bare name that is both a group of yours and a model
+every such model. A key that names a group and accounts may use that group on
+those accounts, and none of their providers' other models (falconzyx,
+#12105): list `<provider>/*` too for those. A bare name that is both a group of yours and a model
 the key may use is that model for the key. A key with no models
 listed may use every model.
 
@@ -1537,7 +1539,7 @@ as their system prompt) and its skills from a script, with no Git sync
 | Route | What it does |
 | --- | --- |
 | `GET library/instructions` | the instructions, as the Library page shows them; a set kept in a file of yours by its name, with `managed` |
-| `POST library/instructions/save` | the page's own save (`shared`, `agents`, `extra`, `texts`, `create`, `rename`, `remove`, `activate`, `setsOn`, `setAgents`, `join`, and the sub-rules' `subTexts`, `subAdd`, …) |
+| `POST library/instructions/save` | the page's own save (`shared`, `agents`, `extra`, `texts`, `take` and `rewrite` (agents' ids: their files' edits into the library, or the library's text over them), `create`, `rename`, `remove`, `activate`, `setsOn`, `setAgents`, `join`, and the sub-rules' `subTexts`, `subAdd`, …) |
 | `GET library/skills` | `skills`, and `autoUpdateSkills` (Update by themselves) |
 | `POST library/skills/{action}` | `install` (`source`), `update` (`name`), `update-all`, `remove` (`name`), `auto-update` (`on`) |
 
@@ -2943,8 +2945,8 @@ each of these groups ordered by the share used.
   Tool calls within a turn, and a conversation kept where it is by Stays:
   Session or Strict, aren't counted in the five. One
   resting after a failure goes behind the others, as in any routing.
-  Replies that aren't streamed tell no speed, and a restart starts the
-  measuring over. Images, videos, speech, transcriptions, embeddings and
+  Replies that aren't streamed tell no speed. What was measured outlasts a
+  restart. Images, videos, speech, transcriptions, embeddings and
   rerank tell none either: for them Speed first keeps the list order, and
   no request is spent on measuring. A decision (System One) goes by the
   speed the model's chats told, with none spent on measuring too. The
@@ -3017,6 +3019,15 @@ each of these groups ordered by the share used.
   questions scored apart. A model with no score yet is placed by its
   price, reasoning, size and age. What a model costs counts separately: a
   turn a cheaper member is good enough for goes to the cheaper one.
+  magpie then corrects those scores with your own turns: a model whose
+  answers you call wrong, or that loops or is stopped, loses ground for
+  that kind of task, and one whose turns go well gains a little. It wears
+  off over some weeks, and removing `dynamic-learned.json` starts it over.
+  Speed is measured on your own answers too. A model as good as the one
+  picked whose speed isn't known gets one turn in five to be timed, and from
+  then on is weighed by how fast it was. Only the start of a turn that is
+  streamed, isn't a retry and has no cache to lose is used for it, and the
+  Routing page says so on that turn.
   The group needs a classifier; picking Dynamic in the editor picks a
   small one, which you can change. If the classifier fails or is slow,
   magpie judges the turn itself and the turn goes on. The agent's tool
@@ -3215,6 +3226,19 @@ it, bound how many requests wait for each key or account and for how long. A
 request that finds the queue full, or has waited that long, goes to the next
 one too; with none left its agent gets a 429.
 
+**When an account has sent enough requests.** *Requests per minute* and
+*Requests in a window*, in the same fold, count what each key or account
+sends the vendor, retries included. Past the first a request waits for room,
+up to 2 minutes. The second is for minutes to days: with `100` in `5 hours`
+each account sends 100 requests in any 5 hours (up to 10000 in 7 days), and
+the next account, key or member of the routing group takes the one after at
+once, also in a group that waits for a full member. The account has its
+place in the order back once a quarter of its requests are more than 5 hours
+old. With none left the agent gets a 429 that says when to try again.
+Nothing rests for it, and the count lasts over a restart. From the terminal
+it is `magpie provider window <id> 100 5h` (`off` clears it), in the
+management API's `save` `windowRequests` and `windowMinutes`, both or
+neither.
 
 **How often, and at which errors.** Settings › Models › Advanced
 has *Retries*: how many times a failed request is asked again before its
@@ -3364,6 +3388,15 @@ switch` refuses as before, naming what is running, and changes nothing.
 agy started with a Gemini API key or Vertex AI in its environment isn't
 switched. The warm-up sends nothing on these accounts.
 
+Antigravity (agy TUI)'s accounts have the same tick (or `magpie accounts
+switch-only agy-tui on`), and everything here holds for them but one
+thing: each has a home of its own, so magpie goes on serving requests on
+them. A switch copies the account's sign-in to where agy keeps its own.
+It refuses when agy is signed in to an account that isn't in the plugin's
+list, since the switch would lose that sign-in: add the account there
+first. agy has one sign-in, so one of the two plugins switches it:
+ticking it for one unticks it for the other.
+
 These calls go straight to Google, not through magpie, so they are under
 Usage › Requests › Not through magpie, read from agy's and the app's own
 session files with their models and tokens. magpie notes each switch it
@@ -3375,7 +3408,7 @@ Code profile (each on a sign-in of its own) still says Local session.
 
 Switching is by hand unless you turn on *Switch agy's account
 automatically*, shown under the tick once it is on (or `magpie accounts
-auto-switch agy-cli on`). Then, when the account agy is on has used its
+auto-switch agy-cli on`, or `agy-tui`). Then, when the account agy is on has used its
 allowance, the whole account or one of its pools of models (Gemini,
 Claude & GPT), magpie signs agy in to the next account that is on and
 has room there, once agy and the app have quit; till then it waits and
@@ -4358,9 +4391,10 @@ by one, oldest first, `[]` when idle: `id`, `agent`, `model` and
 `provider` (once routed), `session` when the agent sends one, `started`
 and `ms` since, and `phase` only where the gateway knows it: `slot`
 waiting in a key's or account's queue, `rpm` waiting for room in the
-minute, `upstream` out at the vendor (sent, or its reply streaming). No
-prompt, reply or key is in it. The read asks no vendor and isn't counted
-itself, so it can be polled every second. It answers as
+minute or in its window of requests, `upstream` out at the vendor (sent, or
+its reply streaming). No prompt, reply or key is in it. The read asks no
+vendor and isn't counted itself, so it can be polled every second. It
+answers as
 `/v1/magpie/quotas` does: this machine, another only with a gateway key,
 and never a held key.
 
@@ -6351,6 +6385,11 @@ The gateway and usage:
 - `turn-rules.json` — what a smart group's rules decided for each
   conversation (its rule, reasoning and who answered it), so a turn after a
   restart keeps the member and reasoning its cache is under
+- `dynamic-learned.json` — how your turns went with each model on each kind
+  of task, for Dynamic routing: numbers and model names, nothing of what was
+  said, sent nowhere
+- `speeds.json` — how fast each model at each account answered lately, for
+  Dynamic and Speed first: account ids, model names and numbers, sent nowhere
 - `vision-cache.jsonl` — successful inline-image descriptions reused after a
   restart (0600); `vision-cache.jsonl.lock` serializes writers during handover
 - `served.json` — when each account and key last answered

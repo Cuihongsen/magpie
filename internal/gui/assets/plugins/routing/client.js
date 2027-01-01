@@ -874,7 +874,7 @@ function routingPage(part) {
   // it (HINTS): the steps' "It said", and the row of a try gone on from
   const saidOf = (tr) => {
     const e = typeof tr.error === "string" ? tr.error : "", hint = e && HINTS.find((h) => e.endsWith(" — " + h));
-    return { said: hint ? e.slice(0, -(hint.length + 3)) : e, hint };
+    return { said: hint ? e.slice(0, -(hint.length + 3)) : t(e), hint };
   };
   // a row the request went on from: its status, magpie's reading of the
   // failure when it has a kind (a proxy down, a rate limit) and the vendor's
@@ -1359,7 +1359,7 @@ function routingPage(part) {
       : t("magpie hasn't routed this request yet, so who takes it isn't picked yet.");
     const held = capHeldSaid(r.capHeld, r.capHeld && who(r.capHeld));
     if (held) return held.long;
-    if (r.error) return t("Nothing took this request: {error}", { error: r.error });
+    if (r.error) return t("Nothing took this request: {error}", { error: t(r.error) });
     return t("Nothing could take {model}.", { model: r.model });
   }
 
@@ -1701,6 +1701,8 @@ function routingPage(part) {
     for (const x of r.order.filter((x) => x.sessionsFull)) of(x, x.sessionsFree
       ? t("{who} has no room for another session ({n} at once): a place is free at {time}.", { who: who(x), n: x.sessionsFull, time: freeClock(x.sessionsFree) })
       : t("{who} has no room for another session ({n} at once): each has a request running.", { who: who(x), n: x.sessionsFull }));
+    // sent as many requests as its Requests in a window lets it have
+    for (const x of r.order.filter((x) => x.windowFull)) of(x, t("{who} has been sent its {n} requests in {d}: the others go before it until {time}.", { who: who(x), n: x.windowFull, d: dur(x.windowMinutes * 60e3), time: freeClock(x.windowFree) }));
     for (const x of r.order.slice(1).filter((x) => !x.signedOut)) {
       // behind the first by a group's weights or its order, which take
       // each member whole: not by what x has left (Creat.wu: a group in
@@ -1773,6 +1775,7 @@ function routingPage(part) {
     switch (a.why) {
       case "resting": return t("{who} answered this conversation last, but it is resting, so the conversation moves.", { who: last });
       case "spent": return t("{who} answered this conversation last, but its allowance is all but used up, so the conversation moves.", { who: last });
+      case "window": return t("{who} answered this conversation last, but it has been sent all the requests its window allows, so the conversation moves.", { who: last });
       case "reserve": return t("{who} answered this conversation last, but it is in reserve while those before it in the list can take requests, so the conversation moves back to them.", { who: last });
       case "credits": return t("{who} answered this conversation last, but it is on its credits now, set to spend them only after everything else, so the conversation moves to {first}.", { who: last, first: who(r.order[0]) });
       case "gone": return t("{who} answered this conversation last, but it is no longer one to route to.", { who: last });
@@ -1884,6 +1887,7 @@ function routingPage(part) {
       : t("Dynamic routing ({goal}) classified this {task} turn at {diff}/3 → {tier} ({model}).", { goal, task: d.task || "general", diff, tier, model })];
     if (d.escalated) bits.push(t("Escalated ({why}).", { why: d.escalateWhy || "auto" }));
     if (d.cacheKept && d.cacheTokens > 0) bits.push(t("Kept warm prompt cache ({tokens} tokens).", { tokens: tokens(d.cacheTokens) }));
+    if (d.probe) bits.push(t("Its speed wasn't measured lately, so it takes this turn to be timed."));
     if (d.classifierFallback && d.classifierError) bits.push(t("Classifier unavailable ({error}); fell back to local heuristics.", { error: d.classifierError }));
     return bits.join(" ");
   }
@@ -5996,7 +6000,7 @@ function routingPage(part) {
     if (lone) items.push([t("{name} has no fallback, so nothing took over.", { name: lone.name }), "aside fallback-none", { model: lone.id }, lone.w]);
     const heldSaid = r.done && !r.tries.length && capHeldSaid(r.capHeld, r.capHeld && who(r.capHeld));
     if (heldSaid) items.push([heldSaid.long, "bad"]);
-    else if (r.done && !r.tries.length) items.push([t("Nothing was tried: {error}", { error: r.error || r.status }), "bad"]);
+    else if (r.done && !r.tries.length) items.push([t("Nothing was tried: {error}", { error: t(r.error || "") || r.status }), "bad"]);
     // one magpie held too long before routing it was stopped, and what
     // held it saved to a report (the app's log goes only to stderr, which
     // its user can't reach): its line copies it. Its name rides as the
@@ -6467,7 +6471,7 @@ function routingPage(part) {
     // magpie's own 429 at the cap the user set: which window, its use and
     // the cap, first, as a cut row keeps them (zwm_vincent on X)
     const held = !last && capHeldSaid(r.capHeld);
-    return [last ? endWord(r, last) : `${r.status || ""} ${held ? held.short : r.error || ""}`.trim(), "bad"];
+    return [last ? endWord(r, last) : `${r.status || ""} ${held ? held.short : t(r.error || "")}`.trim(), "bad"];
   }
 
   // a request that ended with no answer: it failed, or its agent canceled
@@ -18499,7 +18503,7 @@ function routingPage(part) {
     if (!r.done) to.append(partsEl("span", "pr-where", w ? seatBits(t("{who} is answering…", { who: place }), w) : [waitWord(r)]));
     else if (noAnswer(how)) {
       const last = r.tries[r.tries.length - 1];
-      to.append(el("span", "pr-where", last ? endWord(r, last) : `${r.status || ""} ${r.error || ""}`.trim()));
+      to.append(el("span", "pr-where", last ? endWord(r, last) : `${r.status || ""} ${t(r.error || "")}`.trim()));
     } else {
       to.append(partsEl("span", "pr-where", seatBits(place, w)));
       const model = tr?.model || w?.model;

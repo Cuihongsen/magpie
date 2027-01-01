@@ -122,6 +122,43 @@ listed as not run, never left out.
    nogui ./internal/gui` and every nogui test run of the package stopped
    at "undefined: keepWindow" until 7b4b962c0e, 53 minutes later. Code a
    test calls sits in a file built under every tag the test is.
+   On 01-01 b222affdea (the catalog asks models.dev with an ETag) ran
+   eight packages whole and moved the catalog's three requests into one
+   function. internal/redirect's TestEveryClientHasARule lists each
+   function that makes a request without that package's redirect rule,
+   and fails on a name that no longer makes one. It still named the
+   three and not the new one, and was red on main for 17 minutes,
+   until b4688895d3.
+   v0.1.8157, v0.1.8158 and v0.1.8159 were tagged on red trees. The
+   CI run at b222affdea was cancelled by the next push, and the one at
+   5ec2c360e5 went red on ubuntu, that test alone, only after the fix
+   had landed. A change that moves, renames or adds a function that
+   makes a request runs internal/redirect.
+   The same day 6bde2175f6 (the session trace, 2474 lines) ran
+   internal/gateway's SessionRoute and HistoryRoute tests and said "Not
+   run: the whole Go suite". Its reader started a goroutine that
+   recovers no panic, and TestGoroutinesAreContained, a guard in the
+   same package, was red on main for 27 minutes, until 1f811e0ab3, under
+   v0.1.8159, v0.1.8160 and v0.1.8161. It also cut two lines of the
+   Routing page with `overflow: hidden`, and TestLabelsClipAtTheirSidesOnly
+   in internal/gui, another package it touched, was red for 80 minutes,
+   until 9f2777f6f9, under nine tags (v0.1.8159 to v0.1.8167). Three
+   whole runs of internal/gui for other changes met that red before it
+   was fixed, and none of them filed it. A CSS, JS or fixture change
+   runs `go test ./internal/gui` too, because its Go tests read the
+   assets. On 12-06 313cb0281d said "No Go files changed" and ran GUI
+   files only, and on 12-07 3c91ae8a74 ran its new GUI file in both
+   engines; after each, TestWallOverlaysStayOpaque, which reads every
+   stylesheet, was red on ubuntu and macOS CI (fixed in 75e3fe1132 and
+   4c8d27218a). A filter named after the change finds the change's own
+   tests: 1dda50ce2a (12-06) ran -race of "the FirstToken, slow-rest and
+   group-budget tests", and TestGroupSlowMemberAsksTheMemberLeftOut, in
+   the same package, was red on all three CI jobs (#9166). Name the
+   tests that reach what changed (`grep -ln` its callers' names in the
+   package's tests), or run the package whole. Saying what wasn't run
+   is not a reason to skip it: a change runs each package it touches
+   whole, and a reviewer who reads "Not run" runs those packages before
+   passing it.
    A change to Windows behaviour runs, on the Windows box (`win-run`),
    every package that uses what it changed: Windows CI only compiles
    the tests, so a Windows-only red shows nowhere else. On 12-11

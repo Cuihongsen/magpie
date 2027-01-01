@@ -233,7 +233,10 @@ magpie.plugin("library", (ctx) => {
     return ids.some((id) => c.listed.has(id)) && !ids.some((id) => c.ids.has(id));
   }
   // what a new item starts with: the agents chosen, or all when none is
-  const chosenOf = (list) => { const l = list.filter((a) => !unchosen(a)); return l.length ? l : list; };
+  // (an Orca bot, pickOnly, starts with nothing, #11377)
+  const chosenOf = (list) => { const can = list.filter((a) => !a.pickOnly), l = can.filter((a) => !unchosen(a)); return l.length ? l : can; };
+  // the agents a menu lists: those in view, or all when none is
+  const inView = (list) => { const l = list.filter((a) => !unchosen(a)); return l.length ? l : list; };
   // a list of agents' rows: those chosen or on, and the rest, which go
   // behind one row (foldedRow, under the Agents page's Not set up) while
   // three or more do and one stays: two folded into one saved a row and
@@ -4894,6 +4897,9 @@ magpie.plugin("library", (ctx) => {
       acts.append(b);
     }
     if (a.edited) {
+      const take = button(t("Take into the library"), "action", () => change("instructions/save", { take: [a.agent] }, t("{agent}'s changes are in the library now", { agent: a.name })));
+      take.title = t("Puts what was changed in {agent}'s files into the shared text, for every agent that gets it", { agent: a.name });
+      acts.append(take);
       const b = button(t("Write the library's text again"), "action", () => change("instructions/save", { rewrite: [a.agent] }, t("{agent}'s file has the library's text again", { agent: a.name })));
       b.title = t("Replaces what was changed in magpie's part of the file; the file is kept aside first");
       acts.append(b);
@@ -7803,6 +7809,7 @@ magpie.plugin("library", (ctx) => {
       const id = field2(d.oauth?.clientId, t("Client ID"), (v) => { a().clientId = v.trim(); signBox?.redraw(); });
       const secret = field2(d.oauth?.clientSecret, t("Client secret"), (v) => { a().clientSecret = v.trim(); signBox?.redraw(); });
       secret.type = "password";
+      noFill(secret);
       const port = field2(d.oauth?.callbackPort || "", t("Callback port"), (v) => {
         port.value = v.replace(/\D/g, "").slice(0, 5);
         a().callbackPort = Number(port.value) || 0;
@@ -15297,7 +15304,7 @@ magpie.plugin("library", (ctx) => {
       if (items.every((it) => ids.some((id) => has(it).includes(id)))) opts.push({ v: "\x00", ticked: true, name, literalName: true, note: "" });
       else add.push({ a, o: no ? { v: "\x00", ticked: false, off: true, name, literalName: true, note: no } : { v: a.id, ids, name, literalName: true, note: "" } });
     }
-    const listed = chosenOf(add.map((x) => x.a));
+    const listed = inView(add.map((x) => x.a));
     opts.push(...add.filter((x) => listed.includes(x.a)).map((x) => x.o));
     opts.push({ v: "\x02", go: true, always: true, name: t("Bring in"), literalName: true, note: "" });
     openProtoMenu(b, opts, [], (ids) => bringIn(kind, items.map((x) => hooks ? x.hook.name : x.name), ids.flatMap((v) => opts.find((o) => o.v === v).ids), opts.filter((o) => o.ticked || ids.includes(o.v)).map((o) => o.name), b, hooks && items.map((f) => f.key)),
@@ -16113,7 +16120,7 @@ magpie.plugin("library", (ctx) => {
     const firsts = [];
     for (const i of x.inputs || []) {
       const f = field2("", i.placeholder || (i.where === "env" ? i.key : ""), (v) => { values[i.key] = v.trim(); });
-      if (i.secret) f.type = "password";
+      if (i.secret) f.type = "password", noFill(f);
       f.classList.add("mono");
       f.dataset.key = i.key;
       firsts.push(f);
