@@ -1713,18 +1713,31 @@ func ruleSpans(s string, o Options) []span {
 		// (rkato@box17 as a user and a host): what another rule found from
 		// the same place in them, an email, goes
 		var split []span
-		for _, r := range all {
+		own := len(all) - len(rules)
+		for i := range all {
+			r := &all[i]
 			if !o.covers(r.cat) {
 				continue
 			}
-			if len(r.markers) > 0 && !words.any(r.markers) {
+			var asked *wordList
+			if i >= own {
+				asked = words.book.rules[i-own]
+			}
+			if len(r.markers) > 0 && !words.anyIn(asked, r.markers, false) {
 				continue
 			}
 			if r.may != nil && !r.may(s) {
 				continue
 			}
-			if len(r.fold) > 0 && !words.anyFold(r.fold) {
+			if len(r.fold) > 0 && !words.anyIn(asked, r.fold, true) {
 				continue
+			}
+			if len(r.fold) > 0 && r.ahead > 0 {
+				// matches looks for each of them again: for those it has only
+				few := *r
+				few.fold = words.ofFold(r.fold)
+				r = &few
+				words.lowered()
 			}
 			for _, m := range r.matches(s, words.lower) {
 				if len(r.groups) > 0 {
@@ -1746,21 +1759,21 @@ func ruleSpans(s string, o Options) []span {
 			}
 		}
 		if o.Secrets {
-			found = append(found, vendorKeySpans(s)...)           // vendorkeys.go
-			found = append(found, keyFormSpans(s)...)             // keyforms.go
-			found = append(found, proxyLinkSpans(s)...)           // proxylinks.go
-			found = append(found, nodeIDSpans(s)...)              // the same
-			found = append(found, harSpans(s)...)                 // har.go
-			found = append(found, markedSpans(s, words.lower)...) // marked.go
-			found = append(found, boldSpans(s)...)                // boldlabel.go
-			found = append(found, anchoredSpans(s)...)            // yamlanchor.go
-			found = append(found, codeSpans(s)...)                // mdvalue.go
-			found = append(found, codeValueSpans(s)...)           // codevalue.go
-			found = append(found, cellSpans(s)...)                // mdvalue.go
-			found = append(found, apartSpans(s)...)               // apartvalue.go
+			found = append(found, vendorKeySpans(s)...)         // vendorkeys.go
+			found = append(found, keyFormSpans(s)...)           // keyforms.go
+			found = append(found, proxyLinkSpans(s)...)         // proxylinks.go
+			found = append(found, nodeIDSpans(s)...)            // the same
+			found = append(found, harSpans(s)...)               // har.go
+			found = append(found, markedSpans(s, &words)...)    // marked.go
+			found = append(found, boldSpans(s)...)              // boldlabel.go
+			found = append(found, anchoredSpans(s)...)          // yamlanchor.go
+			found = append(found, codeSpans(s)...)              // mdvalue.go
+			found = append(found, codeValueSpans(s, &words)...) // codevalue.go
+			found = append(found, cellSpans(s)...)              // mdvalue.go
+			found = append(found, apartSpans(s)...)             // apartvalue.go
 		}
 		if words.anyFold(saidWords()) {
-			found = append(found, boldPersonal(s, words.lowered(), o)...) // boldperson.go
+			found = append(found, boldPersonal(s, &words, o)...) // boldperson.go
 		}
 		for _, sp := range split {
 			found = slices.DeleteFunc(found, func(f span) bool {

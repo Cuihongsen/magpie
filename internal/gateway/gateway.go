@@ -4861,6 +4861,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	spread := spreadsSessions(mode, p.Routing)
 	leadScope := scope // where the lead of a subagent is kept
 	if isGroup {
+		// a rule naming a group in g has its shared models homed there
+		// before planning, so the named group's own routing (pace, rotate,
+		// weighted, ordered…) weighs all of its members together (#12115)
+		ms, _ = homedForRule(hit, ms)
 		// a routing group: every member's keys or accounts weighed together
 		cands, pl = planGroupFor(g, ms, from, planned{size: len(body)})
 		group = groupRef(g, ms)
@@ -5152,7 +5156,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	// by another.
 	// (affineAt moves none of them where they are: it answers with a list
 	// of its own, or this one as it came)
-	look := &nestedLook{at: ruleAt, req: ruleReq, agent: ruleAgent, ask: ask, seen: hit != nil && !hit.Waits, sends: sends}
+	look := &nestedLook{at: ruleAt, req: ruleReq, from: from, agent: ruleAgent, ask: ask, seen: hit != nil && !hit.Waits, sends: sends}
 	if hit != nil {
 		look.picked = hit.Pick
 	}
@@ -5184,6 +5188,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	}
 	if cands, pl = look.whereItIs(scope, stickAt, mode, r, plain, hit, ms, cands, pl); len(cands) < before {
 		ms, reserved, _ = sends.left(whole)
+		ms, _ = homedForRule(hit, ms)
 		if len(cands) == 0 {
 			onlyByRule(nil)
 			return

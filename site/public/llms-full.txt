@@ -8198,7 +8198,7 @@ Claude for Microsoft 365 is Anthropic's add-in for Excel, Word, PowerPoint and O
 2. **Connect Claude for Microsoft 365 on the Agents page.** magpie makes a gateway key for it and lets the add-in's page reach the gateway with a key.
 3. **Choose Cloud provider or gateway › Gateway in the add-in's sign-in.** Paste the address and the key from the row's Copy address and Copy key.
 
-The address is the gateway's own, with no `/v1` after it. The key is listed with your other gateway keys, where you can limit it or turn it off. The page is listed under Web pages in Settings › Network and sharing; without a gateway key it is refused, as every web page is.
+The address is the gateway's own, with no `/v1` after it. The key is listed with your other gateway keys, where you can limit it or turn it off. It is for models only: with it, none of your MCP servers can be used. The page is listed under Web pages in Settings › Network and sharing; without a gateway key it is refused, as every web page is.
 
 ## Office on a Mac
 
@@ -8228,7 +8228,7 @@ On a Mac, check that HTTPS and Trust on this computer are both on in Settings �
 
 ### Can I use DeepSeek or GLM in Excel with it?
 
-Its model menu lists Claude models only, so a model of another maker isn't offered there.
+Its model menu lists Claude models only. To use another maker's model, give it a name on the key magpie made: on the Gateway page, open that key's menu, choose Model names and add a full Claude model ID, such as claude-opus-4-8, for the model. This hasn't been tried in the add-in itself yet.
 
 More agents on the same models: [Claude Desktop on any model](https://usemagpie.ai/docs/claude-desktop), [Claude Science on any model](https://usemagpie.ai/docs/claude-science) and [VS Code on any model](https://usemagpie.ai/docs/vscode). Something fails? See [Fixing common errors](https://usemagpie.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 

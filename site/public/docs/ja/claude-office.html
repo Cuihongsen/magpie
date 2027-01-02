@@ -85,7 +85,7 @@
      "name": "Excel で DeepSeek や GLM を使えますか？",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "アドインのモデルメニューには Claude のモデルだけが並ぶので、ほかの会社のモデルは選べません。"
+      "text": "アドインのモデルメニューには Claude のモデルだけが並びます。ほかの会社のモデルを使うには、magpie が作ったキーでそのモデルに名前を付けます。「ゲートウェイ」ページでそのキーのメニューから「モデル名」を開き、claude-opus-4-8 のような完全な Claude のモデル ID を追加して、使うモデルを選んでください。アドインでの動作はまだ確かめていません。"
      }
     }
    ]
@@ -178,7 +178,7 @@
       <li><b><span class="ui">エージェント</span> ページで Claude for Microsoft 365 を接続</b>magpie がゲートウェイキーを作り、アドインのページがキー付きでゲートウェイに届くようにします。</li>
       <li><b>アドインのサインイン画面で Cloud provider or gateway › Gateway を選ぶ</b>行の <span class="ui">アドレスをコピー</span> と <span class="ui">キーをコピー</span> で、アドレスとキーを貼り付けます。</li>
     </ol>
-    <p>アドレスはゲートウェイそのもので、後ろに <code>/v1</code> は付けません。キーはほかのゲートウェイキーと一緒に並び、上限を付けたりオフにしたりできます。アドインのページは <span class="ui">設定 › ネットワークと共有</span> の <span class="ui">Web ページ</span> に並びます。ほかの Web ページと同じく、ゲートウェイキーがなければ拒否されます。</p>
+    <p>アドレスはゲートウェイそのもので、後ろに <code>/v1</code> は付けません。キーはほかのゲートウェイキーと一緒に並び、上限を付けたりオフにしたりできます。このキーで使えるのはモデルだけで、MCP サーバーは使えません。アドインのページは <span class="ui">設定 › ネットワークと共有</span> の <span class="ui">Web ページ</span> に並びます。ほかの Web ページと同じく、ゲートウェイキーがなければ拒否されます。</p>
     <h2 id="mac"><a class="anchor" href="#mac">Mac の Office</a></h2>
     <p>Mac の Office はアドインを WebKit で表示します。WebKit は https のページから http のアドレスへの接続を許さず、<code>http://127.0.0.1</code> も例外ではありません。<span class="ui">設定 › ネットワークと共有</span> で <span class="ui">HTTPS</span> をオンにし、その下の <span class="ui">このコンピュータで信頼</span> もオンにしてください。両方がオンになるまで、行はアドレスの代わりにそのことを知らせます。</p>
     <h2 id="windows"><a class="anchor" href="#windows">Windows の Office</a></h2>
@@ -194,7 +194,7 @@
     <h3>アドインが接続できないと言います。</h3>
     <p>Mac では、設定 › ネットワークと共有 の HTTPS と このコンピュータで信頼 が両方オンか確かめてください。どちらの OS でも、エージェントページの行が接続済みで、そのゲートウェイキーがオフになっていないか確かめてください。</p>
     <h3>Excel で DeepSeek や GLM を使えますか？</h3>
-    <p>アドインのモデルメニューには Claude のモデルだけが並ぶので、ほかの会社のモデルは選べません。</p>
+    <p>アドインのモデルメニューには Claude のモデルだけが並びます。ほかの会社のモデルを使うには、magpie が作ったキーでそのモデルに名前を付けます。「ゲートウェイ」ページでそのキーのメニューから「モデル名」を開き、claude-opus-4-8 のような完全な Claude のモデル ID を追加して、使うモデルを選んでください。アドインでの動作はまだ確かめていません。</p>
 
     <p style="margin-top:48px">同じモデルを他のエージェントでも：<a href="/docs/ja/claude-desktop">Claude Desktop を任意のモデルで</a>、<a href="/docs/ja/claude-science">Claude Science を任意のモデルで</a>、<a href="/docs/ja/vscode">VS Code を任意のモデルで</a>。エラーが出るときは <a href="/docs/ja/troubleshooting">よくあるエラーの直し方</a>、または <a href="https://discord.gg/vGSnD3ZKQF">Discord</a> で質問してください。</p>
   </article>

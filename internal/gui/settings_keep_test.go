@@ -268,6 +268,7 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		FullContext:             true,
 		DefaultWindow:           true, // Long conversations' Default window, settings/full-context
 		DesktopLongest:          true,
+		DesktopSessions:         true,
 		DesktopIsolated:         true,
 		GuideHidden:             true,
 		PanelArtHidden:          true,
