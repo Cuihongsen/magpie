@@ -31,8 +31,8 @@ func settling(t *testing.T, rest time.Duration) (s *Server, heap *atomic.Uint64,
 		if s.settled.due != nil {
 			s.settled.due.Stop()
 		}
-		s.settled.mu.Unlock()
 		settleAfter = was
+		s.settled.mu.Unlock()
 	})
 	return s, heap, gave
 }
@@ -60,9 +60,13 @@ func settleNow(s *Server, rest time.Duration) {
 	if s.settled.due != nil {
 		s.settled.due.Stop()
 	}
+	was := settleAfter
 	settleAfter = rest
 	s.settled.mu.Unlock()
 	s.settle()
+	s.settled.mu.Lock()
+	settleAfter = was // a look armed from here on doesn't run by itself
+	s.settled.mu.Unlock()
 }
 
 // What long requests left is handed back while their answers still stream:
@@ -96,6 +100,11 @@ func TestShortRequestsSettleNothing(t *testing.T) {
 	readLong(t, s, longRequest/2)
 	if dueIn(s) {
 		t.Fatal("a short request has memory handed back")
+	}
+	if spoke := s.longWaits(longRequest - 1); s.settled.waits != 0 {
+		t.Fatalf("%d bytes are waited for with a short request held", s.settled.waits)
+	} else if spoke(); s.settled.waits != 0 {
+		t.Fatalf("%d bytes are waited for once a short request is over", s.settled.waits)
 	}
 	readLong(t, s, longRequest)
 	heap.Add(settleWorth - 1)
@@ -152,7 +161,10 @@ func TestLongRequestsSettleOnceAMinute(t *testing.T) {
 		readLong(t, s, longRequest)
 		heap.Add(settleWorth)
 		s.settled.mu.Lock()
+		was := settleAfter
+		settleAfter = 0 // the minute alone
 		wait := s.settled.wait(monoNow())
+		settleAfter = was
 		s.settled.mu.Unlock()
 		if wait <= settleApart/2 || wait > settleApart {
 			t.Fatalf("waits %v within a minute of the last time, want about %v", wait, settleApart)
@@ -193,5 +205,165 @@ func TestHeapHeldCountsWhatNothingHolds(t *testing.T) {
 	debug.FreeOSMemory()
 	if after := heapHeld(); after > before+8<<20 {
 		t.Fatalf("%d MB once they were handed back, %d before", after>>20, before>>20)
+	}
+}
+
+// Until a long request's reply speaks, the request is held, to be asked with
+// again: a look that would find little else waits for the reply, as it may
+// hand back once a minute only.
+func TestLongRequestsSettleOnceTheirRepliesSpeak(t *testing.T) {
+	s, heap, gave := settling(t, time.Hour)
+	readLong(t, s, 8<<20)
+	first, second := s.longWaits(8<<20), s.longWaits(8<<20)
+	heap.Add(50 << 20)
+	look := func(held string) {
+		t.Helper()
+		settleNow(s, 0)
+		if gave.Load() != 1 || dueIn(s) {
+			t.Fatalf("handed back %d times with %s held, want 1, and looks again: %v", gave.Load(), held, dueIn(s))
+		}
+		settleAfter = time.Hour
+	}
+	look("both") // what reading them took
+	heap.Add(50 << 20)
+	first()
+	if !dueIn(s) {
+		t.Fatal("no look once a reply spoke")
+	}
+	look("one")
+	first() // over, after it spoke
+	if dueIn(s) {
+		t.Fatal("looks again as a reply that has spoken is over")
+	}
+	second()
+	if settleNow(s, 0); gave.Load() != 2 {
+		t.Fatalf("handed back %d times once every reply had spoken, want 2", gave.Load())
+	}
+}
+
+// Memory handed back with a long request held is handed back once more when
+// its reply has spoken, not a minute later: a collection that came late has the
+// first look find enough to hand back beside it. Twice is all a minute has.
+func TestLongRequestsSettleAgainOnceTheHeldOneSpeaks(t *testing.T) {
+	s, heap, gave := settling(t, time.Hour)
+	const held = 40 << 20
+	s.settled.release = func() {
+		gave.Add(1)
+		heap.Store(100<<20 + held)
+	}
+	waits := func() time.Duration {
+		s.settled.mu.Lock()
+		defer s.settled.mu.Unlock()
+		return s.settled.wait(monoNow())
+	}
+	for minute := range int32(2) {
+		s.settled.mu.Lock()
+		settleAfter = time.Hour // only when the test says so
+		s.settled.mu.Unlock()
+		readLong(t, s, held)
+		spoke := s.longWaits(held)
+		heap.Store(100<<20 + held + settleWorth)
+		if settleNow(s, 0); gave.Load() != 3*minute+1 {
+			t.Fatalf("handed back %d times beside one held, want %d", gave.Load(), 3*minute+1)
+		}
+		settleAfter = time.Second
+		next := s.longWaits(longRequest) // held at the second one
+		spoke()
+		if wait := waits(); !dueIn(s) || wait > settleAfter {
+			t.Fatalf("looks again: %v, in %v", dueIn(s), wait)
+		}
+		s.longLet(held, 0)
+		if s.settled.base != 100<<20 {
+			t.Fatalf("counts from %d KB, with what it let go of", s.settled.base>>10)
+		}
+		if settleNow(s, 0); gave.Load() != 3*minute+2 {
+			t.Fatalf("handed back %d times once it had spoken, want %d", gave.Load(), 3*minute+2)
+		}
+		next()
+		if wait := waits(); !dueIn(s) || wait <= settleApart/2 {
+			t.Fatalf("looks a third time: %v, in %v", dueIn(s), wait)
+		}
+		// what it left, a minute on
+		s.settled.mu.Lock()
+		s.settled.gave -= settleApart
+		s.settled.mu.Unlock()
+		heap.Store(100<<20 + held + settleWorth)
+		if settleNow(s, 0); gave.Load() != 3*minute+3 {
+			t.Fatalf("handed back %d times a minute on, want %d", gave.Load(), 3*minute+3)
+		}
+		s.settled.mu.Lock()
+		s.settled.gave -= settleApart
+		s.settled.base = 100 << 20
+		s.settled.mu.Unlock()
+	}
+}
+
+// The second time is for the held requests themselves, a few MB each: it is
+// worth less than the first, and waits until most of them have been let go of.
+func TestLongRequestsSettleTheHeldOnesThemselves(t *testing.T) {
+	s, heap, gave := settling(t, time.Hour)
+	const each = 4 << 20
+	spoke := make([]func(), 5)
+	heap.Store(uint64(100<<20 + len(spoke)*each)) // read at the same time
+	for i := range spoke {
+		readLong(t, s, each)
+		spoke[i] = s.longWaits(each)
+	}
+	held := uint64(100<<20 + len(spoke)*each)
+	s.settled.release = func() { gave.Add(1); heap.Store(held) }
+	heap.Store(held + settleWorth)
+	if settleNow(s, 0); gave.Load() != 1 {
+		t.Fatalf("handed back %d times with all held, want 1", gave.Load())
+	}
+	for i, f := range spoke {
+		f()
+		s.longLet(each, 0)
+		want := int32(1)
+		if i == len(spoke)-1 {
+			want = 2
+		}
+		if settleNow(s, 0); gave.Load() != want {
+			t.Fatalf("handed back %d times once %d of %d had spoken, want %d", gave.Load(), i+1, len(spoke), want)
+		}
+	}
+}
+
+// What the requests held left is let be while it is little.
+func TestLongRequestsSettleLeavesLittle(t *testing.T) {
+	s, heap, gave := settling(t, time.Hour)
+	for _, left := range []int{settleLeft - 1, settleLeft} {
+		readLong(t, s, left)
+		f := s.longWaits(left)
+		n := gave.Load()
+		s.settled.release = func() { gave.Add(1); heap.Store(uint64(100<<20 + left)) }
+		heap.Store(100<<20 + settleWorth)
+		settleNow(s, 0)
+		f()
+		s.longLet(left, 0)
+		settleNow(s, 0)
+		want := n + 1
+		if left >= settleLeft {
+			want++
+		}
+		if gave.Load() != want {
+			t.Fatalf("handed back %d times with %d KB left, want %d", gave.Load()-n, left>>10, want-n)
+		}
+		s.settled.mu.Lock()
+		s.settled.gave, s.settled.again, s.settled.base = s.settled.gave-settleApart, false, 100<<20
+		s.settled.mu.Unlock()
+	}
+}
+
+// A request held for its reply keeps nobody else's memory from being handed
+// back.
+func TestLongRequestsSettleBesideOneHeld(t *testing.T) {
+	s, heap, gave := settling(t, time.Hour)
+	defer s.longWaits(4 << 20)()
+	readLong(t, s, 4<<20)
+	for n := range int32(2) {
+		heap.Add(100 << 20)
+		if settleNow(s, 0); gave.Load() != n+1 {
+			t.Fatalf("handed back %d times, want %d", gave.Load(), n+1)
+		}
 	}
 }

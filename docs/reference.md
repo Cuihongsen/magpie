@@ -1211,7 +1211,10 @@ agent it writes no key for, first in its address
 Codex is given through it, plugins (`MAGPIE_KEY`) and magpie's own
 commands send it too. Infinitary, whose key you paste in it yourself, has a
 random key of its own, set or not: **Copy key** on its row on the Agents
-page, ended by disconnecting it there. While the setting is on, the address
+page, ended by disconnecting it there. Claude for Microsoft 365 is a web
+page, so it gets a gateway key of its own, listed with the others; **Copy
+address** and **Copy key** on its row give what its sign-in asks for, and
+disconnecting it removes the key. While the setting is on, the address
 in Infinitary's file holds the local key as well. A request on loopback is
 then answered only with one of these keys or an enabled gateway key, on every
 route: the model APIs, `count_tokens`, `/v1/models`, quotas, the MCP
@@ -4527,6 +4530,21 @@ vendors aren't asked. Name the account by its login or its alias, or write
 asks nobody and prints what was read, saying so on stderr, so a status line
 can run it in a loop. `--json` prints the card as `magpie quota --json` does,
 with `readAt` (when it was read) and `error` (why it couldn't be).
+
+With Skydive switched on in the app, `magpie quota` shows each ChatGPT
+account's Skydive allowance after its Codex windows ("Skydive 7d 38%"), and
+`--json` gives it as `skydive` on the account's card, apart from `windows`:
+
+```
+"skydive": {"user":"a@example.com","readAt":"2027-01-01T09:00:00Z","windows":[
+  {"name":"7 days","used":38,"resetsAt":"2027-01-04T09:00:00Z","trial":true},
+  {"name":"14 days","used":null}]}
+```
+
+`used` is null for a share ChatGPT didn't tell, and `unknown: true` with no
+windows says that nothing is known. It is shown and nothing else: no
+account rests, is passed over or is switched from for it.
+`GET /v1/magpie/quotas` leaves it out.
 
 `magpie quota wait <provider|account>` blocks until that subscription (any
 of its accounts magpie has on) or that one account has allowance again — no

@@ -2029,6 +2029,12 @@ cause:
     days with no owner, and #3104 (usage-ledger) has had none since
     10-20. A filed red is still a test that checks nothing after its
     first failure.
+  - 01-02: #10692 (editor-hints, ja and de at 420) was filed on 12-19
+    with its cause found, and then only named as "open before this"
+    in later records, c363a2f551's among them, which changed that
+    very form. The fix was one line, the same one c687dbdc6 made on
+    11-18 for the same class (13ce3bd6b9). A run that meets a filed
+    red with its cause in the issue takes it, or says who has it.
 - A cancelled run tests nothing. On 10-14 nine pushes in ten minutes
   cancelled each other's runs, and 3c4b4dc97 never had a run of its own;
   its red showed first at 84f14e555.
@@ -2042,6 +2048,15 @@ cause:
     full suite greps the tests for the behaviour it changes (here
     "one-off") and reads its own commit's run, or the first finished
     run after it, to the end.
+  - 01-02: 86e51285c3 (the send guard, #12173) began reading
+    OPENCODE_CONFIG_CONTENT in internal/gateway and ran its own tests,
+    not the whole suite. internal/agent's TestFolderVarsAreListed
+    checks that every variable those packages read is in agentenv.Vars,
+    and it went red. 86e51285c3's own run was cancelled while it waited
+    behind a 48-minute race job, so the red first showed on
+    7e8ebbec2f's run; fixed in bfdb2c1b0e (#12188). A commit that reads
+    a new environment variable adds it to agentenv.Vars, or says why
+    not, whatever package it is in.
   - 11-15: main's colour is the Test workflow's. The review loop read
     the Docker workflow's green runs and called main green while Test
     was red at 923cc8747 (macOS step cap at 75m, nothing printed after

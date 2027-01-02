@@ -122,6 +122,14 @@ function paintBareIds(s) {
 // is then shown as its own choice; Enter or Apply saves it, Escape closes
 let busyDraft = null;
 const BUSY_CUSTOM = -1;
+// the field just drawn takes the keys. Laid out first: a field not laid out
+// yet that stands over the view's edge is brought to its middle by WebKit,
+// whatever NO_SCROLL says, and the page moved by 160px under the pointer
+const focusBusyField = () => {
+  const field = $("#busyLoadRow .busy-load-at");
+  field.getBoundingClientRect();
+  field.focus(NO_SCROLL);
+};
 function renderBusyLoad(s) {
   const at = s.busyLoad || 0, sub = $("#busyLoadRow .sub"), d = busyDraft;
   const put = (n) => writingPrefs(api("settings/busy-load", { at: n })).then((ns) => { busyDraft = null; prefs = state.settings = ns; renderBusyLoad(ns); })
@@ -139,7 +147,7 @@ function renderBusyLoad(s) {
     const close = () => { busyDraft = null; renderBusyLoad(s); };
     save.onclick = () => {
       const v = field.value.trim(), n = Number(v);
-      if (!/^\d+$/.test(v) || n < 1 || n > 9999) { busyDraft = { value: field.value, err: t("Type a whole number from 1 to 9999") }; renderBusyLoad(s); return $("#busyLoadRow .busy-load-at").focus(NO_SCROLL); }
+      if (!/^\d+$/.test(v) || n < 1 || n > 9999) { busyDraft = { value: field.value, err: t("Type a whole number from 1 to 9999") }; renderBusyLoad(s); return focusBusyField(); }
       save.disabled = true;
       put(n);
     };
@@ -157,8 +165,11 @@ function renderBusyLoad(s) {
     if (n !== BUSY_CUSTOM) return put(n);
     busyDraft = { value: [0, 50, 70, 80, 90].includes(at) ? "" : String(at), err: "" };
     renderBusyLoad(s);
-    $("#busyLoadRow .busy-load-at").focus(NO_SCROLL);
+    focusBusyField();
   }));
+  // next to Off stands the thumb, which outlives the redraw and can go up a
+  // line to it: the click hold keeps the strip's place instead (#11556)
+  $("#busyLoadSegs [data-seg='0']").dataset.unrolls = "";
 }
 
 // renderContextCap: one longest context for every model (settings.ContextCap,
