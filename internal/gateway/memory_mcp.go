@@ -97,7 +97,8 @@ func memoryMCPTools() []any {
 			"name":  memorySearchTool,
 			"title": "Search memory",
 			"description": "Searches what is remembered from earlier conversations with the user, in any agent: their preferences, rules, facts about them and their projects, how things are done. " +
-				"Search before asking the user something they may have told you before, and when starting work in a project. With no query, lists the memories.",
+				"Search before asking the user something they may have told you before, and when starting work in a project. With no query, lists the memories. " +
+				"What the user asks for now goes before a remembered preference: for this task leave out the one it conflicts with, and keep the memory as it is.",
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -297,6 +298,7 @@ func memoryCallerOf(r *http.Request, rawMeta json.RawMessage) memoryCaller {
 	var extra struct {
 		Roots  *[]string `json:"magpie/roots"`
 		Client string    `json:"magpie/client"`
+		Key    string    `json:"magpie/key"`
 	}
 	if len(rawMeta) > 0 {
 		json.Unmarshal(rawMeta, &meta)
@@ -363,6 +365,13 @@ func memoryCallerOf(r *http.Request, rawMeta json.RawMessage) memoryCaller {
 			}
 			c.dir, c.projectFrom, c.elsewhere = root, "the project named by the remote memory bridge", true
 		}
+		return c
+	}
+	if id := boundedClient(extra.Key); id != "" {
+		// the MCP router's own request, for a caller on another computer: it
+		// names no folder here, and the ones it names are kept under its key,
+		// as they are at this server's own address (weixinzhuyi on Discord)
+		c.remoteKey = id
 		return c
 	}
 	var dirs []string

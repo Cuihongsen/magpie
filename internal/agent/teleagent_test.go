@@ -3,6 +3,7 @@ package agent
 import (
 	"bytes"
 	"encoding/json"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -41,7 +42,7 @@ func TestTeleAgentDiscoversAccountsAndFindsTheirIDs(t *testing.T) {
 		t.Fatalf("accounts: %+v", all)
 	}
 	for _, a := range all {
-		if a.ListsFor() != teleAgentID || a.Icon != "generic" || len(a.UA) != 0 || !a.Detected() || a.About().Description == "" {
+		if a.ListsFor() != teleAgentID || a.Icon != "teleagent-color" || len(a.UA) != 0 || !a.Detected() || a.About().Description == "" {
 			t.Errorf("%s: catalog %q icon %q UA %v detected %v about %+v", a.ID, a.ListsFor(), a.Icon, a.UA, a.Detected(), a.About())
 		}
 	}
@@ -276,8 +277,8 @@ func TestTeleAgentSyncLeavesAnUnconnectedAccount(t *testing.T) {
 
 func TestTeleAgentDiscoversTheConfigHome(t *testing.T) {
 	home := syncHome(t)
-	cfg := home + "/xdg-config"
-	path := cfg + "/TeleAgent/users/uid/TeleAgent.jsonc"
+	cfg := filepath.Join(home, "xdg-config")
+	path := filepath.Join(cfg, "TeleAgent", "users", "uid", "TeleAgent.jsonc")
 	writeFile(t, path, `{}`)
 	for _, a := range onMachineAll(home, cfg) {
 		if a.ID == "teleagent#uid" {

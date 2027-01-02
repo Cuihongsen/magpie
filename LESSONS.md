@@ -1243,8 +1243,9 @@ it lands.**
   channel closed at zero.
 - Seen 1× (2026-12-11).
 
-**A test made heavy to reach a limit is timed under -race, against the
-race step's 8 minutes, before it lands.**
+**A test that runs differently under -race is run under -race before
+it lands: one made heavy is timed against the race step's 8 minutes,
+and one that shrinks its input under raceOn still meets its floors.**
 - 2ce773d823 (12-31) gave each of TestDeepVendorReply's 120 cases a
   million levels of JSON. Its record ran them on macOS without -race.
   CI's race step runs internal/gateway in chunks with
@@ -1256,7 +1257,15 @@ race step's 8 minutes, before it lands.**
   out isn't a race. Size such a test to what proves the limit, or skip
   it under -race when its guarantee isn't about races, and time it with
   `go test -race -run` before pushing.
-- Seen 1× (2026-12-31).
+- d81eb8f53a (01-02, v0.1.8274) added the `https://<token>@host` rule
+  and left its matches to TestSpotsFindWhatTheTextHas's random texts:
+  150,000 of them without -race, 10,000 with it (`if raceOn`). Its
+  record ran internal/redact whole on macOS without -race. The seed is
+  fixed, so ubuntu's race job was red on every run with "rule 99 TOKEN:
+  only 6 matches looked at" (run 53285271144) until 8d949deda0 gave the
+  rule texts of its own. A rule added where a test counts matches gets
+  its own texts, not the random ones.
+- Seen 2× (2026-12-31, 2027-01-02).
 
 **A goroutine that outlives its request takes the swappable values it
 reads when it starts.**
@@ -1945,6 +1954,24 @@ cause:
     way in a whole internal/plugin run. f364d639f6 fixed all three,
     with a test red on the old answer. A red that only a whole-package
     run on a busy machine shows is still the patch scan's to find.
+  - 01-02: an eighth time, and longer again. joei4cm posted a fix
+    branch for #7628 (TestOrdinaryCallCancelTellsTheHost: admit() puts
+    a call in h.calls before enqueueLine queues it, so a cancel in
+    between owes the host no abort) on 11-24, 17 hours after it was
+    filed, with a hand-broken run red on the old test. It sat 39 days
+    with no reply, until macOS CI went red on it at 8f0933dd54 (run
+    53290296383), and landed as written in c3914920ee. The patch scan
+    reads every open red issue, the oldest too, not only the day's.
+  - 01-02: a ninth time, and the longest yet. skygunner found #2761's
+    cause on 10-27 (filememo trusts a file's time and size once it is
+    2s old, and TestSummaryInvalidatesSameStampPrice then puts that
+    time back with a same-size rewrite), with a 2.5s pause that is red
+    on the old test, and left a fork branch. It sat 67 days under one
+    "seen again" comment, while 008197910e shipped past the same red
+    on 12-23. ba0328dad5 fixed it and its two siblings by dating the
+    file ahead, since the branch's package clock no longer fit main.
+    A patch that has gone stale is still answered, and its method is
+    still used: the fix here used the patch's pause as its red check.
   - One test's subtests were filed three times: #2169, #2711 and #2737
     are all TestTranslatedStreamKeepsClientAlive. Search the test's name
     before filing, and file per test.

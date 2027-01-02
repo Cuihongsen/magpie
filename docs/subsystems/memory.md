@@ -135,6 +135,12 @@ still judges by `fromBrowser`.
   project when it is that folder or lies in its repository
   (`TestMemoryMCPRemoteCallerNamesItsFolder`). One this computer has too is
   still taken as the folder here.
+  Through the MCP router the call reaches this server as this computer's
+  own, so the router names the id of that key in `_meta["magpie/key"]`
+  (`HubKeyMeta`, set for Magpie Memory alone and never read from a request
+  that isn't this computer's), and a folder is kept under it just the same
+  (`TestMemoryMCPRouterNamesTheKeyOfACallerAway`,
+  `TestHubTellsMagpieMemoryItsCaller`; weixinzhuyi on Discord).
 
 - The Library offers it in the market as `magpie-memory`
   ([market.go](../../internal/library/market.go)), run as
@@ -270,6 +276,14 @@ asking again, the tool perhaps listed only through its tool search: Codex,
 Antigravity and agy list a server's tools only when searched for, and
 their agents never searched (af3g453f on X, `TestDigestSaysToSearchAtTheStart`).
 `memory_search` is also marked always loaded ([MCP router](mcp-router.md)).
+
+What the user asks for now goes before a remembered preference: the digest
+says so, and so does `memory_search`'s description, for an agent that has
+the tools and no digest (`TestMemorySearchSaysTheRequestGoesFirst`, #10454).
+Magpie doesn't judge it itself: the search has no argument for the task and
+leaves no memory out for it. The agent holds both the request and the
+memories, and a wrong guess here would hide a preference nobody knows is
+missing.
 
 The digest changes only when published, so an agent's instructions — and
 the prompt cache built on them — change mid-session only then
@@ -446,12 +460,23 @@ further (`State.Since`), unless a range is picked.
   wasn't distilled. Only the distilling is held back: the user or an
   agent may save the same text again. Memories deleted before #10452 that
   weren't distilled were never noted.
+- What is noted has each key and password taken out first
+  (`memory.thrown`, `redact.Scrub`): deleting the memory is how the user
+  gets rid of one, and `dismissed` is synced
+  (`TestThrownAwaySecretIsNotKept`). A text noted by an earlier build stays
+  on disk as it was: taking it out of one computer's list would have the
+  next sync bring it back.
 - The request lists the newest 40 memories the user threw away that are
   everyone's or the conversation's project's (`memory.DismissedFor`, kept
   by scope in `dismissedScoped`, 200 a scope, this computer's alone: a
   sync carries `dismissed` only), newest first, within 3000 characters,
   and the instructions leave out what is in "Rejected" in any words
-  (`TestRequestNamesRejected`). Another project's are never shown to the
+  (`TestRequestNamesRejected`). They are kept in lower case, where the
+  gateway's masking would know neither the user's words and rules nor a
+  key told by its capitals, so one that holds a secret, personal data or
+  what the user has masked, in any case, isn't listed and the next takes
+  its place (`redact.HoldsAnyCase`, `TestRejectedWithSecretsNotSent`);
+  none is while settings.json can't be read. Another project's are never shown to the
   model (`TestRejectedOfAnotherProjectNotSent`,
   `TestDismissedForKeepsProjectsApart`). A proposal alike one in
   `memory.Dismissed`, whatever its scope, or in the conversation's own
